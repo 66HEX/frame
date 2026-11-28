@@ -47,22 +47,6 @@ try {
 		const background = ctx.getImageData(0, 0, 1, 1).data;
 		ctx.drawImage(await load(shaderUrl), 0, 0);
 		const field = ctx.getImageData(0, 0, width, height);
-		ctx.clearRect(0, 0, width, height);
-
-		// At 32% of the native capture, the card's right edge cuts through the preview pane.
-		const workspace = await load('/media/landing/hero-dark.webp');
-		const chrome = await load('/media/macos-traffic-lights.svg');
-		const left = 800, top = 106, scale = 0.32;
-		const windowWidth = workspace.width * scale;
-		const windowHeight = workspace.height * scale;
-		ctx.save();
-		ctx.beginPath();
-		ctx.roundRect(left, top, windowWidth, windowHeight, 24 * scale);
-		ctx.clip();
-		ctx.drawImage(workspace, left, top, windowWidth, windowHeight);
-		ctx.drawImage(chrome, left, top, windowWidth, windowHeight);
-		ctx.restore();
-		const image = ctx.getImageData(0, 0, width, height);
 		const smooth = (start, end, value) => {
 			const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
 			return t ** 3 * (t * (t * 6 - 15) + 10);
@@ -73,23 +57,34 @@ try {
 				// Keep the hero pattern across the canvas, with soft clearance behind the lower-left type.
 				const title = Math.hypot((x - 300) / 520, (y - 510) / 190);
 				const fieldOpacity = 0.12 + 0.88 * smooth(0, 1.25, title);
-				const windowOpacity = 1 - smooth(290, 505, y);
 				// Stochastic rounding prevents bands in the long, dark fade.
 				seed ^= seed << 13;
 				seed ^= seed >>> 17;
 				seed ^= seed << 5;
 				const threshold = (seed >>> 0) / 4294967296;
 				const index = (y * width + x) * 4;
-				const alpha = windowOpacity * image.data[index + 3] / 255;
-				image.data[index + 3] = 255;
 				for (let c = 0; c < 3; c++) {
 					const shader = field.data[index + c];
 					const fieldColor = background[c] + fieldOpacity * (shader - background[c]);
-					image.data[index + c] = Math.floor(fieldColor + alpha * (image.data[index + c] - fieldColor) + threshold);
+					field.data[index + c] = Math.floor(fieldColor + threshold);
 				}
 			}
 		}
-		ctx.putImageData(image, 0, 0);
+		ctx.putImageData(field, 0, 0);
+
+		// At 32% of the native capture, the card's right edge cuts through the preview pane.
+		const workspace = await load('/media/landing/hero-dark.webp');
+		const chrome = await load('/media/macos-traffic-lights.svg');
+		const left = 800, top = 148, scale = 0.32;
+		const windowWidth = workspace.width * scale;
+		const windowHeight = workspace.height * scale;
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(left, top, windowWidth, windowHeight, 24 * scale);
+		ctx.clip();
+		ctx.drawImage(workspace, left, top, windowWidth, windowHeight);
+		ctx.drawImage(chrome, left, top, windowWidth, windowHeight);
+		ctx.restore();
 		return canvas.toDataURL('image/png').split(',')[1];
 	}, 'data:image/png;base64,' + shader.toString('base64'));
 	await writeFile(new URL('../src/lib/seo/assets/frame-studio.png', import.meta.url), Buffer.from(png, 'base64'));
