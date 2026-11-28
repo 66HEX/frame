@@ -297,6 +297,7 @@ static void free_track(ConvertTrack *t) {
     av_buffer_unref(&t->route.device);
     avcodec_free_context(&t->encoder);
     avcodec_free_context(&t->subdecoder);
+    av_freep(&t->loudnorm_af);
 }
 
 static int64_t stream_end_us(const AVFormatContext *input, const AVStream *stream) {
@@ -420,6 +421,7 @@ static int analyze_video(ConvertPlan *p, const AVFormatContext *out, ConvertTrac
     // mapped clock facts, but give the analysis encoder its own filter graph,
     // stream descriptor and cadence. Only the final pass opens the destination.
     ConvertTrack first = *video;
+    first.loudnorm_af = NULL;
     first.analysis_io = io;
     p->video_pass = 1;
     int64_t video_duration = output_duration(p, video, 1);
@@ -475,6 +477,9 @@ static int convert(ConvertPlan *p, AVFormatContext **outp, ConvertTrack *tracks,
         for (int k = 0; k < *count - 1; ++k)
             track->ordinal += tracks[k].kind == track->kind;
     }
+    const char *loudnorm_two_pass = frame_plan_opt(p, "frame_loudnorm_two_pass");
+    if (loudnorm_two_pass && strcmp(loudnorm_two_pass, "1"))
+        return AVERROR(EINVAL);
     if (p->preflight) {
         for (int i = 0; i < *count; ++i) {
             ConvertTrack *t = &tracks[i];
@@ -507,11 +512,18 @@ static int convert(ConvertPlan *p, AVFormatContext **outp, ConvertTrack *tracks,
         }
         return AVERROR_STREAM_NOT_FOUND;
     }
-    const int64_t duration = output_duration(p, tracks, *count);
     const char *two_pass = frame_plan_opt(p, "frame_two_pass");
+    if (two_pass && strcmp(two_pass, "1"))
+        return AVERROR(EINVAL);
+    if (loudnorm_two_pass) {
+        for (int i = 0; i < *count; ++i) {
+            if (tracks[i].kind == 'a' &&
+                (err = frame_analyze_loudnorm(p, &tracks[i], out)) < 0)
+                return err;
+        }
+    }
+    const int64_t duration = output_duration(p, tracks, *count);
     if (two_pass) {
-        if (strcmp(two_pass, "1"))
-            return AVERROR(EINVAL);
         if ((err = analyze_video(p, out, tracks, *count, duration, io)) < 0)
             return err;
     } else {

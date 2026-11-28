@@ -1,4 +1,13 @@
 #include "convert.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdarg.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 /* Codec names in saved presets may use the descriptor name (mp3, vp9)
  * while the library exposes a specific implementation (libmp3lame). */
@@ -239,58 +248,401 @@ static int negotiate_decoder(const ConvertPlan *p, ConvertTrack *t, FrameRenderP
     return 0;
 }
 
+static int prepare_render_request(const ConvertPlan *p, ConvertTrack *t, const char *graph,
+                                  const char *tail, FrameRenderPlan *request) {
+    if (!t->source->shared_file && t->source->mapped_count > 1 && share_local_container(t)) {
+        int err = frame_media_file_open(&t->source->shared_file, t->source->path);
+        if (err < 0)
+            return err;
+    }
+    *request = (FrameRenderPlan){
+        .device_context = t->route.device,
+        .path = t->source->path,
+        .shared_file = t->source->shared_file,
+        .threads = t->kind == 'a' && t->source->mapped_count > 1 ? 1 : 0,
+        .overlay = t->kind == 'v' && graph && strstr(graph, "[1:v") && p->sources_len > 1
+                       ? p->sources[1].path
+                       : NULL,
+        .graph = graph ? graph : (t->kind == 'a' ? "anull" : "null"),
+        .tail = tail,
+        .audio = t->kind == 'a',
+        .stream = t->src->index,
+        .start_us = t->source->seek,
+        .duration_us = p->duration,
+        .mapped_streams = t->source->mapped,
+        .mapped_count = t->source->mapped_count,
+        .strict = frame_plan_opt(p, "xerror") != NULL,
+        .hardware_device = t->kind == 'v' ? frame_plan_opt(p, "hwaccel") : NULL,
+    };
+    return 0;
+}
+
+static int find_loudnorm_segment(const char *af, size_t *seg_start, size_t *seg_end) {
+    if (!af)
+        return 0;
+    int in_quote = 0;
+    int at_filter_start = 1;
+    for (size_t i = 0; af[i]; ++i) {
+        char c = af[i];
+        if (in_quote) {
+            if (c == '\\' && af[i + 1])
+                ++i;
+            else if (c == '\'')
+                in_quote = 0;
+            continue;
+        }
+        if (c == '\\' && af[i + 1]) {
+            at_filter_start = 0;
+            ++i;
+            continue;
+        }
+        if (c == '\'') {
+            in_quote = 1;
+            at_filter_start = 0;
+            continue;
+        }
+        if (at_filter_start) {
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
+                continue;
+            if (!strncmp(af + i, "loudnorm=", 9)) {
+                size_t j = i + 9;
+                int arg_quote = 0;
+                while (af[j]) {
+                    char ac = af[j];
+                    if (arg_quote) {
+                        if (ac == '\\' && af[j + 1])
+                            ++j;
+                        else if (ac == '\'')
+                            arg_quote = 0;
+                    } else {
+                        if (ac == '\\' && af[j + 1])
+                            ++j;
+                        else if (ac == '\'')
+                            arg_quote = 1;
+                        else if (ac == ',' || ac == ';' || ac == '[')
+                            break;
+                    }
+                    ++j;
+                }
+                while (j > i + 9 && (af[j - 1] == ' ' || af[j - 1] == '\t' ||
+                                     af[j - 1] == '\n' || af[j - 1] == '\r'))
+                    --j;
+                *seg_start = i;
+                *seg_end = j;
+                return 1;
+            }
+            at_filter_start = 0;
+        }
+        if (c == ',' || c == ';' || c == ']')
+            at_filter_start = 1;
+    }
+    return 0;
+}
+
+static int option_matches_any(const char *tok, size_t len, const char *const *keys) {
+    const char *eq = memchr(tok, '=', len);
+    size_t key_len = eq ? (size_t)(eq - tok) : len;
+    for (; *keys; ++keys)
+        if (strlen(*keys) == key_len && !strncmp(tok, *keys, key_len))
+            return 1;
+    return 0;
+}
+
+static int rewrite_loudnorm_graph(const char *af, size_t seg_start, size_t seg_end,
+                                  const char *const *strip_keys, const char *append_opts,
+                                  char **out) {
+    *out = NULL;
+    AVBPrint bp;
+    av_bprint_init(&bp, 256, AV_BPRINT_SIZE_UNLIMITED);
+    if (seg_start)
+        av_bprint_append_data(&bp, af, (unsigned)seg_start);
+    av_bprintf(&bp, "loudnorm=");
+    int first_opt = 1;
+    size_t pos = seg_start + 9;
+    while (pos < seg_end) {
+        size_t tok_start = pos;
+        int quote = 0;
+        while (pos < seg_end) {
+            char c = af[pos];
+            if (quote) {
+                if (c == '\\' && pos + 1 < seg_end)
+                    ++pos;
+                else if (c == '\'')
+                    quote = 0;
+            } else {
+                if (c == '\\' && pos + 1 < seg_end)
+                    ++pos;
+                else if (c == '\'')
+                    quote = 1;
+                else if (c == ':')
+                    break;
+            }
+            ++pos;
+        }
+        size_t tok_end = pos;
+        if (pos < seg_end && af[pos] == ':')
+            ++pos;
+        if (tok_end > tok_start &&
+            !option_matches_any(af + tok_start, tok_end - tok_start, strip_keys)) {
+            if (!first_opt)
+                av_bprint_chars(&bp, ':', 1);
+            av_bprint_append_data(&bp, af + tok_start, (unsigned)(tok_end - tok_start));
+            first_opt = 0;
+        }
+    }
+    av_bprintf(&bp, "%s%s%s", first_opt ? "" : ":", append_opts, af + seg_end);
+    if (!av_bprint_is_complete(&bp)) {
+        av_bprint_finalize(&bp, NULL);
+        return AVERROR(ENOMEM);
+    }
+    return av_bprint_finalize(&bp, out);
+}
+
+#ifdef _WIN32
+static SRWLOCK loudnorm_log_lock = SRWLOCK_INIT;
+#define LOUDNORM_LOG_LOCK() AcquireSRWLockExclusive(&loudnorm_log_lock)
+#define LOUDNORM_LOG_UNLOCK() ReleaseSRWLockExclusive(&loudnorm_log_lock)
+#else
+static pthread_mutex_t loudnorm_log_lock = PTHREAD_MUTEX_INITIALIZER;
+#define LOUDNORM_LOG_LOCK() pthread_mutex_lock(&loudnorm_log_lock)
+#define LOUDNORM_LOG_UNLOCK() pthread_mutex_unlock(&loudnorm_log_lock)
+#endif
+
+static struct {
+    int active;
+    int saved_level;
+    AVBPrint json;
+} loudnorm_log_state;
+
+static void loudnorm_log_callback(void *avcl, int level, const char *fmt, va_list vl) {
+    int plain = level >= 0 ? (level & 0xff) : level;
+    LOUDNORM_LOG_LOCK();
+    if (!loudnorm_log_state.active) {
+        LOUDNORM_LOG_UNLOCK();
+        av_log_default_callback(avcl, level, fmt, vl);
+        return;
+    }
+    int saved_level = loudnorm_log_state.saved_level;
+    if (plain == AV_LOG_INFO) {
+        char line[4096];
+        int print_prefix = 1;
+        va_list copy;
+        va_copy(copy, vl);
+        av_log_format_line(avcl, level, fmt, copy, line, sizeof(line), &print_prefix);
+        va_end(copy);
+        if (line[0] == '[') {
+            const char *close = strchr(line, ']');
+            if (close) {
+                for (const char *p = line + 1; p + 8 <= close; ++p) {
+                    if (!strncmp(p, "loudnorm", 8)) {
+                        const char *body = close[1] == ' ' ? close + 2 : close + 1;
+                        av_bprintf(&loudnorm_log_state.json, "%s", body);
+                        LOUDNORM_LOG_UNLOCK();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    LOUDNORM_LOG_UNLOCK();
+    if (plain <= saved_level)
+        av_log_default_callback(avcl, level, fmt, vl);
+}
+
+typedef struct {
+    double input_i;
+    double input_tp;
+    double input_lra;
+    double input_thresh;
+    double target_offset;
+} LoudnormStats;
+
+static int parse_json_number(const char *json, const char *key, double min_val, double max_val,
+                             double *out) {
+    size_t key_len = strlen(key);
+    const char *p = json;
+    while ((p = strstr(p, key)) != NULL) {
+        if (p == json || p[-1] != '"' || p[key_len] != '"') {
+            p += key_len;
+            continue;
+        }
+        const char *q = p + key_len + 1;
+        while (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')
+            ++q;
+        if (*q != ':') {
+            p = q;
+            continue;
+        }
+        ++q;
+        while (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')
+            ++q;
+        int quoted = (*q == '"');
+        if (quoted) {
+            ++q;
+            while (*q == ' ' || *q == '\t')
+                ++q;
+        }
+        char *end = NULL;
+        errno = 0;
+        double val = strtod(q, &end);
+        if (end == q)
+            return 0;
+        if (quoted) {
+            while (*end == ' ' || *end == '\t')
+                ++end;
+            if (*end != '"')
+                return 0;
+        } else if (*end && *end != ',' && *end != '}' && !isspace((unsigned char)*end)) {
+            return 0;
+        }
+        if (!isfinite(val) || val < min_val || val > max_val)
+            return 0;
+        *out = val;
+        return 1;
+    }
+    return 0;
+}
+
+static int parse_loudnorm_stats(const char *json, LoudnormStats *stats) {
+    return parse_json_number(json, "input_i", -99.0, 0.0, &stats->input_i) &&
+           parse_json_number(json, "input_tp", -99.0, 99.0, &stats->input_tp) &&
+           parse_json_number(json, "input_lra", 0.0, 99.0, &stats->input_lra) &&
+           parse_json_number(json, "input_thresh", -99.0, 0.0, &stats->input_thresh) &&
+           parse_json_number(json, "target_offset", -99.0, 99.0, &stats->target_offset);
+}
+
+int frame_analyze_loudnorm(const ConvertPlan *p, ConvertTrack *t, const AVFormatContext *out) {
+    if (t->kind != 'a')
+        return 0;
+    const char *codec_name = frame_track_opt(p, t, "c");
+    if (!codec_name)
+        return AVERROR_ENCODER_NOT_FOUND;
+    if (!strcmp(codec_name, "copy"))
+        return 0;
+    const char *af = frame_track_opt(p, t, "af");
+    size_t seg_start = 0, seg_end = 0;
+    if (!find_loudnorm_segment(af, &seg_start, &seg_end))
+        return 0;
+    const AVCodec *codec = frame_find_encoder(codec_name);
+    if (!codec || codec->type != AVMEDIA_TYPE_AUDIO)
+        return AVERROR_ENCODER_NOT_FOUND;
+
+    static const char *const pass1_strip[] = {"print_format", "stats_file", NULL};
+    static const char *const pass2_strip[] = {
+        "measured_I", "measured_i", "measured_LRA", "measured_lra", "measured_TP",
+        "measured_tp", "measured_thresh", "offset", "linear", NULL};
+
+    AVBPrint tail;
+    av_bprint_init(&tail, 128, AV_BPRINT_SIZE_UNLIMITED);
+    char *pass1_graph = NULL;
+    char *captured = NULL;
+    FrameRenderer *render = NULL;
+    int err = append_constraints(p, t, codec, out->oformat->name, &tail);
+    if (err >= 0)
+        err = rewrite_loudnorm_graph(af, seg_start, seg_end, pass1_strip, "print_format=json",
+                                     &pass1_graph);
+    FrameRenderPlan request = {0};
+    if (err >= 0)
+        err = prepare_render_request(p, t, pass1_graph, tail.str, &request);
+    if (err >= 0) {
+        int saved_level = av_log_get_level();
+        LOUDNORM_LOG_LOCK();
+        av_bprint_init(&loudnorm_log_state.json, 0, AV_BPRINT_SIZE_UNLIMITED);
+        loudnorm_log_state.saved_level = saved_level;
+        loudnorm_log_state.active = 1;
+        LOUDNORM_LOG_UNLOCK();
+        if (saved_level < AV_LOG_INFO)
+            av_log_set_level(AV_LOG_INFO);
+        av_log_set_callback(loudnorm_log_callback);
+
+        err = frame_render_open(&render, &request);
+        if (err == AVERROR_EOF) {
+            // Empty interval (e.g., seek past EOF): fall back to 1-pass cleanly.
+            err = 0;
+        } else if (err >= 0) {
+            AVFrame *frame = av_frame_alloc();
+            if (!frame) {
+                err = AVERROR(ENOMEM);
+            } else {
+                AVRational tb;
+                while ((err = frame_render_next(render, frame, &tb)) >= 0)
+                    av_frame_unref(frame);
+                if (err == AVERROR_EOF)
+                    err = 0;
+                av_frame_free(&frame);
+            }
+        }
+        // loudnorm prints its JSON summary inside uninit() during graph teardown.
+        frame_render_close(&render);
+        av_log_set_callback(av_log_default_callback);
+        av_log_set_level(saved_level);
+
+        LOUDNORM_LOG_LOCK();
+        loudnorm_log_state.active = 0;
+        int complete = av_bprint_is_complete(&loudnorm_log_state.json);
+        int json_err = av_bprint_finalize(&loudnorm_log_state.json,
+                                          complete && err >= 0 ? &captured : NULL);
+        LOUDNORM_LOG_UNLOCK();
+        if (err >= 0 && (!complete || json_err < 0))
+            err = AVERROR(ENOMEM);
+    }
+    if (err >= 0 && captured) {
+        LoudnormStats stats;
+        if (parse_loudnorm_stats(captured, &stats)) {
+            char measured[256];
+            int n = snprintf(measured, sizeof(measured),
+                             "measured_I=%.2f:measured_LRA=%.2f:measured_TP=%.2f:"
+                             "measured_thresh=%.2f:offset=%.2f:linear=true",
+                             stats.input_i, stats.input_lra, stats.input_tp, stats.input_thresh,
+                             stats.target_offset);
+            if (n < 0 || (size_t)n >= sizeof(measured))
+                err = AVERROR(ENOMEM);
+            else
+                err = rewrite_loudnorm_graph(af, seg_start, seg_end, pass2_strip, measured,
+                                             &t->loudnorm_af);
+        }
+    }
+    av_free(captured);
+    av_free(pass1_graph);
+    av_bprint_finalize(&tail, NULL);
+    return err;
+}
+
 static int open_render(const ConvertPlan *p, ConvertTrack *t, const AVCodec *codec, const char *muxer) {
     AVBPrint tail;
     av_bprint_init(&tail, 128, AV_BPRINT_SIZE_UNLIMITED);
     int err = append_constraints(p, t, codec, muxer, &tail);
     if (err >= 0) {
         const char *graph =
-            t->kind == 'a' ? frame_plan_opt(p, "af") : frame_plan_opt(p, "filter_complex");
+            t->kind == 'a' ? (t->loudnorm_af ? t->loudnorm_af : frame_track_opt(p, t, "af"))
+                           : frame_plan_opt(p, "filter_complex");
         if (!graph && t->kind == 'v')
             graph = frame_plan_opt(p, "vf");
-        if (!t->source->shared_file && t->source->mapped_count > 1 && share_local_container(t)) {
-            err = frame_media_file_open(&t->source->shared_file, t->source->path);
+        FrameRenderPlan request = {0};
+        err = prepare_render_request(p, t, graph, tail.str, &request);
+        if (err >= 0) {
+            const char *filter_pin = t->kind == 'v' ? frame_plan_opt(p, "frame_filters") : NULL;
+            const char *decoder_pin = frame_plan_opt(p, "frame_decoder");
+            int try_surfaces = (p->preflight || filter_pin) && !p->host_filters &&
+                               (!filter_pin || strcmp(filter_pin, "cpu")) &&
+                               (!decoder_pin || strcmp(decoder_pin, "cpu")) && !request.overlay;
+            const char *surface_graph = try_surfaces
+                ? frame_surface_graph(codec, request.hardware_device, graph) : NULL;
+            if (filter_pin && strcmp(filter_pin, "cpu") &&
+                (!surface_graph || strcmp(filter_pin, request.hardware_device)))
+                err = AVERROR(ENOSYS);
+            if (surface_graph) {
+                t->route.filters = request.hardware_device;
+                request.graph = surface_graph;
+                request.keep_surfaces = 1;
+                request.tail = "null";
+            }
+            if (err >= 0)
+                err = negotiate_decoder(p, t, &request);
+            if (err >= 0 && !surface_graph && request.hardware_device &&
+                !t->route.fallback && ((graph && strcmp(graph, "null")) || p->host_filters))
+                t->route.fallback = "The selected filters or pixel format require CPU processing";
         }
-        FrameRenderPlan request = {
-            .device_context = t->route.device,
-            .path = t->source->path,
-            .shared_file = t->source->shared_file,
-            .threads = t->kind == 'a' && t->source->mapped_count > 1 ? 1 : 0,
-            .overlay = t->kind == 'v' && graph && strstr(graph, "[1:v") && p->sources_len > 1
-                           ? p->sources[1].path
-                           : NULL,
-            .graph = graph ? graph : (t->kind == 'a' ? "anull" : "null"),
-            .tail = tail.str,
-            .audio = t->kind == 'a',
-            .stream = t->src->index,
-            .start_us = t->source->seek,
-            .duration_us = p->duration,
-            .mapped_streams = t->source->mapped,
-            .mapped_count = t->source->mapped_count,
-            .strict = t->strict,
-            .hardware_device = t->kind == 'v' ? frame_plan_opt(p, "hwaccel") : NULL,
-        };
-        const char *filter_pin = t->kind == 'v' ? frame_plan_opt(p, "frame_filters") : NULL;
-        const char *decoder_pin = frame_plan_opt(p, "frame_decoder");
-        int try_surfaces = (p->preflight || filter_pin) && !p->host_filters &&
-                           (!filter_pin || strcmp(filter_pin, "cpu")) &&
-                           (!decoder_pin || strcmp(decoder_pin, "cpu")) && !request.overlay;
-        const char *surface_graph = try_surfaces
-            ? frame_surface_graph(codec, request.hardware_device, graph) : NULL;
-        if (filter_pin && strcmp(filter_pin, "cpu") &&
-            (!surface_graph || strcmp(filter_pin, request.hardware_device)))
-            err = AVERROR(ENOSYS);
-        if (surface_graph) {
-            t->route.filters = request.hardware_device;
-            request.graph = surface_graph;
-            request.keep_surfaces = 1;
-            request.tail = "null";
-        }
-        if (err >= 0)
-            err = negotiate_decoder(p, t, &request);
-        if (err >= 0 && !surface_graph && request.hardware_device &&
-            !t->route.fallback && ((graph && strcmp(graph, "null")) || p->host_filters))
-            t->route.fallback = "The selected filters or pixel format require CPU processing";
     }
     av_bprint_finalize(&tail, NULL);
     if (err < 0)

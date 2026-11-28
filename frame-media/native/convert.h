@@ -74,6 +74,7 @@ typedef struct {
     int64_t analysis_end;
     FrameCadence cadence;
     AVBSFContext *bsf;
+    char *loudnorm_af;
     int source_done, done, seen_key, strict;
 } ConvertTrack;
 
@@ -82,6 +83,7 @@ const char *frame_plan_opt(const ConvertPlan *plan, const char *name);
 const char *frame_track_opt(const ConvertPlan *plan, const ConvertTrack *track, const char *name);
 int frame_option_matches(const char *option, const char *name, const ConvertTrack *track);
 const AVCodec *frame_find_encoder(const char *name);
+int frame_analyze_loudnorm(const ConvertPlan *p, ConvertTrack *t, const AVFormatContext *out);
 int frame_prepare_encoder(const ConvertPlan *plan, ConvertTrack *track, AVFormatContext *out,
                           const char *codec);
 int frame_cadence_next(ConvertTrack *track);
