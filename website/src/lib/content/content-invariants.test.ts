@@ -40,6 +40,8 @@ describe('Frame documentation migration', () => {
   });
 
   it('resolves every internal guide link and section anchor in the real content', () => {
+    const hashTargets: Array<{ href: string; slug: string; id: string }> = [];
+
     for (const item of manifest) {
       const source = getContentSectionRawSource('docs', item.slug)!;
       for (const match of source.matchAll(/\]\((\/[^)\s]+)\)/g)) {
@@ -47,12 +49,22 @@ describe('Frame documentation migration', () => {
         const target = pagesByHref.get(url.pathname);
         expect(target, `${item.slug || 'index'} links to ${match[1]}`).toBeDefined();
         if (url.hash && target) {
-          const headings = getContentSectionTocHeadings('docs', target.slug, 'h1, h2, h3, h4, h5, h6');
-          expect(headings.map((heading) => heading.id), match[1]).toContain(
-            decodeURIComponent(url.hash.slice(1))
-          );
+          hashTargets.push({
+            href: match[1],
+            slug: target.slug,
+            id: decodeURIComponent(url.hash.slice(1))
+          });
         }
       }
+    }
+
+    for (const target of hashTargets) {
+      const headings = getContentSectionTocHeadings(
+        'docs',
+        target.slug,
+        'h1, h2, h3, h4, h5, h6'
+      );
+      expect(headings.map((heading) => heading.id), target.href).toContain(target.id);
     }
   });
 

@@ -249,7 +249,7 @@ export function searchDocsIndex(
 	const maxChildrenPerGroup = options.maxChildrenPerGroup ?? defaultOptions.maxChildrenPerGroup;
 
 	return [...groups.values()]
-		.sort((left, right) => {
+		.toSorted((left, right) => {
 			const scoreDifference = right.score - left.score;
 			if (scoreDifference !== 0) return scoreDifference;
 			return left.page.title.localeCompare(right.page.title);
@@ -259,7 +259,7 @@ export function searchDocsIndex(
 			page: group.page,
 			score: group.score,
 			children: group.children
-				.sort((left, right) => {
+				.toSorted((left, right) => {
 					const scoreDifference = right.result.score - left.result.score;
 					if (scoreDifference !== 0) return scoreDifference;
 					return left.order - right.order;

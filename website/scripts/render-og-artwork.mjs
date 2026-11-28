@@ -64,8 +64,8 @@ try {
 				const threshold = (seed >>> 0) / 4294967296;
 				const index = (y * width + x) * 4;
 				for (let c = 0; c < 3; c++) {
-					const shader = field.data[index + c];
-					const fieldColor = background[c] + fieldOpacity * (shader - background[c]);
+					const fieldChannel = field.data[index + c];
+					const fieldColor = background[c] + fieldOpacity * (fieldChannel - background[c]);
 					field.data[index + c] = Math.floor(fieldColor + threshold);
 				}
 			}

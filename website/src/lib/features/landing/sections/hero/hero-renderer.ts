@@ -43,7 +43,7 @@ export function renderSize(
 }
 
 function cleanupAll(disposers: Array<() => void>) {
-	for (const dispose of disposers.splice(0).reverse()) {
+	for (const dispose of disposers.splice(0).toReversed()) {
 		try {
 			dispose();
 		} catch {

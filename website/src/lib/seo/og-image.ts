@@ -1,4 +1,4 @@
-import ImageResponse from '@takumi-rs/image-response';
+import { ImageResponse } from '@takumi-rs/image-response';
 import interRegularDataUri from '$lib/assets/fonts/inter/Inter-Regular.woff2?inline';
 import artwork from './assets/frame-studio.png?inline';
 import brandMark from '$lib/site/assets/logo.svg?raw';

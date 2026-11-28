@@ -148,8 +148,8 @@ export function buildContentRegistry(sources: ContentSource[]) {
 					child
 				}));
 				// Keep a folder's pages together so sidebar order and pagination agree.
-				for (const { entry } of entries.sort(compare)) add(entry);
-				for (const { child } of children.sort(compare)) {
+				for (const { entry } of entries.toSorted(compare)) add(entry);
+				for (const { child } of children.toSorted(compare)) {
 					visit(
 						child,
 						[...url, ...(pathlessPattern.test(child.name) ? [] : [child.name])],
@@ -168,6 +168,6 @@ export function buildContentRegistry(sources: ContentSource[]) {
 				pages
 			};
 		})
-		.sort((a, b) => compare({ order: a.order, name: a.id }, { order: b.order, name: b.id }));
+		.toSorted((a, b) => compare({ order: a.order, name: a.id }, { order: b.order, name: b.id }));
 	return views;
 }
