@@ -1,0 +1,29 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+interface Props extends HTMLAttributes<'code'> {
+	'data-code-block'?: string;
+}
+
+const { class: className, 'data-code-block': codeBlock, ...rest } = Astro.props;
+const isBlock = codeBlock !== undefined;
+---
+
+{
+	isBlock ? (
+		<code {...rest} class={className}>
+			<slot />
+		</code>
+	) : (
+		<code
+			{...rest}
+			class={cn(
+				'wrap-break-words inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md bg-card px-2 py-0.5 text-xs font-medium shadow-xs transition-colors hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:bg-input/30',
+				className
+			)}
+		>
+			<slot />
+		</code>
+	)
+}

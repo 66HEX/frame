@@ -1,0 +1,19 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'th'>;
+const { scope = 'col', class: className, ...rest } = Astro.props;
+---
+
+<th
+	{scope}
+	{...rest}
+	data-slot="table-head"
+	class={cn(
+		'text-foreground h-10 px-2 py-0 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+		className
+	)}
+>
+	<slot />
+</th>

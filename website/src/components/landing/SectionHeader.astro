@@ -1,0 +1,30 @@
+---
+import ArrowRightIcon from '$lib/icons/ArrowRightIcon.svelte';
+import SectionTitle from './SectionTitle.astro';
+import SectionDescription from './SectionDescription.astro';
+import TextLink from './TextLink.astro';
+
+interface Props {
+	id: string;
+	description: string;
+	href?: string;
+	linkLabel?: string;
+}
+
+const { id, description, href, linkLabel } = Astro.props;
+---
+
+<div class="grid items-start gap-8 pb-12 md:grid-cols-2 md:gap-16 md:pb-20">
+	<div><SectionTitle {id}><slot name="title" /></SectionTitle></div>
+	<div>
+		<SectionDescription>{description}</SectionDescription>
+		{
+			href && linkLabel && (
+				<TextLink {href} class="mt-4">
+					{linkLabel}
+					<ArrowRightIcon class="size-4" />
+				</TextLink>
+			)
+		}
+	</div>
+</div>

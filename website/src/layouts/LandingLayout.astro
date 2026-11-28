@@ -1,0 +1,49 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import LandingHeader from '$lib/features/landing/layout/LandingHeader.svelte';
+import LandingFooter from '../components/landing/LandingFooter.astro';
+import { buttonVariants } from '$lib/components/ui/button/button.svelte';
+import { cn } from '$lib/utils';
+
+interface Props {
+	noIndex?: boolean;
+}
+
+const { noIndex = false } = Astro.props;
+---
+
+<BaseLayout {noIndex}>
+	<slot name="head" slot="head" />
+	<div
+		class="landing-page min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground [&_a:not([data-slot]):focus-visible]:rounded-sm [&_a:not([data-slot]):focus-visible]:outline-2 [&_a:not([data-slot]):focus-visible]:outline-offset-4 [&_a:not([data-slot]):focus-visible]:outline-ring"
+	>
+		<a
+			href="#main-content"
+			data-slot="button"
+			class={cn(
+				buttonVariants({ variant: 'secondary', size: 'default' }),
+				'fixed top-3 left-3 z-50 -translate-y-24 focus:translate-y-0'
+			)}
+		>
+			Skip to main content
+		</a>
+		<LandingHeader client:load />
+		<main id="main-content" tabindex="-1"><slot /></main>
+		<LandingFooter />
+	</div>
+</BaseLayout>
+
+<style is:global>
+	/* One scoped accessibility rule also covers pseudo-elements in child components. */
+	@media (prefers-reduced-motion: reduce) {
+		.landing-page,
+		.landing-page *,
+		.landing-page::before,
+		.landing-page::after,
+		.landing-page *::before,
+		.landing-page *::after {
+			transition-duration: 0s !important;
+			animation-duration: 0s !important;
+		}
+	}
+</style>

@@ -1,0 +1,22 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import DocsHeadingAnchor from '$lib/features/docs/DocsHeadingAnchor.svelte';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'h3'>;
+const { id, class: className, ...rest } = Astro.props;
+---
+
+<div class="group/heading mt-10 flex items-center gap-1">
+	<h3
+		{id}
+		{...rest}
+		class={cn(
+			'scroll-mt-24 font-heading text-title-2 font-semibold text-balance text-foreground',
+			className
+		)}
+	>
+		<slot />
+	</h3>
+	{id && <DocsHeadingAnchor client:visible {id} />}
+</div>

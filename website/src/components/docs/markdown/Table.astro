@@ -1,0 +1,38 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import Card from '$lib/components/ui/card/card.svelte';
+import HorizontalScrollArea from '$lib/components/scroll-area/HorizontalScrollArea.svelte';
+import { labels } from '$lib/site/labels';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'table'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<Card
+	size="sm"
+	class="my-6 gap-0 bg-muted px-1 pt-0 pb-1 transition-shadow has-[[data-scrollable]:focus-visible]:ring-ring/50 has-[[data-scrollable]:focus-visible]:ring-[3px] has-[[data-scrollable]:focus-visible]:outline-1"
+>
+	<div class="relative min-w-0">
+		<div
+			class="pointer-events-none absolute inset-x-0 top-11 bottom-0 rounded-lg border border-border bg-card"
+			aria-hidden="true"
+		></div>
+
+		<HorizontalScrollArea
+			client:visible
+			label={labels.code.scrollableTable}
+			class="[&_[data-slot=table-container]]:overflow-visible"
+		>
+			<div data-slot="table-container" class="relative w-full overflow-visible">
+				<table
+					{...rest}
+					data-slot="table"
+					class={cn('relative z-10 w-full min-w-xl caption-bottom text-sm', className)}
+				>
+					<slot />
+				</table>
+			</div>
+		</HorizontalScrollArea>
+	</div>
+</Card>
