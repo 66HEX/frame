@@ -37,7 +37,12 @@ struct SpawnedAudioDecoder {
     child: Child,
     stdout: ChildStdout,
     stderr: ChildStderr,
-    output_spec: AudioOutputSpec,
+}
+
+pub(super) struct PreparedAudioWorker<R> {
+    pub(super) spec: AudioOutputSpec,
+    pub(super) input: mpsc::Sender<R>,
+    pub(super) thread: JoinHandle<()>,
 }
 
 pub(super) struct AudioStdoutWorkerConfig {
@@ -48,7 +53,6 @@ pub(super) struct AudioStdoutWorkerConfig {
     pub(super) audio_start: Arc<AudioPlaybackStart>,
     pub(super) mark_ended_on_eof: bool,
     pub(super) generation: u64,
-    pub(super) prebuffer_samples: usize,
     pub(super) ready_tx: mpsc::Sender<AudioWorkerStatus>,
 }
 
@@ -56,7 +60,6 @@ pub(super) struct AudioStdoutWorkerConfig {
 pub(super) enum AudioWorkerStatus {
     Ready,
     ReadyAtEof,
-    OutputDisabled,
     Failed,
 }
 
@@ -155,12 +158,9 @@ impl RunningPreviewProcess {
             return Ok(PendingAudioStart::OutputDisabled);
         }
 
-        let SpawnedAudioDecoder {
-            child,
-            stdout,
-            stderr,
-            output_spec,
-        } = self.spawn_audio_decoder(config, seconds, precise)?;
+        self.stop_audio_process()?;
+        self.cleanup.check_admission()?;
+        super::video_stream::check_startup_cleanup()?;
         let stop_requested = Arc::new(AtomicBool::new(false));
         let audio_start = Arc::new(AudioPlaybackStart::new(
             Arc::clone(&self.playback),
@@ -171,36 +171,38 @@ impl RunningPreviewProcess {
             Arc::clone(&self.stderr),
         ));
         let (ready_tx, ready_rx) = mpsc::channel();
-        let stdout_worker = match spawn_audio_stdout_worker(
+        let audio_worker = prepare_audio_worker(AudioStdoutWorkerConfig {
+            stderr_lines: Arc::clone(&self.stderr),
+            playback: Arc::clone(&self.playback),
+            metrics: self.metrics.clone(),
+            stop_requested: Arc::clone(&stop_requested),
+            audio_start: Arc::clone(&audio_start),
+            mark_ended_on_eof,
+            generation,
+            ready_tx,
+        })?;
+        let SpawnedAudioDecoder {
+            child,
             stdout,
-            AudioStdoutWorkerConfig {
-                stderr_lines: Arc::clone(&self.stderr),
-                playback: Arc::clone(&self.playback),
-                metrics: self.metrics.clone(),
-                stop_requested: Arc::clone(&stop_requested),
-                audio_start: Arc::clone(&audio_start),
-                mark_ended_on_eof,
-                generation,
-                prebuffer_samples: audio_prebuffer_samples(output_spec),
-                ready_tx,
-            },
-        ) {
-            Ok(worker) => worker,
-            Err(error) => {
-                let _ = stop_process_handles(
-                    self.cleanup,
-                    ProcessHandles {
-                        child: Some(child),
-                        stdout_worker: None,
-                        stderr_worker: None,
-                        stop_requested: Some(stop_requested),
-                        audio_start: Some(audio_start),
-                        audio_exit: Some(exit),
-                    },
-                );
-                return Err(error);
-            }
-        };
+            stderr,
+        } = self.spawn_audio_decoder(config, seconds, precise, audio_worker.spec)?;
+        let stdout_worker = audio_worker.thread;
+        if audio_worker.input.send(stdout).is_err() {
+            let _ = stop_process_handles(
+                self.cleanup,
+                ProcessHandles {
+                    child: Some(child),
+                    stdout_worker: Some(stdout_worker),
+                    stderr_worker: None,
+                    stop_requested: Some(stop_requested),
+                    audio_start: Some(audio_start),
+                    audio_exit: Some(exit),
+                },
+            );
+            return Err(PreviewEngineError::Audio(
+                "audio output thread stopped before decoding".into(),
+            ));
+        }
         // EOF can precede installation of the handles. The observer must not
         // interpret that interval as cancellation or inspect a previous child.
         let (registered_tx, registered_rx) = mpsc::channel();
@@ -254,11 +256,8 @@ impl RunningPreviewProcess {
         config: &PreviewSessionConfig,
         seconds: f64,
         precise: bool,
+        output_spec: AudioOutputSpec,
     ) -> Result<SpawnedAudioDecoder, PreviewEngineError> {
-        self.stop_audio_process()?;
-        self.cleanup.check_admission()?;
-        super::video_stream::check_startup_cleanup()?;
-        let output_spec = AudioOutputSpec::default_output()?;
         let plan = preview_audio_plan(config, seconds, true, precise, output_spec)?;
         let mut child = super::startup_process::spawn(
             Command::new(&self.executable)
@@ -298,7 +297,6 @@ impl RunningPreviewProcess {
             child,
             stdout,
             stderr,
-            output_spec,
         })
     }
 
@@ -334,7 +332,6 @@ impl RunningPreviewProcess {
                     _ => AudioStartStatus::Failed,
                 }
             }
-            Ok(AudioWorkerStatus::OutputDisabled) => AudioStartStatus::OutputDisabled,
             Ok(AudioWorkerStatus::Failed) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 AudioStartStatus::Failed
             }
@@ -445,15 +442,12 @@ pub(super) fn audio_prebuffer_samples(output: AudioOutputSpec) -> usize {
     samples_per_second.saturating_mul(usize::try_from(AUDIO_PREBUFFER_MS).unwrap_or(30)) / 1_000
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "PCM reading coordinates readiness, cancellable playback start, and output drain in one worker."
-)]
-pub(super) fn spawn_audio_stdout_worker(
-    mut stdout: impl Read + Send + 'static,
+pub(super) fn prepare_audio_worker<R: Read + Send + 'static>(
     config: AudioStdoutWorkerConfig,
-) -> Result<JoinHandle<()>, PreviewEngineError> {
-    thread::Builder::new()
+) -> Result<PreparedAudioWorker<R>, PreviewEngineError> {
+    let (spec_tx, spec_rx) = mpsc::channel();
+    let (input, stdout_rx) = mpsc::channel();
+    let thread = thread::Builder::new()
         .name("frame-preview-ffmpeg-audio-stdout".to_string())
         .spawn(move || {
             let output = match AudioPreviewOutput::new(
@@ -464,165 +458,161 @@ pub(super) fn spawn_audio_stdout_worker(
                 config.mark_ended_on_eof,
                 config.generation,
             ) {
-                Ok(output) => Some(output),
+                Ok(output) => output,
                 Err(error) => {
-                    report_audio_error(
-                        &config.stderr_lines,
-                        config.generation,
-                        format!("audio preview output disabled: {error}"),
-                    );
-                    let _ = config.ready_tx.send(AudioWorkerStatus::OutputDisabled);
-                    None
+                    let _ = spec_tx.send(Err(error));
+                    return;
                 }
             };
-            let mut read_buffer = [0_u8; AUDIO_READ_BUFFER_BYTES];
-            let mut pending = Vec::new();
-            let mut samples = Vec::with_capacity(AUDIO_READ_BUFFER_BYTES / 4);
-            let prebuffer = output.as_ref().map_or(0, |output| {
-                let buffer = lock_audio_buffer(&output.context.buffer);
-                let channels = usize::from(buffer.spec.channels.max(1));
-                config
-                    .prebuffer_samples
-                    .min((buffer.capacity / channels) * channels)
-            });
-            let mut queued_for_prebuffer = 0_usize;
-            let mut ready_sent = output.is_none();
-            let mut output_started = output.is_none();
-            let mut pipe_exhausted = false;
-
-            'read: loop {
-                if config.stop_requested.load(Ordering::SeqCst) {
-                    break;
-                }
-                if !clock_generation_matches(&config.playback, config.generation) {
-                    break;
-                }
-                if output
-                    .as_ref()
-                    .is_some_and(|output| lock_audio_buffer(&output.context.buffer).drain.failed())
-                {
-                    break;
-                }
-
-                match stdout.read(&mut read_buffer) {
-                    Ok(0) => {
-                        pipe_exhausted = true;
-                        break;
-                    }
-                    Ok(bytes_read) => {
-                        config
-                            .metrics
-                            .record_audio_pcm_chunk(config.generation, bytes_read);
-                        pending.extend_from_slice(&read_buffer[..bytes_read]);
-                        let frame_bytes = output.as_ref().map_or(4, |output| output.frame_bytes);
-                        let complete_len = pending.len() - (pending.len() % frame_bytes);
-                        if complete_len == 0 {
-                            continue;
-                        }
-
-                        if let Some(output) = &output {
-                            decode_audio_sample_bytes(&pending[..complete_len], &mut samples);
-                            let mut admitted = 0;
-                            while admitted < samples.len() {
-                                let AudioQueueOutcome::Admitted(count) = output
-                                    .context
-                                    .admit_samples(&samples[admitted..], &config.stop_requested)
-                                else {
-                                    break 'read;
-                                };
-                                admitted += count;
-                                config
-                                    .metrics
-                                    .record_audio_samples_queued(config.generation, count);
-                                queued_for_prebuffer = queued_for_prebuffer.saturating_add(count);
-                                if !ready_sent && queued_for_prebuffer >= prebuffer {
-                                    let _ = config.ready_tx.send(AudioWorkerStatus::Ready);
-                                    ready_sent = true;
-                                }
-                                // Start after a partial admission, before waiting
-                                // for space for the rest of an oversized chunk.
-                                if ready_sent && !output_started {
-                                    match wait_for_playback_start(
-                                        &config.audio_start,
-                                        &config.stop_requested,
-                                        config.generation,
-                                    ) {
-                                        PlaybackStreamState::Ready => match output.play() {
-                                            Ok(()) => {}
-                                            Err(_) => break 'read,
-                                        },
-                                        PlaybackStreamState::Stale => break 'read,
-                                        PlaybackStreamState::Waiting => {}
-                                    }
-                                    output_started = true;
-                                }
-                            }
-                        }
-                        pending.drain(..complete_len);
-                    }
-                    // Retry interrupted reads without consuming or discarding PCM.
-                    Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                    Err(error) => {
-                        let message = format!("audio preview read failed: {error}");
-                        if let Some(output) = &output {
-                            output.context.fail(message);
-                        } else {
-                            push_stderr_line(&config.stderr_lines, message);
-                            config.audio_start.mark_output_failed(
-                                config.mark_ended_on_eof.then_some(config.generation),
-                            );
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if pipe_exhausted
-                && (!pending.is_empty() || queued_for_prebuffer == 0)
-                && let Some(output) = &output
+            // Keep the stream on its owner thread. Only its PCM format crosses
+            // to the launcher; a failed decoder launch drops the sender and wakes us.
+            if spec_tx.send(Ok(output.spec)).is_ok()
+                && let Ok(stdout) = stdout_rx.recv()
             {
-                let message = if pending.is_empty() {
-                    "audio preview ended without a complete PCM frame"
-                } else {
-                    "audio preview ended with an incomplete PCM frame"
-                };
-                output.context.fail(message.into());
-                pipe_exhausted = false;
+                read_audio_stdout(stdout, &config, &output);
             }
-            if !ready_sent {
-                if pipe_exhausted && let Some(output) = &output {
-                    let _ = config.ready_tx.send(AudioWorkerStatus::ReadyAtEof);
-                    // The caller verifies decoder success before starting the
-                    // clock. Until then the complete short clip stays parked.
-                    if wait_for_playback_start(
-                        &config.audio_start,
-                        &config.stop_requested,
-                        config.generation,
-                    ) == PlaybackStreamState::Ready
-                        && output.play().is_ok()
-                    {
+        })?;
+    let spec = spec_rx
+        .recv_timeout(super::startup_pipe::STARTUP_TIMEOUT)
+        .map_err(|err| {
+            PreviewEngineError::Audio(format!("waiting for audio output format: {err}"))
+        })??;
+    Ok(PreparedAudioWorker {
+        spec,
+        input,
+        thread,
+    })
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "PCM reading coordinates readiness, cancellable playback start, and output drain in one worker."
+)]
+fn read_audio_stdout(
+    mut stdout: impl Read,
+    config: &AudioStdoutWorkerConfig,
+    output: &AudioPreviewOutput,
+) {
+    let mut read_buffer = [0_u8; AUDIO_READ_BUFFER_BYTES];
+    let mut pending = Vec::new();
+    let mut samples = Vec::with_capacity(AUDIO_READ_BUFFER_BYTES / 4);
+    let prebuffer = audio_prebuffer_samples(output.spec);
+    let frame_bytes = usize::from(output.spec.channels.max(1)) * 4;
+    let mut queued_for_prebuffer = 0_usize;
+    let mut ready_sent = false;
+    let mut output_started = false;
+    let mut pipe_exhausted = false;
+
+    'read: loop {
+        if config.stop_requested.load(Ordering::SeqCst) {
+            break;
+        }
+        if !clock_generation_matches(&config.playback, config.generation) {
+            break;
+        }
+        if lock_audio_buffer(&output.context.buffer).drain.failed() {
+            break;
+        }
+
+        match stdout.read(&mut read_buffer) {
+            Ok(0) => {
+                pipe_exhausted = true;
+                break;
+            }
+            Ok(bytes_read) => {
+                config
+                    .metrics
+                    .record_audio_pcm_chunk(config.generation, bytes_read);
+                pending.extend_from_slice(&read_buffer[..bytes_read]);
+                let complete_len = pending.len() - (pending.len() % frame_bytes);
+                if complete_len == 0 {
+                    continue;
+                }
+
+                decode_audio_sample_bytes(&pending[..complete_len], &mut samples);
+                let mut admitted = 0;
+                while admitted < samples.len() {
+                    let AudioQueueOutcome::Admitted(count) = output
+                        .context
+                        .admit_samples(&samples[admitted..], &config.stop_requested)
+                    else {
+                        break 'read;
+                    };
+                    admitted += count;
+                    config
+                        .metrics
+                        .record_audio_samples_queued(config.generation, count);
+                    queued_for_prebuffer = queued_for_prebuffer.saturating_add(count);
+                    if !ready_sent && queued_for_prebuffer >= prebuffer {
+                        let _ = config.ready_tx.send(AudioWorkerStatus::Ready);
+                        ready_sent = true;
+                    }
+                    // Start after a partial admission, before waiting
+                    // for space for the rest of an oversized chunk.
+                    if ready_sent && !output_started {
+                        match wait_for_playback_start(
+                            &config.audio_start,
+                            &config.stop_requested,
+                            config.generation,
+                        ) {
+                            PlaybackStreamState::Ready => match output.play() {
+                                Ok(()) => {}
+                                Err(_) => break 'read,
+                            },
+                            PlaybackStreamState::Stale => break 'read,
+                            PlaybackStreamState::Waiting => {}
+                        }
                         output_started = true;
                     }
-                } else {
-                    let _ = config.ready_tx.send(AudioWorkerStatus::Failed);
                 }
+                pending.drain(..complete_len);
             }
-            let drained = pipe_exhausted
-                && output_started
-                && output.as_ref().is_none_or(|output| {
-                    output
-                        .context
-                        .drain_after_pipe_exhausted(&config.stop_requested)
-                        == AudioDrainOutcome::Drained
-                });
-            if config.mark_ended_on_eof && drained && !config.stop_requested.load(Ordering::SeqCst)
+            // Retry interrupted reads without consuming or discarding PCM.
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => {
+                let message = format!("audio preview read failed: {error}");
+                output.context.fail(message);
+                break;
+            }
+        }
+    }
+
+    if pipe_exhausted && (!pending.is_empty() || queued_for_prebuffer == 0) {
+        let message = if pending.is_empty() {
+            "audio preview ended without a complete PCM frame"
+        } else {
+            "audio preview ended with an incomplete PCM frame"
+        };
+        output.context.fail(message.into());
+        pipe_exhausted = false;
+    }
+    if !ready_sent {
+        if pipe_exhausted {
+            let _ = config.ready_tx.send(AudioWorkerStatus::ReadyAtEof);
+            // The caller verifies decoder success before starting the
+            // clock. Until then the complete short clip stays parked.
+            if wait_for_playback_start(
+                &config.audio_start,
+                &config.stop_requested,
+                config.generation,
+            ) == PlaybackStreamState::Ready
+                && output.play().is_ok()
             {
-                config.audio_start.mark_ended(config.generation);
+                output_started = true;
             }
-        })
-        .map_err(|err| {
-            PreviewEngineError::Ffmpeg(format!("failed to spawn audio stdout worker: {err}"))
-        })
+        } else {
+            let _ = config.ready_tx.send(AudioWorkerStatus::Failed);
+        }
+    }
+    let drained = pipe_exhausted
+        && output_started
+        && output
+            .context
+            .drain_after_pipe_exhausted(&config.stop_requested)
+            == AudioDrainOutcome::Drained;
+    if config.mark_ended_on_eof && drained && !config.stop_requested.load(Ordering::SeqCst) {
+        config.audio_start.mark_ended(config.generation);
+    }
 }
 
 pub(super) fn lock_pending_audio_start(
