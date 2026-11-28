@@ -14,7 +14,7 @@ use crate::preview_engine::ffmpeg_backend::clock::{
 use crate::preview_engine::ffmpeg_backend::plan::preview_audio_plan;
 use crate::preview_engine::ffmpeg_backend::process::{
     ProcessHandles, RunningPreviewProcess, RunningProcessState, lock_process, push_stderr_line,
-    spawn_stderr_worker_with_completion, stop_process_handles,
+    report_audio_error, spawn_stderr_worker_with_completion, stop_process_handles,
 };
 use crate::preview_engine::metrics::PreviewRuntimeMetricsStore;
 use crate::preview_engine::types::PreviewSessionConfig;
@@ -91,7 +91,11 @@ impl RunningPreviewProcess {
             {
                 Ok(pending) => Some(pending),
                 Err(error) => {
-                    push_stderr_line(&self.stderr, format!("audio preview disabled: {error}"));
+                    report_audio_error(
+                        &self.stderr,
+                        generation,
+                        format!("audio preview disabled: {error}"),
+                    );
                     None
                 }
             };
@@ -342,8 +346,9 @@ impl RunningPreviewProcess {
         ) {
             return (status, None);
         }
-        push_stderr_line(
+        report_audio_error(
             &self.stderr,
+            generation,
             if status == AudioStartStatus::TimedOut {
                 "audio preview start readiness timed out"
             } else {
@@ -401,8 +406,9 @@ impl RunningPreviewProcess {
             }
             Ok(PendingAudioStart::OutputDisabled) => {}
             Err(error) => {
-                push_stderr_line(
+                report_audio_error(
                     &self.stderr,
+                    generation,
                     format!("audio preview prewarm failed: {error}"),
                 );
             }
@@ -460,8 +466,9 @@ pub(super) fn spawn_audio_stdout_worker(
             ) {
                 Ok(output) => Some(output),
                 Err(error) => {
-                    push_stderr_line(
+                    report_audio_error(
                         &config.stderr_lines,
+                        config.generation,
                         format!("audio preview output disabled: {error}"),
                     );
                     let _ = config.ready_tx.send(AudioWorkerStatus::OutputDisabled);
