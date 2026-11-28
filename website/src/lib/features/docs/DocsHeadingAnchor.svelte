@@ -15,11 +15,7 @@
 	let announcement = $state('');
 	let resetTimer: ReturnType<typeof setTimeout> | undefined;
 	let tooltipLabel = $derived(
-		failed
-			? labels.heading.failed
-			: copied
-				? labels.heading.copied
-				: labels.heading.copy
+		failed ? labels.heading.failed : copied ? labels.heading.copied : labels.heading.copy
 	);
 
 	async function copyLink() {

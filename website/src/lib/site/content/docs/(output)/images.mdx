@@ -4,7 +4,6 @@ description: Convert still images or create an animated GIF from video.
 order: 30
 ---
 
-
 Frame supports still-image conversion and animated GIF output. Select a source, choose the output format in **General**, then review the relevant image or video controls.
 
 ## Still-image formats
@@ -17,21 +16,21 @@ AVIF, HEIC, and HEIF are input formats in the current app; they are not output o
 
 The **Images** section changes with the output format:
 
-| Format | Available controls |
-| --- | --- |
-| JPEG | Quality and Huffman mode |
-| WebP | Lossy or lossless mode, quality, compression, and presets |
-| PNG | Compression and prediction |
-| TIFF | Compression selection |
+| Format | Available controls                                        |
+| ------ | --------------------------------------------------------- |
+| JPEG   | Quality and Huffman mode                                  |
+| WebP   | Lossy or lossless mode, quality, compression, and presets |
+| PNG    | Compression and prediction                                |
+| TIFF   | Compression selection                                     |
 
 Choose the format for the destination. JPEG is useful for photographs, while PNG is a common choice for graphics that need lossless storage. WebP can be useful when the receiving application supports it.
 
 Use crop, rotation, and flipping where needed. Check output dimensions in the inspector before converting a batch of images.
 
 <DocsScreenshot
-  scene="images-output"
-  alt="Frame with a still image selected and the Images output controls visible."
-  caption="Image encoding options follow the selected output format."
+	scene="images-output"
+	alt="Frame with a still image selected and the Images output controls visible."
+	caption="Image encoding options follow the selected output format."
 />
 
 ## Create an animated GIF

@@ -34,19 +34,19 @@ pnpm preview
 
 ## Edit the site
 
-| Area | Source |
-| --- | --- |
-| Brand, canonical URL, metadata, links | `src/lib/site/site.ts` |
-| Colors, typography, geometry | `src/lib/site/theme.css` |
-| Landing sections | `src/lib/features/landing/` |
-| Landing route | `src/routes/+page.svelte` |
-| Native app screenshots | `static/media/frame-dark.webp`, `static/media/frame-light.webp`; original PNG captures alongside them |
+| Area                                             | Source                                                                                                                                                           |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Brand, canonical URL, metadata, links            | `src/lib/site/site.ts`                                                                                                                                           |
+| Colors, typography, geometry                     | `src/lib/site/theme.css`                                                                                                                                         |
+| Landing sections                                 | `src/lib/features/landing/`                                                                                                                                      |
+| Landing route                                    | `src/routes/+page.svelte`                                                                                                                                        |
+| Native app screenshots                           | `static/media/frame-dark.webp`, `static/media/frame-light.webp`; original PNG captures alongside them                                                            |
 | Documentation screenshots and capture provenance | `static/media/docs/`, [archived screenshot manifest](https://github.com/66HEX/frame/blob/497c40c383d705f58d5deebd4062948e23ffcc9b/docs/screenshot-manifest.json) |
-| Documentation content | `src/lib/site/content/docs/` |
-| Documentation UI and preferences | `src/lib/site/content-ui.ts` |
-| Sidebar, search, table of contents, pagination | `src/lib/features/docs/`, `src/lib/features/shell/` |
-| shadcn-svelte components | `src/lib/components/ui/` |
-| Nucleo UI Outline icons and source manifest | `src/lib/icons/` |
+| Documentation content                            | `src/lib/site/content/docs/`                                                                                                                                     |
+| Documentation UI and preferences                 | `src/lib/site/content-ui.ts`                                                                                                                                     |
+| Sidebar, search, table of contents, pagination   | `src/lib/features/docs/`, `src/lib/features/shell/`                                                                                                              |
+| shadcn-svelte components                         | `src/lib/components/ui/`                                                                                                                                         |
+| Nucleo UI Outline icons and source manifest      | `src/lib/icons/`                                                                                                                                                 |
 
 The landing page uses real captures of the native Frame application in light and dark themes, exported at 2400 × 1600. `FramePreview.svelte` selects the lossless WebP that matches the website theme. The original `frame-dark.png` and `frame-light.png` captures are retained in the same directory; the WebP files decode to identical pixels. Replace both formats when the app interface changes.
 
@@ -64,14 +64,14 @@ The site uses the existing Cloudflare Worker `frame-landing-page`, serving `fram
 
 Cloudflare's Git connection and build settings are configured separately from Wrangler. To deploy from this monorepo, connect the existing Worker to the following settings in **Settings > Builds**:
 
-| Setting | Value |
-| --- | --- |
-| Git repository | `66HEX/frame` |
-| Production branch | `master` |
-| Root directory | `website` |
-| Build command | `pnpm build` |
-| Deploy command | `pnpm exec wrangler deploy` |
-| Included build watch paths | `website/**` |
+| Setting                    | Value                       |
+| -------------------------- | --------------------------- |
+| Git repository             | `66HEX/frame`               |
+| Production branch          | `master`                    |
+| Root directory             | `website`                   |
+| Build command              | `pnpm build`                |
+| Deploy command             | `pnpm exec wrangler deploy` |
+| Included build watch paths | `website/**`                |
 
 Use Node 24 and pnpm 10.24.0 in the build environment. Keep the existing account, Worker, domains, build token, and runtime bindings when changing the Git connection. Copying the source into this repository does not change that connection. Cloudflare documents the [monorepo setup](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/) and [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
 

@@ -7,12 +7,6 @@ type Props = HTMLAttributes<'p'>;
 const { class: className, ...props } = Astro.props;
 ---
 
-<p
-	class={cn(
-		'text-regular text-pretty text-muted-foreground md:text-large',
-		className
-	)}
-	{...props}
->
+<p class={cn('text-regular text-pretty text-muted-foreground md:text-large', className)} {...props}>
 	<slot />
 </p>

@@ -10,7 +10,15 @@
 	};
 
 	// Preserve source-defined strokes. Framework logos handle this legacy prop themselves.
-	let { size = 18, width = size, height = size, strokeWidth: _strokeWidth, title, children, ...restProps }: Props = $props();
+	let {
+		size = 18,
+		width = size,
+		height = size,
+		strokeWidth: _strokeWidth,
+		title,
+		children,
+		...restProps
+	}: Props = $props();
 </script>
 
 <svg

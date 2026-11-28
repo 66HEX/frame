@@ -51,13 +51,15 @@ const dataUriToArrayBuffer = (dataUri: string) => {
 	return bytes.buffer;
 };
 
-const takumiFontLoaders = [{
-	key: 'inter-regular',
-	name: 'Inter',
-	weight: 400,
-	style: 'normal' as const,
-	data: () => dataUriToArrayBuffer(interRegularDataUri)
-}];
+const takumiFontLoaders = [
+	{
+		key: 'inter-regular',
+		name: 'Inter',
+		weight: 400,
+		style: 'normal' as const,
+		data: () => dataUriToArrayBuffer(interRegularDataUri)
+	}
+];
 
 const colors = ogThemeColors.dark;
 const logo = `data:image/svg+xml,${encodeURIComponent(
@@ -71,43 +73,111 @@ function createComponent(options: OgImageOptions) {
 
 	return el(
 		'div',
-		{ style: {
-			position: 'relative', display: 'flex', width: '100%', height: '100%',
-			overflow: 'hidden', backgroundColor: colors.background, color: colors.foreground,
-			fontFamily: 'Inter, sans-serif', fontWeight: 400
-		} },
+		{
+			style: {
+				position: 'relative',
+				display: 'flex',
+				width: '100%',
+				height: '100%',
+				overflow: 'hidden',
+				backgroundColor: colors.background,
+				color: colors.foreground,
+				fontFamily: 'Inter, sans-serif',
+				fontWeight: 400
+			}
+		},
 		el('img', {
-			src: artwork, alt: '', width: OG_WIDTH, height: OG_HEIGHT,
+			src: artwork,
+			alt: '',
+			width: OG_WIDTH,
+			height: OG_HEIGHT,
 			style: { position: 'absolute', inset: 0 }
 		}),
-		el('div', { style: {
-			position: 'absolute', left: 76, top: 64, display: 'flex', alignItems: 'center', gap: 12
-		} },
+		el(
+			'div',
+			{
+				style: {
+					position: 'absolute',
+					left: 76,
+					top: 64,
+					display: 'flex',
+					alignItems: 'center',
+					gap: 12
+				}
+			},
 			el('img', { src: logo, alt: '', width: 28, height: 28 }),
-			el('div', { style: {
-				fontSize: 28, lineHeight: 1, letterSpacing: '-0.035em', transform: 'translateY(-2px)'
-			} }, siteConfig.name)
+			el(
+				'div',
+				{
+					style: {
+						fontSize: 28,
+						lineHeight: 1,
+						letterSpacing: '-0.035em',
+						transform: 'translateY(-2px)'
+					}
+				},
+				siteConfig.name
+			)
 		),
-		el('div', { style: {
-			position: 'absolute', left: 76, bottom: 76, width: 1048, display: 'flex',
-			flexDirection: 'column', alignItems: 'flex-start', gap: 24
-		} },
-			...(options.kind === 'document' ? [
-				el('div', { style: {
-					display: 'flex', alignItems: 'center', gap: 12, fontSize: 20,
-					letterSpacing: '0.12em', color: colors.accent, textTransform: 'uppercase'
-				} },
-					el('div', { style: { width: 7, height: 7, borderRadius: 2, backgroundColor: colors.accent } }),
-					options.category
-				)
-			] : []),
-			el('div', { style: {
-				width: isHome ? 1048 : 1000, fontSize: titleSize, lineHeight: 1.08,
-				textWrap: 'balance', overflowWrap: 'anywhere', lineClamp: 3
-			} }, title),
-			...(options.kind === 'home' ? [
-				el('div', { style: { color: colors.foregroundMuted, fontSize: 30, lineHeight: 1.3 } }, options.description)
-			] : [])
+		el(
+			'div',
+			{
+				style: {
+					position: 'absolute',
+					left: 76,
+					bottom: 76,
+					width: 1048,
+					display: 'flex',
+					flexDirection: 'column',
+					alignItems: 'flex-start',
+					gap: 24
+				}
+			},
+			...(options.kind === 'document'
+				? [
+						el(
+							'div',
+							{
+								style: {
+									display: 'flex',
+									alignItems: 'center',
+									gap: 12,
+									fontSize: 20,
+									letterSpacing: '0.12em',
+									color: colors.accent,
+									textTransform: 'uppercase'
+								}
+							},
+							el('div', {
+								style: { width: 7, height: 7, borderRadius: 2, backgroundColor: colors.accent }
+							}),
+							options.category
+						)
+					]
+				: []),
+			el(
+				'div',
+				{
+					style: {
+						width: isHome ? 1048 : 1000,
+						fontSize: titleSize,
+						lineHeight: 1.08,
+						textWrap: 'balance',
+						overflowWrap: 'anywhere',
+						lineClamp: 3
+					}
+				},
+				title
+			),
+			...(options.kind === 'home'
+				? [
+						el(
+							'div',
+							{ style: { color: colors.foregroundMuted, fontSize: 30, lineHeight: 1.3 } },
+							options.description
+						)
+					]
+				: [])
 		)
 	);
 }

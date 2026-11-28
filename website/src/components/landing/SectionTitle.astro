@@ -8,10 +8,7 @@ const { class: className, ...props } = Astro.props;
 ---
 
 <h2
-	class={cn(
-		'text-title-4 font-medium text-balance md:text-title-5 lg:text-title-6',
-		className
-	)}
+	class={cn('text-title-4 font-medium text-balance md:text-title-5 lg:text-title-6', className)}
 	{...props}
 >
 	<slot />

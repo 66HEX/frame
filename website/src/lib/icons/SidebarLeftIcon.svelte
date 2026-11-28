@@ -12,8 +12,32 @@ https://nucleoapp.com/
 </script>
 
 <IconRoot {...props}>
-	<line x1="6.25" y1="2.75" x2="6.25" y2="15.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" data-color="color-2">
+	<line
+		x1="6.25"
+		y1="2.75"
+		x2="6.25"
+		y2="15.25"
+		fill="none"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+		data-color="color-2"
+	>
 	</line>
-	<rect x="1.75" y="2.75" width="14.5" height="12.5" rx="2" ry="2" transform="translate(18 18) rotate(180)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+	<rect
+		x="1.75"
+		y="2.75"
+		width="14.5"
+		height="12.5"
+		rx="2"
+		ry="2"
+		transform="translate(18 18) rotate(180)"
+		fill="none"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+	>
 	</rect>
 </IconRoot>

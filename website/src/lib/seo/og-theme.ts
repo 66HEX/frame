@@ -41,8 +41,7 @@ export function resolveCustomProperty(
 
 function toHexChannel(channel: number): string {
 	const clamped = Math.max(0, Math.min(1, channel));
-	const srgb =
-		clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+	const srgb = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
 	return Math.round(srgb * 255)
 		.toString(16)
 		.padStart(2, '0');

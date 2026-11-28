@@ -9,13 +9,7 @@
 	"sortTailwindcss": {
 		"stylesheet": "./src/lib/site/theme.css",
 		"functions": ["cn", "clsx", "cva", "tv"],
-		"attributes": [
-			"activeClass",
-			"arrowClasses",
-			"iconClass",
-			"scrollbarXClasses",
-			"viewportClass"
-		]
+		"attributes": ["activeClass", "arrowClasses", "iconClass", "scrollbarXClasses", "viewportClass"]
 	},
 	"ignorePatterns": [
 		".astro/**",

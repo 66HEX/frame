@@ -81,23 +81,19 @@ function inferFileName(value: string) {
 
 <Card
 	size="sm"
-	class="my-6 gap-0 bg-muted px-1 pt-0 pb-1 transition-shadow has-[[data-scrollable]:focus-visible]:ring-ring/50 has-[[data-scrollable]:focus-visible]:ring-[3px] has-[[data-scrollable]:focus-visible]:outline-1"
+	class="my-6 gap-0 bg-muted px-1 pt-0 pb-1 transition-shadow has-[[data-scrollable]:focus-visible]:ring-[3px] has-[[data-scrollable]:focus-visible]:ring-ring/50 has-[[data-scrollable]:focus-visible]:outline-1"
 >
 	<div class="relative flex h-11 items-center px-4">
-		{
-			LanguageIcon && (
-				<span
-					class="relative me-2 flex size-4 shrink-0 items-center justify-center text-muted-foreground"
-					aria-hidden="true"
-				>
-					<LanguageIcon size={16} />
-				</span>
-			)
-		}
+		{LanguageIcon && (
+			<span
+				class="relative me-2 flex size-4 shrink-0 items-center justify-center text-muted-foreground"
+				aria-hidden="true"
+			>
+				<LanguageIcon size={16} />
+			</span>
+		)}
 
-		<span class="min-w-0 truncate pe-10 text-sm font-medium text-foreground">
-			{fileName}
-		</span>
+		<span class="min-w-0 truncate pe-10 text-sm font-medium text-foreground">{fileName}</span>
 
 		<CopyCodeButton
 			client:visible

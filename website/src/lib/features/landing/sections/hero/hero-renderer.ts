@@ -8,12 +8,7 @@ import {
 	UniformGroup,
 	WebGLRenderer
 } from 'pixi.js';
-import {
-	blurFragment,
-	compositeFragment,
-	sourceFragment,
-	vertex
-} from './hero-shaders';
+import { blurFragment, compositeFragment, sourceFragment, vertex } from './hero-shaders';
 
 // Keep the presentation pass at device resolution. Only bloom may be downsampled.
 // 8M presentation pixels + three <=1.125M bloom targets use <=46 MiB of RGBA8 storage.
@@ -22,12 +17,7 @@ const MAX_DPR = 4;
 const MAX_BLOOM_PIXELS = 1_125_000;
 const FRAME_INTERVAL = 1000 / 40;
 
-export function renderSize(
-	width: number,
-	height: number,
-	dpr: number,
-	maxDimension = 4096
-) {
+export function renderSize(width: number, height: number, dpr: number, maxDimension = 4096) {
 	const ratio = Math.min(
 		MAX_DPR,
 		dpr,
@@ -52,11 +42,7 @@ function cleanupAll(disposers: Array<() => void>) {
 	}
 }
 
-async function createScene(
-	host: HTMLElement,
-	signal: AbortSignal,
-	onLoss: () => void
-) {
+async function createScene(host: HTMLElement, signal: AbortSignal, onLoss: () => void) {
 	const cleanup: Array<() => void> = [];
 	try {
 		const renderer = new WebGLRenderer();
@@ -78,8 +64,7 @@ async function createScene(
 			skipExtensionImports: true
 		});
 		if (signal.aborted) throw new DOMException('Unmounted', 'AbortError');
-		if (renderer.context.webGLVersion !== 2)
-			throw new Error('The hero requires WebGL 2.');
+		if (renderer.context.webGLVersion !== 2) throw new Error('The hero requires WebGL 2.');
 		const lost = (event: Event) => {
 			event.preventDefault();
 			onLoss();
@@ -181,16 +166,8 @@ async function createScene(
 					logicalHeight - viewHeight
 				)
 			);
-			const size = renderSize(
-				logicalWidth,
-				viewHeight,
-				window.devicePixelRatio || 1,
-				maxDimension
-			);
-			uniforms.uniforms.uView.set([
-				viewTop / logicalHeight,
-				viewHeight / logicalHeight
-			]);
+			const size = renderSize(logicalWidth, viewHeight, window.devicePixelRatio || 1, maxDimension);
+			uniforms.uniforms.uView.set([viewTop / logicalHeight, viewHeight / logicalHeight]);
 			uniforms.uniforms.uPixelRatio = size.ratio;
 			canvas.style.top = `${viewTop}px`;
 			canvas.style.height = `${viewHeight}px`;
@@ -209,8 +186,7 @@ async function createScene(
 			const halfHeight = Math.max(1, Math.floor(viewHeight * bloomRatio));
 			uniforms.uniforms.uBloomPixelRatio = bloomRatio;
 			if (source.width === halfWidth && source.height === halfHeight) return;
-			for (const texture of [source, horizontal, bloom])
-				texture.resize(halfWidth, halfHeight);
+			for (const texture of [source, horizontal, bloom]) texture.resize(halfWidth, halfHeight);
 			for (const mesh of [sourceMesh, horizontalMesh, verticalMesh])
 				mesh.scale.set(halfWidth, halfHeight);
 			directionX.uniforms.uDirection.set([1 / halfWidth, 0]);
@@ -229,18 +205,12 @@ async function createScene(
 				['accent', 'uAccent'],
 				['secondary', 'uSecondary']
 			] as const) {
-				const srgb = new Color(
-					style.getPropertyValue(`--hero-shader-${name}`).trim()
-				).toRgbArray();
+				const srgb = new Color(style.getPropertyValue(`--hero-shader-${name}`).trim()).toRgbArray();
 				uniforms.uniforms[uniform].set(
-					srgb.map((value) =>
-						value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-					)
+					srgb.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
 				);
 			}
-			uniforms.uniforms.uDark = Number(
-				document.documentElement.classList.contains('dark')
-			);
+			uniforms.uniforms.uDark = Number(document.documentElement.classList.contains('dark'));
 		}
 		function draw(time: number, x: number, y: number) {
 			uniforms.uniforms.uTime = time;
@@ -335,8 +305,7 @@ export function mountHeroShader(
 		status(false);
 		scene?.destroy();
 		scene = undefined;
-		if (import.meta.env.DEV && error)
-			console.warn('Hero shader rendering failed.', error);
+		if (import.meta.env.DEV && error) console.warn('Hero shader rendering failed.', error);
 		if (!abort.signal.aborted && attempts++ < 2)
 			retry = window.setTimeout(() => {
 				void initialize();
@@ -361,11 +330,7 @@ export function mountHeroShader(
 			currentY += (pointerY - currentY) * damping;
 		}
 		try {
-			scene!.draw(
-				time,
-				animated() ? currentX : -10,
-				animated() ? currentY : -10
-			);
+			scene!.draw(time, animated() ? currentX : -10, animated() ? currentY : -10);
 			dirty = false;
 			if (!ready) status(true);
 		} catch (error) {

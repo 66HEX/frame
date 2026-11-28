@@ -33,29 +33,33 @@ const benefits = [
 <Section aria-labelledby="local-title" divided>
 	<div class="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
 		<div>
-			<SectionTitle id="local-title">Local files.<br />Local processing.</SectionTitle>
+			<SectionTitle id="local-title">
+				Local files.
+				<br />
+				Local processing.
+			</SectionTitle>
 			<SectionDescription class="mt-6">
 				Frame runs FFmpeg on your machine. Your footage, recordings, and images stay out of a cloud
 				conversion queue.
 			</SectionDescription>
 			<TextLink href={githubUrl} class="mt-6">
-				<GitHubIcon class="size-4" />See how Frame is built<ArrowRightIcon class="size-4" />
+				<GitHubIcon class="size-4" />
+				See how Frame is built
+				<ArrowRightIcon class="size-4" />
 			</TextLink>
 		</div>
 		<LocalProcessingIllustration />
 	</div>
 	<div class="mt-16 grid gap-8 md:grid-cols-3 md:gap-12">
-		{
-			benefits.map((benefit) => {
-				const Icon = benefit.icon;
-				return (
-					<div>
-						<Icon class="mb-4 size-5 text-muted-foreground" />
-						<h3 class="text-regular font-medium">{benefit.title}</h3>
-						<p class="mt-2 text-small text-muted-foreground">{benefit.description}</p>
-					</div>
-				);
-			})
-		}
+		{benefits.map((benefit) => {
+			const Icon = benefit.icon;
+			return (
+				<div>
+					<Icon class="mb-4 size-5 text-muted-foreground" />
+					<h3 class="text-regular font-medium">{benefit.title}</h3>
+					<p class="mt-2 text-small text-muted-foreground">{benefit.description}</p>
+				</div>
+			);
+		})}
 	</div>
 </Section>

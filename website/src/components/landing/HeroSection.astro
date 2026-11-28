@@ -16,12 +16,14 @@ import TextLink from './TextLink.astro';
 			id="hero-title"
 			class="mx-auto max-w-4xl text-center text-title-5 font-medium text-balance sm:text-title-7 lg:text-title-8"
 		>
-			Every format.<br />One workspace.
+			Every format.
+			<br />
+			One workspace.
 		</h1>
 		<div class="mt-6 flex flex-col items-center gap-6 text-center md:mt-8 md:gap-8">
 			<p class="max-w-2xl text-regular text-pretty text-muted-foreground sm:text-large">
-				Video, audio, and images. All in a native app.<br class="hidden sm:block" /> The power of FFmpeg,
-				with a little more control.
+				Video, audio, and images. All in a native app.
+				<br class="hidden sm:block" /> The power of FFmpeg, with a little more control.
 			</p>
 			<div class="flex flex-wrap items-center justify-center gap-4">
 				<a
@@ -31,9 +33,14 @@ import TextLink from './TextLink.astro';
 				>
 					Download Frame <ArrowRightIcon />
 				</a>
-				<TextLink href="/docs">Read the docs<ArrowRightIcon class="size-4" /></TextLink>
+				<TextLink href="/docs">
+					Read the docs
+					<ArrowRightIcon class="size-4" />
+				</TextLink>
 			</div>
 		</div>
-		<div class="mt-11 md:mt-14 lg:mt-18"><FramePreview /></div>
+		<div class="mt-11 md:mt-14 lg:mt-18">
+			<FramePreview />
+		</div>
 	</div>
 </section>

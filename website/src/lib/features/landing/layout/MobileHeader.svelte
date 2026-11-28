@@ -26,7 +26,8 @@
 		{ value: 'product', label: 'Product' },
 		{ value: 'resources', label: 'Resources' }
 	] as const;
-	const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+	const focusClass =
+		'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 	const iconButtonClass = `-mr-3 flex size-11 items-center justify-center rounded-lg text-foreground ${focusClass}`;
 
 	function clearTransitionTimer() {
@@ -35,7 +36,9 @@
 	}
 
 	function prefersReducedMotion() {
-		return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return (
+			typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
 	}
 
 	function lockScroll() {

@@ -28,11 +28,11 @@ Every page needs a useful title and description. Use actual Frame interface labe
 
 ## URLs and navigation
 
-| Source | URL |
-| --- | --- |
-| `content/docs/index.mdx` | `/docs` |
-| `content/docs/installation.mdx` | `/docs/installation` |
-| `content/docs/(output)/video.mdx` | `/docs/video` |
+| Source                              | URL                      |
+| ----------------------------------- | ------------------------ |
+| `content/docs/index.mdx`            | `/docs`                  |
+| `content/docs/installation.mdx`     | `/docs/installation`     |
+| `content/docs/(output)/video.mdx`   | `/docs/video`            |
 | `content/docs/advanced/example.mdx` | `/docs/advanced/example` |
 
 Parenthesized directories create sidebar groups without adding a URL segment. A group's `_meta.md` contains frontmatter only:
@@ -67,9 +67,9 @@ Use paired captures from the current Frame application. Place 2400 × 1600 WebP 
 
 ```mdx
 <DocsScreenshot
-  scene="presets"
-  alt="Frame Presets inspector showing saved configurations and the custom preset field."
-  caption="Save and reuse an output configuration in the Presets tab."
+	scene="presets"
+	alt="Frame Presets inspector showing saved configurations and the custom preset field."
+	caption="Save and reuse an output configuration in the Presets tab."
 />
 ```
 

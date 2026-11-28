@@ -44,40 +44,38 @@ const views = [
 ---
 
 <div class="grid gap-16 md:gap-20 lg:grid-cols-3 lg:gap-8" data-output-details>
-	{
-		views.map((view) => (
-			<article
-				data-detail-layout={view.id}
-				aria-labelledby={`output-detail-${view.id}`}
-				class="grid min-w-0 gap-8 md:grid-cols-2 md:items-center md:gap-16 lg:flex lg:flex-col lg:items-stretch lg:gap-8"
-			>
-				<div data-detail-image class="h-72">
-					<div data-detail-capture class="mx-auto w-full max-w-xs lg:max-w-none">
-						<AppScreenshot
-							src={`/media/landing/${view.src}-dark.webp`}
-							lightSrc={`/media/landing/${view.src}-light.webp`}
-							alt={view.alt}
-							width={784}
-							height={view.height}
-							crop={crops[view.id]}
-							class="max-h-72"
-							fade
-						/>
-					</div>
+	{views.map((view) => (
+		<article
+			data-detail-layout={view.id}
+			aria-labelledby={`output-detail-${view.id}`}
+			class="grid min-w-0 gap-8 md:grid-cols-2 md:items-center md:gap-16 lg:flex lg:flex-col lg:items-stretch lg:gap-8"
+		>
+			<div data-detail-image class="h-72">
+				<div data-detail-capture class="mx-auto w-full max-w-xs lg:max-w-none">
+					<AppScreenshot
+						src={`/media/landing/${view.src}-dark.webp`}
+						lightSrc={`/media/landing/${view.src}-light.webp`}
+						alt={view.alt}
+						width={784}
+						height={view.height}
+						crop={crops[view.id]}
+						class="max-h-72"
+						fade
+					/>
 				</div>
-				<div data-detail-copy class="flex min-w-0 flex-col lg:flex-1">
-					<h3 id={`output-detail-${view.id}`} class="text-title-1 font-medium text-balance">
-						{view.title}
-					</h3>
-					<p class="mt-4 max-w-md text-small text-pretty text-muted-foreground">{view.text}</p>
-					<div class="mt-5 lg:mt-auto lg:pt-5">
-						<TextLink href={view.href}>
-							{view.link}
-							<ArrowRightIcon class="size-4" aria-hidden="true" />
-						</TextLink>
-					</div>
+			</div>
+			<div data-detail-copy class="flex min-w-0 flex-col lg:flex-1">
+				<h3 id={`output-detail-${view.id}`} class="text-title-1 font-medium text-balance">
+					{view.title}
+				</h3>
+				<p class="mt-4 max-w-md text-small text-pretty text-muted-foreground">{view.text}</p>
+				<div class="mt-5 lg:mt-auto lg:pt-5">
+					<TextLink href={view.href}>
+						{view.link}
+						<ArrowRightIcon class="size-4" aria-hidden="true" />
+					</TextLink>
 				</div>
-			</article>
-		))
-	}
+			</div>
+		</article>
+	))}
 </div>

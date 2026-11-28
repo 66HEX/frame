@@ -32,11 +32,7 @@
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton tooltipContent={item.title} isActive={item.isActive ?? false}>
 								{#snippet child({ props })}
-									<a
-										href={item.url}
-										aria-current={item.isActive ? 'page' : undefined}
-										{...props}
-									>
+									<a href={item.url} aria-current={item.isActive ? 'page' : undefined} {...props}>
 										<span>{item.title}</span>
 									</a>
 								{/snippet}

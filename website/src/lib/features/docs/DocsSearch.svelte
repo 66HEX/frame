@@ -145,108 +145,108 @@
 		}}
 	>
 		<Dialog.Content
-		onCloseAutoFocus={restoreTriggerFocus}
-		showCloseButton={false}
-		class="top-[10svh] max-h-[calc(100svh-2rem)] max-w-[calc(100%-2rem)] translate-y-0 overflow-hidden overscroll-contain p-0 sm:max-w-xl"
-	>
-		<Dialog.Header class="sr-only">
-			<Dialog.Title>{config.label}</Dialog.Title>
-			<Dialog.Description>{config.description}</Dialog.Description>
-		</Dialog.Header>
-		<Command.Root bind:value={selectedValue} shouldFilter={false} loop vimBindings={false}>
-			<Command.Input
-				bind:value={query}
-				placeholder={config.placeholder}
-				aria-label={config.label}
-				class="text-base sm:text-sm"
-			/>
+			onCloseAutoFocus={restoreTriggerFocus}
+			showCloseButton={false}
+			class="top-[10svh] max-h-[calc(100svh-2rem)] max-w-[calc(100%-2rem)] translate-y-0 overflow-hidden overscroll-contain p-0 sm:max-w-xl"
+		>
+			<Dialog.Header class="sr-only">
+				<Dialog.Title>{config.label}</Dialog.Title>
+				<Dialog.Description>{config.description}</Dialog.Description>
+			</Dialog.Header>
+			<Command.Root bind:value={selectedValue} shouldFilter={false} loop vimBindings={false}>
+				<Command.Input
+					bind:value={query}
+					placeholder={config.placeholder}
+					aria-label={config.label}
+					class="text-base sm:text-sm"
+				/>
 
-			<p role="status" class="sr-only">{resultStatus}</p>
+				<p role="status" class="sr-only">{resultStatus}</p>
 
-			<Command.List
-				aria-busy={loading}
-				style="mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent);"
-				class="max-h-[min(24rem,calc(100svh-9rem))] overscroll-contain py-1"
-			>
-				{#if loading}
-					<Command.Empty forceMount class="px-6 text-muted-foreground">
-						{config.loading}
-					</Command.Empty>
-				{:else if loadFailed}
-					<Command.Empty forceMount class="space-y-3 px-6 text-muted-foreground">
-						<p>{config.error}</p>
-						<Button variant="outline" size="sm" onclick={loadSearchIndex}>{config.retry}</Button>
-					</Command.Empty>
-				{:else if !query.trim()}
-					<Command.Empty forceMount class="px-6 text-muted-foreground">
-						{config.emptyHint}
-					</Command.Empty>
-				{:else if resultGroups.length === 0}
-					<Command.Empty forceMount class="px-6 text-muted-foreground">
-						{formatUiText(config.noResults, { query: query.trim() })}
-					</Command.Empty>
-				{:else}
-					{#each resultGroups as group (group.page.href)}
-						<Command.Group value={group.page.href}>
-							<Command.LinkItem
-								href={group.page.href}
-								value={group.page.id}
-								onSelect={closeForNavigation}
-								class="min-h-8 px-3 py-2"
-								data-docs-search-result="page"
-							>
-								<div class="flex min-w-0 flex-1 items-baseline gap-2">
-									<span class="min-w-0 truncate font-medium">
-										{#each highlightDocsSearchMatch(group.page.title, query) as part, index (index)}
-											<span class:text-primary={part.highlighted}>{part.text}</span>
-										{/each}
-									</span>
-									<span class="ms-auto shrink-0 text-xs text-muted-foreground">
-										{group.page.section}
-									</span>
-								</div>
-							</Command.LinkItem>
-
-							{#each group.children as result (result.id)}
+				<Command.List
+					aria-busy={loading}
+					style="mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent);"
+					class="max-h-[min(24rem,calc(100svh-9rem))] overscroll-contain py-1"
+				>
+					{#if loading}
+						<Command.Empty forceMount class="px-6 text-muted-foreground">
+							{config.loading}
+						</Command.Empty>
+					{:else if loadFailed}
+						<Command.Empty forceMount class="space-y-3 px-6 text-muted-foreground">
+							<p>{config.error}</p>
+							<Button variant="outline" size="sm" onclick={loadSearchIndex}>{config.retry}</Button>
+						</Command.Empty>
+					{:else if !query.trim()}
+						<Command.Empty forceMount class="px-6 text-muted-foreground">
+							{config.emptyHint}
+						</Command.Empty>
+					{:else if resultGroups.length === 0}
+						<Command.Empty forceMount class="px-6 text-muted-foreground">
+							{formatUiText(config.noResults, { query: query.trim() })}
+						</Command.Empty>
+					{:else}
+						{#each resultGroups as group (group.page.href)}
+							<Command.Group value={group.page.href}>
 								<Command.LinkItem
-									href={result.href}
-									value={result.id}
+									href={group.page.href}
+									value={group.page.id}
 									onSelect={closeForNavigation}
-									class="min-h-8 items-start py-2 ps-3 pe-3"
-									data-docs-search-result={result.matchType}
+									class="min-h-8 px-3 py-2"
+									data-docs-search-result="page"
 								>
-									<span class="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true">
-										{#if result.matchType === 'heading'}
-											<HashtagIcon size={16} />
-										{:else}
-											<ArrowTurnRightIcon size={16} />
-										{/if}
-									</span>
-									<span class="min-w-0 flex-1">
-										{#if result.matchType === 'heading'}
-											<span class="block truncate font-medium">
-												{#each highlightDocsSearchMatch(result.heading ?? result.title, query) as part, index (index)}
-													<span class:text-primary={part.highlighted}>{part.text}</span>
-												{/each}
-											</span>
-										{:else}
-											{#if result.heading}
-												<span class="sr-only">{result.heading}: </span>
-											{/if}
-											<span class="line-clamp-2 text-sm leading-5 text-muted-foreground">
-												{#each highlightDocsSearchMatch(resultLabel(result), query) as part, index (index)}
-													<span class:text-primary={part.highlighted}>{part.text}</span>
-												{/each}
-											</span>
-										{/if}
-									</span>
+									<div class="flex min-w-0 flex-1 items-baseline gap-2">
+										<span class="min-w-0 truncate font-medium">
+											{#each highlightDocsSearchMatch(group.page.title, query) as part, index (index)}
+												<span class:text-primary={part.highlighted}>{part.text}</span>
+											{/each}
+										</span>
+										<span class="ms-auto shrink-0 text-xs text-muted-foreground">
+											{group.page.section}
+										</span>
+									</div>
 								</Command.LinkItem>
-							{/each}
-						</Command.Group>
-					{/each}
-				{/if}
-			</Command.List>
-		</Command.Root>
-	</Dialog.Content>
-</Dialog.Root>
+
+								{#each group.children as result (result.id)}
+									<Command.LinkItem
+										href={result.href}
+										value={result.id}
+										onSelect={closeForNavigation}
+										class="min-h-8 items-start py-2 ps-3 pe-3"
+										data-docs-search-result={result.matchType}
+									>
+										<span class="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true">
+											{#if result.matchType === 'heading'}
+												<HashtagIcon size={16} />
+											{:else}
+												<ArrowTurnRightIcon size={16} />
+											{/if}
+										</span>
+										<span class="min-w-0 flex-1">
+											{#if result.matchType === 'heading'}
+												<span class="block truncate font-medium">
+													{#each highlightDocsSearchMatch(result.heading ?? result.title, query) as part, index (index)}
+														<span class:text-primary={part.highlighted}>{part.text}</span>
+													{/each}
+												</span>
+											{:else}
+												{#if result.heading}
+													<span class="sr-only">{result.heading}: </span>
+												{/if}
+												<span class="line-clamp-2 text-sm leading-5 text-muted-foreground">
+													{#each highlightDocsSearchMatch(resultLabel(result), query) as part, index (index)}
+														<span class:text-primary={part.highlighted}>{part.text}</span>
+													{/each}
+												</span>
+											{/if}
+										</span>
+									</Command.LinkItem>
+								{/each}
+							</Command.Group>
+						{/each}
+					{/if}
+				</Command.List>
+			</Command.Root>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}

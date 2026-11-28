@@ -14,9 +14,7 @@ const { noIndex = false } = Astro.props;
 
 <BaseLayout {noIndex}>
 	<slot name="head" slot="head" />
-	<div
-		class="landing-page min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground [&_a:not([data-slot]):focus-visible]:rounded-sm [&_a:not([data-slot]):focus-visible]:outline-2 [&_a:not([data-slot]):focus-visible]:outline-offset-4 [&_a:not([data-slot]):focus-visible]:outline-ring"
-	>
+	<div class="landing-page min-h-screen bg-background text-foreground selection:bg-primary selection:text-primary-foreground [&_a:not([data-slot]):focus-visible]:rounded-sm [&_a:not([data-slot]):focus-visible]:outline-2 [&_a:not([data-slot]):focus-visible]:outline-offset-4 [&_a:not([data-slot]):focus-visible]:outline-ring">
 		<a
 			href="#main-content"
 			data-slot="button"
@@ -28,7 +26,9 @@ const { noIndex = false } = Astro.props;
 			Skip to main content
 		</a>
 		<LandingHeader client:load />
-		<main id="main-content" tabindex="-1"><slot /></main>
+		<main id="main-content" tabindex="-1">
+			<slot />
+		</main>
 		<LandingFooter />
 	</div>
 </BaseLayout>

@@ -4,7 +4,6 @@ description: Select files, share compatible settings, and control how many conve
 order: 10
 ---
 
-
 Frame keeps each source in a queue with its own output configuration. Selecting a row chooses the file you are editing. Checking a file chooses whether it participates in the conversion run.
 
 ## Build a queue
@@ -14,9 +13,9 @@ Drop multiple supported files into Frame or add them through the file picker. Wa
 Select each row to review its output. Mixed video, audio, and image sources can need different formats or presets.
 
 <DocsScreenshot
-  scene="batch-queue"
-  alt="Frame file queue with several media sources available for batch conversion."
-  caption="Select a row to edit its settings; check files to include them in the run."
+	scene="batch-queue"
+	alt="Frame file queue with several media sources available for batch conversion."
+	caption="Select a row to edit its settings; check files to include them in the run."
 />
 
 ## Reuse settings
@@ -31,13 +30,13 @@ A useful workflow is to configure one representative file, convert it, inspect t
 
 Check the queue entries you want to convert, set the output folder, and choose **Start**. The main action reflects what is missing:
 
-| Action | What to do |
-| --- | --- |
-| Add a source | Import a file. |
-| Select files | Check at least one queue entry. |
-| Choose output | Select a destination folder. |
+| Action          | What to do                                   |
+| --------------- | -------------------------------------------- |
+| Add a source    | Import a file.                               |
+| Select files    | Check at least one queue entry.              |
+| Choose output   | Select a destination folder.                 |
 | Nothing pending | Add or prepare a file that needs conversion. |
-| Start | Run the selected pending conversions. |
+| Start           | Run the selected pending conversions.        |
 
 A completed file can be prepared for another run with **Convert again**.
 
@@ -48,9 +47,9 @@ App **Settings** includes **Max concurrency**, the limit on simultaneous convers
 Start with a small value for high-resolution video. Increase it if your computer has spare capacity and your workload benefits. The best value depends on the codec and the size of the sources.
 
 <DocsScreenshot
-  scene="settings"
-  alt="Frame Settings dialog with application preferences and conversion controls."
-  caption="App Settings contains the default output folder and maximum concurrency."
+	scene="settings"
+	alt="Frame Settings dialog with application preferences and conversion controls."
+	caption="App Settings contains the default output folder and maximum concurrency."
 />
 
 ## Follow a running conversion

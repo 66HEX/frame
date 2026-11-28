@@ -29,9 +29,7 @@
 	}: Props = $props();
 	const sidebar = Sidebar.useSidebar();
 
-	let currentLocation = $state(
-		typeof window !== 'undefined' ? window.location.pathname : pathname
-	);
+	let currentLocation = $state(typeof window !== 'undefined' ? window.location.pathname : pathname);
 	const currentPathname = $derived(normalizePathname(currentLocation));
 	const navigationGroups = $derived(
 		groups.map((group) => ({
@@ -66,7 +64,7 @@
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton
 					size="lg"
-					class="hover:bg-transparent active:bg-transparent dark:hover:bg-transparent focus-visible:ring-ring/50"
+					class="hover:bg-transparent focus-visible:ring-ring/50 active:bg-transparent dark:hover:bg-transparent"
 					tooltipContent={siteConfig.name}
 				>
 					{#snippet child({ props })}

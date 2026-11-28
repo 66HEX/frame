@@ -44,7 +44,7 @@ const sources = lightSrc
 >
 	<div
 		class={cn(
-			framed && 'box-content -m-6 w-full p-6 md:-m-8 md:p-8',
+			framed && '-m-6 box-content w-full p-6 md:-m-8 md:p-8',
 			fade && 'overflow-hidden mask-b-from-65% mask-b-to-90% mask-alpha',
 			framed && className
 		)}
@@ -55,39 +55,35 @@ const sources = lightSrc
 			style={`aspect-ratio: ${crop.width} / ${crop.height}; border-radius: ${(100 * crop.radius) / crop.width}% / ${(100 * crop.radius) / crop.height}%;`}
 		>
 			<div class="absolute inset-0 overflow-hidden" style="border-radius: inherit;">
-				{
-					sources.map((source) => (
-						<img
-							src={source.src}
-							{alt}
-							{width}
-							{height}
-							loading={priority ? 'eager' : 'lazy'}
-							fetchpriority={priority ? 'high' : 'auto'}
-							data-capture-theme={source.theme === 'default' ? undefined : source.theme}
-							class={cn(
-								'absolute top-0 left-0 h-auto max-w-none',
-								source.theme === 'light'
-									? 'block dark:hidden'
-									: source.theme === 'dark'
-										? 'hidden dark:block'
-										: 'block'
-							)}
-							style={`width: ${(100 * width) / crop.width}%; transform: translate(${(-100 * crop.x) / width}%, ${(-100 * crop.y) / height}%);`}
-						/>
-					))
-				}
-			</div>
-			{
-				framed && (
-					<div
-						data-capture-shadow
-						aria-hidden="true"
-						class="pointer-events-none absolute inset-0 shadow-lg"
-						style="border-radius: inherit;"
+				{sources.map((source) => (
+					<img
+						src={source.src}
+						{alt}
+						{width}
+						{height}
+						loading={priority ? 'eager' : 'lazy'}
+						fetchpriority={priority ? 'high' : 'auto'}
+						data-capture-theme={source.theme === 'default' ? undefined : source.theme}
+						class={cn(
+							'absolute top-0 left-0 h-auto max-w-none',
+							source.theme === 'light'
+								? 'block dark:hidden'
+								: source.theme === 'dark'
+									? 'hidden dark:block'
+									: 'block'
+						)}
+						style={`width: ${(100 * width) / crop.width}%; transform: translate(${(-100 * crop.x) / width}%, ${(-100 * crop.y) / height}%);`}
 					/>
-				)
-			}
+				))}
+			</div>
+			{framed && (
+				<div
+					data-capture-shadow
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-0 shadow-lg"
+					style="border-radius: inherit;"
+				/>
+			)}
 		</div>
 	</div>
 </div>

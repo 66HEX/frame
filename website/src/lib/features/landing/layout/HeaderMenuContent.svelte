@@ -30,15 +30,45 @@
 	};
 
 	const mediaLinks: MenuLink[] = [
-		{ title: 'Video', description: 'Codecs, quality, and resolution', href: '/docs/video', icon: FileIcon },
-		{ title: 'Audio', description: 'Tracks, formats, and filters', href: '/docs/audio', icon: LayersIcon },
-		{ title: 'Images', description: 'Resize, crop, and convert', href: '/docs/images', icon: Grid2x2Icon }
+		{
+			title: 'Video',
+			description: 'Codecs, quality, and resolution',
+			href: '/docs/video',
+			icon: FileIcon
+		},
+		{
+			title: 'Audio',
+			description: 'Tracks, formats, and filters',
+			href: '/docs/audio',
+			icon: LayersIcon
+		},
+		{
+			title: 'Images',
+			description: 'Resize, crop, and convert',
+			href: '/docs/images',
+			icon: Grid2x2Icon
+		}
 	];
 
 	const toolLinks: MenuLink[] = [
-		{ title: 'Preview', description: 'Check your edits before export', href: '/docs/preview', icon: FileIcon },
-		{ title: 'Batch conversion', description: 'Process files together', href: '/docs/batch-conversion', icon: LayersIcon },
-		{ title: 'Presets', description: 'Save your output settings', href: '/docs/presets', icon: Grid2x2Icon }
+		{
+			title: 'Preview',
+			description: 'Check your edits before export',
+			href: '/docs/preview',
+			icon: FileIcon
+		},
+		{
+			title: 'Batch conversion',
+			description: 'Process files together',
+			href: '/docs/batch-conversion',
+			icon: LayersIcon
+		},
+		{
+			title: 'Presets',
+			description: 'Save your output settings',
+			href: '/docs/presets',
+			icon: Grid2x2Icon
+		}
 	];
 
 	const productSecondaryLinks = [
@@ -49,13 +79,33 @@
 	];
 
 	const resourceLeftLinks: MenuLink[] = [
-		{ title: 'Getting started', description: 'Make your first conversion', href: '/docs/getting-started', icon: ArrowRightIcon },
-		{ title: 'Installation', description: 'Set up Frame on your computer', href: '/docs/installation', icon: FileIcon }
+		{
+			title: 'Getting started',
+			description: 'Make your first conversion',
+			href: '/docs/getting-started',
+			icon: ArrowRightIcon
+		},
+		{
+			title: 'Installation',
+			description: 'Set up Frame on your computer',
+			href: '/docs/installation',
+			icon: FileIcon
+		}
 	];
 
 	const resourceMiddleLinks: MenuLink[] = [
-		{ title: 'Documentation', description: 'Find guides for every workflow', href: '/docs', icon: BookOpenIcon },
-		{ title: 'Troubleshooting', description: 'Get help with common issues', href: '/docs/troubleshooting', icon: CircleQuestionIcon }
+		{
+			title: 'Documentation',
+			description: 'Find guides for every workflow',
+			href: '/docs',
+			icon: BookOpenIcon
+		},
+		{
+			title: 'Troubleshooting',
+			description: 'Get help with common issues',
+			href: '/docs/troubleshooting',
+			icon: CircleQuestionIcon
+		}
 	];
 
 	const resourceMobileLinks: MenuLink[] = [...resourceLeftLinks, ...resourceMiddleLinks];
@@ -66,7 +116,8 @@
 		{ title: 'Report an issue', href: `${githubUrl}/issues` }
 	];
 
-	const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+	const focusClass =
+		'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 	const mobileLinkClass = `flex min-h-10 items-center gap-3 rounded-md px-4 py-2 text-regular transition-colors hover:bg-muted/60 ${focusClass}`;
 </script>
 
@@ -92,7 +143,7 @@
 			class={`linear-inline-link flex flex-col gap-1 rounded-lg p-4 text-mini transition-[background-color,color] duration-120 ease-out hover:bg-foreground/[0.04] ${focusClass}`}
 			onclick={() => onNavigate?.()}
 		>
-			<span class="font-medium leading-none text-foreground">{item.title}</span>
+			<span class="leading-none font-medium text-foreground">{item.title}</span>
 			<span class="font-normal text-muted-foreground">{item.description}</span>
 		</a>
 	</li>
@@ -102,7 +153,7 @@
 	<li>
 		<a
 			href={item.href}
-			class={`linear-inline-link block rounded-lg px-4 py-2.5 text-mini font-medium leading-none text-foreground transition-[background-color,color] duration-120 ease-out hover:bg-foreground/[0.04] hover:text-foreground ${focusClass}`}
+			class={`linear-inline-link block rounded-lg px-4 py-2.5 text-mini leading-none font-medium text-foreground transition-[background-color,color] duration-120 ease-out hover:bg-foreground/[0.04] hover:text-foreground ${focusClass}`}
 			onclick={() => onNavigate?.()}
 		>
 			{item.title}
@@ -111,10 +162,7 @@
 {/snippet}
 
 {#snippet desktopItems()}
-	<div
-		class="linear-sub-items grid gap-x-6 p-4"
-		style:grid-template-columns="244px 244px 192px"
-	>
+	<div class="linear-sub-items grid gap-x-6 p-4" style:grid-template-columns="244px 244px 192px">
 		{#if menu === 'product'}
 			<ul aria-label="Media" class="linear-nav-column relative flex flex-col gap-0.5">
 				{#each mediaLinks as item (item.href)}
@@ -207,8 +255,18 @@
 
 <style>
 	.linear-sub-items {
-		-webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px calc(100% - 12px), transparent 100%);
-		mask-image: linear-gradient(90deg, transparent 0, #000 12px calc(100% - 12px), transparent 100%);
+		-webkit-mask-image: linear-gradient(
+			90deg,
+			transparent 0,
+			#000 12px calc(100% - 12px),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			90deg,
+			transparent 0,
+			#000 12px calc(100% - 12px),
+			transparent 100%
+		);
 	}
 
 	.linear-nav-column:not(:last-child)::after {

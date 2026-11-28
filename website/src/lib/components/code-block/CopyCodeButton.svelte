@@ -6,7 +6,7 @@
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Button, type ButtonSize } from '$lib/components/ui/button';
 	import { CopyIcon } from '$lib/icons';
-	import { cn } from "$lib/utils.js";
+	import { cn } from '$lib/utils.js';
 
 	type Props = {
 		value: string;
@@ -68,7 +68,7 @@
 				type="button"
 				variant="ghost"
 				{size}
-				class={cn("text-muted-foreground", className)}
+				class={cn('text-muted-foreground', className)}
 				data-copied={copied}
 				aria-label={tooltipLabel}
 				onclick={copy}

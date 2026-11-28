@@ -27,13 +27,18 @@ const description =
 				id="error-title"
 				class="max-w-4xl text-title-5 font-medium text-balance md:text-title-6 lg:text-title-7"
 			>
-				<span class="sr-only">Error {status}: </span>{title}
+				<span class="sr-only">Error {status}: </span>
+				{title}
 			</h1>
 			<p class="mt-6 max-w-xl text-regular text-pretty text-muted-foreground md:text-large">
 				{description}
 			</p>
 			<div class="mt-8 flex flex-wrap items-center gap-3">
-				<a href="/" data-slot="button" class={buttonVariants({ variant: 'default', size: 'default' })}>
+				<a
+					href="/"
+					data-slot="button"
+					class={buttonVariants({ variant: 'default', size: 'default' })}
+				>
 					<ArrowLeftIcon aria-hidden="true" />
 					Back to home
 				</a>

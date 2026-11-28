@@ -51,7 +51,9 @@
 	let enterRaf: number | undefined;
 
 	function prefersReducedMotion() {
-		return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return (
+			typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
 	}
 
 	function clearTimers() {
@@ -78,7 +80,11 @@
 		return new DOMMatrixReadOnly(transform).d || 1;
 	}
 
-	function sumVerticalStyle(el: HTMLElement, propA: 'borderTopWidth' | 'paddingTop', propB: 'borderBottomWidth' | 'paddingBottom'): number {
+	function sumVerticalStyle(
+		el: HTMLElement,
+		propA: 'borderTopWidth' | 'paddingTop',
+		propB: 'borderBottomWidth' | 'paddingBottom'
+	): number {
 		const style = getComputedStyle(el);
 		return (Number.parseFloat(style[propA]) || 0) + (Number.parseFloat(style[propB]) || 0);
 	}
@@ -295,182 +301,188 @@
 />
 
 <Tooltip.Provider delayDuration={350} skipDelayDuration={100}>
-<!-- Preserve the fixed header's measured 56px footprint in the page flow. -->
-<div class="h-14">
-	<header
-		bind:this={headerEl}
-		data-landing-header
-		data-scrolled={scrollY > 10 ? '' : undefined}
-		class="fixed inset-x-0 top-0 z-50 lg:h-14"
-	>
-		{#if desktop.current}
-			<div class="linear-header-bar relative h-14">
-				<div
-					aria-hidden="true"
-					class={cn(
-						'pointer-events-none absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-150 ease-out',
-						scrollY > 10
-							? 'border-border bg-background/80 backdrop-blur-[20px]'
-							: 'border-transparent bg-transparent'
-					)}
-				></div>
-				<div class="relative z-10 mx-auto flex h-full w-full max-w-7xl items-center justify-between px-6 sm:px-10">
-					<div class="flex flex-1 justify-start items-center">
-						<a href="/" aria-label="Frame home" class={`rounded-md flex items-center ${focusClass}`}>
-							<SiteBrand />
-						</a>
-					</div>
-
-					<nav aria-label="Primary navigation" class="flex items-center">
-						<ul class="flex list-none items-center gap-0.5">
-							{#each menus as menu, index (menu.value)}
-								{@const isOpen = activeMenu === menu.value && popupState === 'open'}
-								<li class="relative">
-									<button
-										bind:this={triggerEls[menu.value]}
-										type="button"
-										aria-expanded={isOpen}
-										aria-controls="desktop-nav-popup"
-										data-popup-open={isOpen ? '' : undefined}
-										class={cn(
-											'linear-nav-trigger relative',
-											navAnchorClass,
-											isOpen && 'bg-foreground/8 text-foreground'
-										)}
-										onpointerenter={(event) => handleTriggerPointerEnter(event, menu.value)}
-										onpointerleave={(event) => {
-											if (event.pointerType === 'mouse') scheduleClose();
-										}}
-										onclick={(event) => handleTriggerClick(event, menu.value)}
-										onkeydown={(event) => handleTriggerKeydown(event, index)}
-									>
-										{menu.label}
-									</button>
-								</li>
-							{/each}
-							{#each directLinks as item (item.href)}
-								<li>
-									<a
-										href={item.href}
-										class={navAnchorClass}
-										onpointerenter={(event) => {
-											if (event.pointerType === 'mouse') scheduleClose();
-										}}
-									>
-										{item.label}
-									</a>
-								</li>
-							{/each}
-						</ul>
-
-						<div class="mx-3 h-4 w-px bg-border" aria-hidden="true"></div>
-
-						<div class="flex items-center gap-2">
-							<Button href="/#download" variant="default" size="sm">Download</Button>
-							<ThemeToggle />
-						</div>
-					</nav>
-				</div>
-			</div>
-			{#if popupState !== 'closed' && activeMenu}
-				<div
-					class="pointer-events-none absolute top-[calc(100%-4px)] right-0 left-0 mx-auto flex max-w-7xl justify-end px-6 sm:px-10"
-				>
+	<!-- Preserve the fixed header's measured 56px footprint in the page flow. -->
+	<div class="h-14">
+		<header
+			bind:this={headerEl}
+			data-landing-header
+			data-scrolled={scrollY > 10 ? '' : undefined}
+			class="fixed inset-x-0 top-0 z-50 lg:h-14"
+		>
+			{#if desktop.current}
+				<div class="linear-header-bar relative h-14">
 					<div
-						bind:this={popupEl}
-						id="desktop-nav-popup"
-						role="region"
-						aria-label={activeMenu === 'product' ? 'Product navigation' : 'Resources navigation'}
-						data-open={popupEntered ? '' : undefined}
-						data-ending-style={popupState === 'closing' ? '' : undefined}
+						aria-hidden="true"
 						class={cn(
-							'linear-nav-popup pointer-events-auto relative max-w-full overflow-hidden rounded-xl bg-muted text-card-foreground shadow-sm',
-							popupTransitionsEnabled && 'linear-nav-popup-transitions'
+							'pointer-events-none absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-150 ease-out',
+							scrollY > 10
+								? 'border-border bg-background/80 backdrop-blur-[20px]'
+								: 'border-transparent bg-transparent'
 						)}
-						style:height={popupHeight !== null ? `${popupHeight}px` : undefined}
-						ontransitionend={handlePopupTransitionEnd}
-						onpointerenter={cancelCloseDelay}
-						onpointerleave={(event) => {
-							if (event.pointerType === 'mouse') scheduleClose();
-						}}
+					></div>
+					<div
+						class="relative z-10 mx-auto flex h-full w-full max-w-7xl items-center justify-between px-6 sm:px-10"
 					>
-						<div bind:this={trayEl} class="w-full p-1">
-							<!-- Keep one persistent card surface across menu switches so crossfading panels do not expose bg-muted. -->
-							<div
-								bind:this={cardEl}
-								class={cn(
-									'relative overflow-hidden rounded-lg border border-border bg-card',
-									popupTransitionsEnabled && 'linear-nav-card-transitions'
-								)}
-								style:height={cardHeight !== null ? `${cardHeight}px` : undefined}
+						<div class="flex flex-1 items-center justify-start">
+							<a
+								href="/"
+								aria-label="Frame home"
+								class={`flex items-center rounded-md ${focusClass}`}
 							>
-								{#if exitingMenu}
-									{#key `exit-${exitingMenu}`}
+								<SiteBrand />
+							</a>
+						</div>
+
+						<nav aria-label="Primary navigation" class="flex items-center">
+							<ul class="flex list-none items-center gap-0.5">
+								{#each menus as menu, index (menu.value)}
+									{@const isOpen = activeMenu === menu.value && popupState === 'open'}
+									<li class="relative">
+										<button
+											bind:this={triggerEls[menu.value]}
+											type="button"
+											aria-expanded={isOpen}
+											aria-controls="desktop-nav-popup"
+											data-popup-open={isOpen ? '' : undefined}
+											class={cn(
+												'linear-nav-trigger relative',
+												navAnchorClass,
+												isOpen && 'bg-foreground/8 text-foreground'
+											)}
+											onpointerenter={(event) => handleTriggerPointerEnter(event, menu.value)}
+											onpointerleave={(event) => {
+												if (event.pointerType === 'mouse') scheduleClose();
+											}}
+											onclick={(event) => handleTriggerClick(event, menu.value)}
+											onkeydown={(event) => handleTriggerKeydown(event, index)}
+										>
+											{menu.label}
+										</button>
+									</li>
+								{/each}
+								{#each directLinks as item (item.href)}
+									<li>
+										<a
+											href={item.href}
+											class={navAnchorClass}
+											onpointerenter={(event) => {
+												if (event.pointerType === 'mouse') scheduleClose();
+											}}
+										>
+											{item.label}
+										</a>
+									</li>
+								{/each}
+							</ul>
+
+							<div class="mx-3 h-4 w-px bg-border" aria-hidden="true"></div>
+
+							<div class="flex items-center gap-2">
+								<Button href="/#download" variant="default" size="sm">Download</Button>
+								<ThemeToggle />
+							</div>
+						</nav>
+					</div>
+				</div>
+				{#if popupState !== 'closed' && activeMenu}
+					<div
+						class="pointer-events-none absolute top-[calc(100%-4px)] right-0 left-0 mx-auto flex max-w-7xl justify-end px-6 sm:px-10"
+					>
+						<div
+							bind:this={popupEl}
+							id="desktop-nav-popup"
+							role="region"
+							aria-label={activeMenu === 'product' ? 'Product navigation' : 'Resources navigation'}
+							data-open={popupEntered ? '' : undefined}
+							data-ending-style={popupState === 'closing' ? '' : undefined}
+							class={cn(
+								'linear-nav-popup pointer-events-auto relative max-w-full overflow-hidden rounded-xl bg-muted text-card-foreground shadow-sm',
+								popupTransitionsEnabled && 'linear-nav-popup-transitions'
+							)}
+							style:height={popupHeight !== null ? `${popupHeight}px` : undefined}
+							ontransitionend={handlePopupTransitionEnd}
+							onpointerenter={cancelCloseDelay}
+							onpointerleave={(event) => {
+								if (event.pointerType === 'mouse') scheduleClose();
+							}}
+						>
+							<div bind:this={trayEl} class="w-full p-1">
+								<!-- Keep one persistent card surface across menu switches so crossfading panels do not expose bg-muted. -->
+								<div
+									bind:this={cardEl}
+									class={cn(
+										'relative overflow-hidden rounded-lg border border-border bg-card',
+										popupTransitionsEnabled && 'linear-nav-card-transitions'
+									)}
+									style:height={cardHeight !== null ? `${cardHeight}px` : undefined}
+								>
+									{#if exitingMenu}
+										{#key `exit-${exitingMenu}`}
+											<div
+												aria-hidden="true"
+												inert
+												data-ending-style=""
+												data-activation-direction={switchDirection ?? undefined}
+												class="linear-nav-content pointer-events-none absolute inset-x-0 top-0"
+												onanimationend={handleExitingAnimationEnd}
+											>
+												<HeaderMenuContent menu={exitingMenu} part="items" />
+											</div>
+										{/key}
+									{/if}
+									{#key `active-${activeMenu}`}
+										<div
+											bind:this={activeItemsEl}
+											data-open=""
+											data-activation-direction={switchDirection ?? undefined}
+											class="linear-nav-content relative"
+										>
+											<HeaderMenuContent
+												menu={activeMenu}
+												part="items"
+												onNavigate={closeMenuImmediately}
+											/>
+										</div>
+									{/key}
+								</div>
+								{#if exitingMenu === 'product'}
+									{#key `exit-footer-${exitingMenu}`}
 										<div
 											aria-hidden="true"
 											inert
 											data-ending-style=""
 											data-activation-direction={switchDirection ?? undefined}
-											class="linear-nav-content pointer-events-none absolute inset-x-0 top-0"
-											onanimationend={handleExitingAnimationEnd}
+											class="linear-nav-content pointer-events-none pt-1"
 										>
-											<HeaderMenuContent menu={exitingMenu} part="items" />
+											<HeaderMenuContent menu="product" part="footer" />
 										</div>
 									{/key}
 								{/if}
-								{#key `active-${activeMenu}`}
-									<div
-										bind:this={activeItemsEl}
-										data-open=""
-										data-activation-direction={switchDirection ?? undefined}
-										class="linear-nav-content relative"
-									>
-										<HeaderMenuContent
-											menu={activeMenu}
-											part="items"
-											onNavigate={closeMenuImmediately}
-										/>
-									</div>
-								{/key}
+								{#if activeMenu === 'product'}
+									{#key `active-footer-${activeMenu}`}
+										<div
+											bind:this={activeFooterEl}
+											data-open=""
+											data-activation-direction={switchDirection ?? undefined}
+											class="linear-nav-content pt-1"
+										>
+											<HeaderMenuContent
+												menu="product"
+												part="footer"
+												onNavigate={closeMenuImmediately}
+											/>
+										</div>
+									{/key}
+								{/if}
 							</div>
-							{#if exitingMenu === 'product'}
-								{#key `exit-footer-${exitingMenu}`}
-									<div
-										aria-hidden="true"
-										inert
-										data-ending-style=""
-										data-activation-direction={switchDirection ?? undefined}
-										class="linear-nav-content pointer-events-none pt-1"
-									>
-										<HeaderMenuContent menu="product" part="footer" />
-									</div>
-								{/key}
-							{/if}
-							{#if activeMenu === 'product'}
-								{#key `active-footer-${activeMenu}`}
-									<div
-										bind:this={activeFooterEl}
-										data-open=""
-										data-activation-direction={switchDirection ?? undefined}
-										class="linear-nav-content pt-1"
-									>
-										<HeaderMenuContent
-											menu="product"
-											part="footer"
-											onNavigate={closeMenuImmediately}
-										/>
-									</div>
-								{/key}
-							{/if}
 						</div>
 					</div>
-				</div>
+				{/if}
+			{:else}
+				<MobileHeader scrolled={scrollY > 10} />
 			{/if}
-		{:else}
-			<MobileHeader scrolled={scrollY > 10} />
-		{/if}
-	</header>
-</div>
+		</header>
+	</div>
 </Tooltip.Provider>
 
 <style>

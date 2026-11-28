@@ -3,7 +3,8 @@ import manifestIcon192Asset from './assets/web-app-manifest-192x192.png';
 import manifestIcon512Asset from './assets/web-app-manifest-512x512.png';
 import logoRaw from './assets/logo.svg?raw';
 
-const assetSrc = (asset: string | { src: string }) => (typeof asset === 'string' ? asset : asset.src);
+const assetSrc = (asset: string | { src: string }) =>
+	typeof asset === 'string' ? asset : asset.src;
 
 const appleTouchIcon = assetSrc(appleTouchIconAsset);
 const manifestIcon192 = assetSrc(manifestIcon192Asset);

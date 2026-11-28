@@ -152,21 +152,19 @@ const breadcrumbStructuredData = JSON.stringify({
 
 		<main
 			data-slot="sidebar-inset"
-			class="bg-background relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-clip overscroll-none"
+			class="relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-clip overscroll-none bg-background"
 		>
 			<header class="relative flex shrink-0 items-center gap-2 border-b border-border py-3">
 				<div class="flex min-w-0 flex-1 items-center gap-4 px-4">
 					<DocsSidebarTriggerIsland client:load transition:persist="docs-sidebar-trigger" />
-					{
-						ui.search.enabled && (
-							<DocsSearch
-								client:load
-								transition:persist={`docs-search-${section.id}`}
-								sectionId={section.id}
-								config={ui.search}
-							/>
-						)
-					}
+					{ui.search.enabled && (
+						<DocsSearch
+							client:load
+							transition:persist={`docs-search-${section.id}`}
+							sectionId={section.id}
+							config={ui.search}
+						/>
+					)}
 					<Separator orientation="vertical" class="my-auto data-[orientation=vertical]:h-4" />
 					<nav aria-label="breadcrumb" data-slot="breadcrumb" class="min-w-0">
 						<ol
@@ -190,26 +188,24 @@ const breadcrumbStructuredData = JSON.stringify({
 							>
 								<ChevronRightIcon class="cn-rtl-flip" />
 							</li>
-							{
-								sectionLabel !== section.label && (
-									<>
-										<li
-											data-slot="breadcrumb-item"
-											class="hidden items-center gap-1.5 md:inline-flex"
-										>
-											<span>{sectionLabel}</span>
-										</li>
-										<li
-											data-slot="breadcrumb-separator"
-											role="presentation"
-											aria-hidden="true"
-											class="hidden md:list-item [&>svg]:size-3.5"
-										>
-											<ChevronRightIcon class="cn-rtl-flip" />
-										</li>
-									</>
-								)
-							}
+							{sectionLabel !== section.label && (
+								<>
+									<li
+										data-slot="breadcrumb-item"
+										class="hidden items-center gap-1.5 md:inline-flex"
+									>
+										<span>{sectionLabel}</span>
+									</li>
+									<li
+										data-slot="breadcrumb-separator"
+										role="presentation"
+										aria-hidden="true"
+										class="hidden md:list-item [&>svg]:size-3.5"
+									>
+										<ChevronRightIcon class="cn-rtl-flip" />
+									</li>
+								</>
+							)}
 							<li data-slot="breadcrumb-item" class="inline-flex min-w-0 items-center gap-1.5">
 								<span
 									data-slot="breadcrumb-page"
@@ -225,73 +221,69 @@ const breadcrumbStructuredData = JSON.stringify({
 					</nav>
 
 					<div class="ms-auto flex shrink-0 items-center gap-2">
-						{
-							contentUiDefaults.theme.showToggle && (
-								<ThemeToggle client:load transition:persist="docs-theme-toggle" />
-							)
-						}
+						{contentUiDefaults.theme.showToggle && (
+							<ThemeToggle client:load transition:persist="docs-theme-toggle" />
+						)}
 					</div>
 				</div>
 			</header>
 
 			<div class="[container-type:size] min-h-0 flex-1 overflow-clip">
-				{
-					section.layout === 'workspace' ? (
-						<main
-							id="docs-content"
-							tabindex="-1"
-							class="flex h-full min-h-0 min-w-0 flex-col overflow-clip outline-none"
-						>
-							<slot />
-						</main>
-					) : (
-						<div
-							id={scrollContainerId}
-							data-docs-scroll-area
-							class="h-full min-w-0 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
-						>
-							<div class="grid min-h-full min-w-0 md:grid-cols-[minmax(0,1fr)_18rem]">
-								<aside
-									id="docs-toc-sidebar"
-									aria-label={ui.toc.title}
-									class="sticky top-0 z-10 min-w-0 self-start border-b border-border bg-background/90 text-sidebar-foreground backdrop-blur-md md:z-auto md:col-start-2 md:row-start-1 md:flex md:h-[100cqh] md:flex-col md:border-b-0 md:bg-background md:p-6 md:backdrop-blur-none"
-								>
-									<div class="h-full min-h-0">
-										<TableOfContents
-											client:load
-											groupTitle={doc?.section ?? section.label}
-											selector={tocSelector}
-											headings={tocHeadings}
-											title={ui.toc.title}
-											emptyLabel={ui.toc.emptyLabel}
-											{scrollContainerId}
-											pathname={metadata.href}
-										/>
-									</div>
-								</aside>
-								<div class="mx-auto w-full min-w-0 max-w-5xl px-4 pt-10 pb-16 sm:pt-14 md:col-start-1 md:row-start-1 md:px-6 lg:px-8 lg:pt-16 lg:pb-24">
-									<main
-										id="docs-content"
-										tabindex="-1"
-										class="mx-auto max-w-2xl text-pretty outline-none lg:max-w-3xl"
-									>
-										{isMarkdown && doc && <DocsPageHeader {doc} actions={ui.pageActions} />}
-										<article data-doc-content class="w-full">
-											<slot />
-										</article>
-										{showPagination && (
-											<DocsPagination
-												previous={previousLink}
-												next={nextLink}
-												config={ui.pagination}
-											/>
-										)}
-									</main>
+				{section.layout === 'workspace' ? (
+					<main
+						id="docs-content"
+						tabindex="-1"
+						class="flex h-full min-h-0 min-w-0 flex-col overflow-clip outline-none"
+					>
+						<slot />
+					</main>
+				) : (
+					<div
+						id={scrollContainerId}
+						data-docs-scroll-area
+						class="h-full min-w-0 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
+					>
+						<div class="grid min-h-full min-w-0 md:grid-cols-[minmax(0,1fr)_18rem]">
+							<aside
+								id="docs-toc-sidebar"
+								aria-label={ui.toc.title}
+								class="sticky top-0 z-10 min-w-0 self-start border-b border-border bg-background/90 text-sidebar-foreground backdrop-blur-md md:z-auto md:col-start-2 md:row-start-1 md:flex md:h-[100cqh] md:flex-col md:border-b-0 md:bg-background md:p-6 md:backdrop-blur-none"
+							>
+								<div class="h-full min-h-0">
+									<TableOfContents
+										client:load
+										groupTitle={doc?.section ?? section.label}
+										selector={tocSelector}
+										headings={tocHeadings}
+										title={ui.toc.title}
+										emptyLabel={ui.toc.emptyLabel}
+										{scrollContainerId}
+										pathname={metadata.href}
+									/>
 								</div>
+							</aside>
+							<div class="mx-auto w-full max-w-5xl min-w-0 px-4 pt-10 pb-16 sm:pt-14 md:col-start-1 md:row-start-1 md:px-6 lg:px-8 lg:pt-16 lg:pb-24">
+								<main
+									id="docs-content"
+									tabindex="-1"
+									class="mx-auto max-w-2xl text-pretty outline-none lg:max-w-3xl"
+								>
+									{isMarkdown && doc && <DocsPageHeader {doc} actions={ui.pageActions} />}
+									<article data-doc-content class="w-full">
+										<slot />
+									</article>
+									{showPagination && (
+										<DocsPagination
+											previous={previousLink}
+											next={nextLink}
+											config={ui.pagination}
+										/>
+									)}
+								</main>
 							</div>
 						</div>
-					)
-				}
+					</div>
+				)}
 			</div>
 		</main>
 	</div>
