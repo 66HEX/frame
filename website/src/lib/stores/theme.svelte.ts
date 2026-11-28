@@ -1,9 +1,9 @@
 import { readPreference, writePreference } from './preferences';
-import { browser } from '$app/env';
 import { contentUiDefaults } from '$lib/site/content-ui';
 
 type Theme = 'light' | 'dark';
 
+const browser = typeof window !== 'undefined';
 const storageKey = contentUiDefaults.theme.storageKey;
 
 function isTheme(value: string | null): value is Theme {

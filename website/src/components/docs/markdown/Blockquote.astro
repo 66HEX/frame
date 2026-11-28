@@ -1,0 +1,14 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'blockquote'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<blockquote
+	{...rest}
+	class={cn('mt-6 border-s-2 ps-6 text-regular text-muted-foreground italic [&>p]:mt-0', className)}
+>
+	<slot />
+</blockquote>

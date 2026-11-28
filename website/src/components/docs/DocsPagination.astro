@@ -1,0 +1,61 @@
+---
+import Card from '$lib/components/ui/card/card.svelte';
+import type { DocsPaginationItem } from '$lib/content/docs';
+import ChevronRightIcon from '$lib/icons/ChevronRightIcon.svelte';
+import type { SectionUiConfig } from '$lib/site/content-ui';
+import { cn } from '$lib/utils';
+
+interface Props {
+	previous: DocsPaginationItem | null;
+	next: DocsPaginationItem | null;
+	config: SectionUiConfig['pagination'];
+}
+
+const { previous, next, config } = Astro.props;
+const linkClass =
+	'group flex flex-col justify-between gap-3 rounded-lg bg-card p-4 border border-border transition-[color,background-color,border-color,box-shadow,scale,background-size] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none hover:bg-[color-mix(in_lab,var(--color-card),var(--color-muted)_50%)]';
+---
+
+{(previous || next) && (
+	<nav class="mt-16 border-t border-border pt-8" aria-label={config.label}>
+		<div class="grid gap-3 sm:grid-cols-2">
+			{previous && (
+				<Card size="sm" class="gap-0 bg-muted p-1">
+					<a href={previous.href} class={linkClass}>
+						<span class="flex items-center gap-1.5 text-small font-medium text-muted-foreground">
+							<ChevronRightIcon
+								class="rotate-180 transition-transform duration-150 group-hover:-translate-x-0.5 motion-reduce:transition-none rtl:rotate-0"
+								size={14}
+								aria-hidden="true"
+							/>
+							{config.previous}
+						</span>
+
+						<span class="font-heading text-title-1 font-medium text-balance text-foreground">
+							{previous.title}
+						</span>
+					</a>
+				</Card>
+			)}
+
+			{next && (
+				<Card size="sm" class={cn('gap-0 bg-muted p-1', !previous && 'sm:col-start-2')}>
+					<a href={next.href} class={cn(linkClass, 'items-end text-end')}>
+						<span class="flex items-center gap-1.5 text-small font-medium text-muted-foreground">
+							{config.next}
+							<ChevronRightIcon
+								class="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none rtl:rotate-180"
+								size={14}
+								aria-hidden="true"
+							/>
+						</span>
+
+						<span class="font-heading text-title-1 font-medium text-balance text-foreground">
+							{next.title}
+						</span>
+					</a>
+				</Card>
+			)}
+		</div>
+	</nav>
+)}

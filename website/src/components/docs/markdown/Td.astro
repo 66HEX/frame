@@ -1,0 +1,15 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'td'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<td
+	{...rest}
+	data-slot="table-cell"
+	class={cn('p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0', className)}
+>
+	<slot />
+</td>

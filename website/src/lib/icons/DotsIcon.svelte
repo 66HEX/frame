@@ -12,10 +12,38 @@ https://nucleoapp.com/
 </script>
 
 <IconRoot {...props}>
-	<circle cx="9" cy="9" r=".5" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" data-color="color-2">
+	<circle
+		cx="9"
+		cy="9"
+		r=".5"
+		fill="currentColor"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+		data-color="color-2"
+	>
 	</circle>
-	<circle cx="3.25" cy="9" r=".5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="currentColor">
+	<circle
+		cx="3.25"
+		cy="9"
+		r=".5"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+		fill="currentColor"
+	>
 	</circle>
-	<circle cx="14.75" cy="9" r=".5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" fill="currentColor">
+	<circle
+		cx="14.75"
+		cy="9"
+		r=".5"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+		fill="currentColor"
+	>
 	</circle>
 </IconRoot>

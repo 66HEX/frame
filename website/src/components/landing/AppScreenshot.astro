@@ -1,0 +1,89 @@
+---
+import { cn } from '$lib/utils';
+
+type Crop = { x: number; y: number; width: number; height: number; radius: number };
+
+interface Props {
+	src: string;
+	lightSrc?: string;
+	alt: string;
+	width: number;
+	height: number;
+	crop: Crop;
+	framed?: boolean;
+	fade?: boolean;
+	priority?: boolean;
+	class?: string;
+}
+
+const {
+	src,
+	lightSrc,
+	alt,
+	width,
+	height,
+	crop,
+	framed = true,
+	fade = false,
+	priority = false,
+	class: className
+} = Astro.props;
+
+const sources = lightSrc
+	? [
+			{ src: lightSrc, theme: 'light' },
+			{ src, theme: 'dark' }
+		]
+	: [{ src, theme: 'default' }];
+---
+
+<div
+	data-capture-viewport
+	data-fade={fade ? '' : undefined}
+	class={cn('w-full', framed ? 'flow-root' : 'overflow-hidden', !framed && className)}
+>
+	<div
+		class={cn(
+			framed && '-m-6 box-content w-full p-6 md:-m-8 md:p-8',
+			fade && 'overflow-hidden mask-b-from-65% mask-b-to-90% mask-alpha',
+			framed && className
+		)}
+	>
+		<div
+			data-app-screenshot
+			class="relative w-full"
+			style={`aspect-ratio: ${crop.width} / ${crop.height}; border-radius: ${(100 * crop.radius) / crop.width}% / ${(100 * crop.radius) / crop.height}%;`}
+		>
+			<div class="absolute inset-0 overflow-hidden" style="border-radius: inherit;">
+				{sources.map((source) => (
+					<img
+						src={source.src}
+						{alt}
+						{width}
+						{height}
+						loading={priority ? 'eager' : 'lazy'}
+						fetchpriority={priority ? 'high' : 'auto'}
+						data-capture-theme={source.theme === 'default' ? undefined : source.theme}
+						class={cn(
+							'absolute top-0 left-0 h-auto max-w-none',
+							source.theme === 'light'
+								? 'block dark:hidden'
+								: source.theme === 'dark'
+									? 'hidden dark:block'
+									: 'block'
+						)}
+						style={`width: ${(100 * width) / crop.width}%; transform: translate(${(-100 * crop.x) / width}%, ${(-100 * crop.y) / height}%);`}
+					/>
+				))}
+			</div>
+			{framed && (
+				<div
+					data-capture-shadow
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-0 shadow-lg"
+					style="border-radius: inherit;"
+				/>
+			)}
+		</div>
+	</div>
+</div>

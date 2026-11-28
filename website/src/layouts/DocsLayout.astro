@@ -1,0 +1,393 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import ChevronRightIcon from '$lib/icons/ChevronRightIcon.svelte';
+import { buttonVariants } from '$lib/components/ui/button/button.svelte';
+import Separator from '$lib/components/ui/separator/separator.svelte';
+import { ThemeToggle } from '$lib/components/theme-toggle';
+import type { DocsDocument, DocsNavigationGroup, DocsPaginationItem } from '$lib/content/docs';
+import type { ContentMetadata, ContentTocHeading } from '$lib/content/sections';
+import type { ContentSectionConfig } from '$lib/content/types';
+import DocsSearch from '$lib/features/docs/DocsSearch.svelte';
+import TableOfContents from '$lib/features/docs/TableOfContents.svelte';
+import DocsSidebarIsland from '$lib/features/shell/DocsSidebarIsland.svelte';
+import DocsSidebarTriggerIsland from '$lib/features/shell/DocsSidebarTriggerIsland.svelte';
+import DocsPageHeader from '../components/docs/DocsPageHeader.astro';
+import DocsPagination from '../components/docs/DocsPagination.astro';
+import { contentUiDefaults, type SectionUiConfig } from '$lib/site/content-ui';
+import { siteConfig } from '$lib/site/site';
+import { cn } from '$lib/utils';
+
+interface Props {
+	section: ContentSectionConfig;
+	sections: readonly ContentSectionConfig[];
+	ui: SectionUiConfig;
+	title: string;
+	scrollContainerId: string;
+	navigationGroups: readonly DocsNavigationGroup[];
+	metadata: ContentMetadata;
+	doc: DocsDocument | null;
+	tocSelector: string;
+	tocHeadings: ContentTocHeading[];
+	previousLink: DocsPaginationItem | null;
+	nextLink: DocsPaginationItem | null;
+	showPagination: boolean;
+}
+
+const {
+	section,
+	sections,
+	ui,
+	title,
+	scrollContainerId,
+	navigationGroups,
+	metadata,
+	doc,
+	tocSelector,
+	tocHeadings,
+	previousLink,
+	nextLink,
+	showPagination
+} = Astro.props;
+
+const isMarkdown = metadata.sourceType === 'markdown';
+const sectionBasePath = `/${section.id}`;
+const sectionLabel = doc?.section ?? section.label;
+const siteOrigin = new URL(siteConfig.url).origin;
+const canonicalUrl = new URL(metadata.href, siteOrigin).href;
+const docOgImage = new URL(`/${section.id}/og/${metadata.slug || 'index'}`, siteOrigin).href;
+const docDescription = metadata.description ?? siteConfig.description;
+
+const docStructuredData = JSON.stringify({
+	'@context': 'https://schema.org',
+	'@type': isMarkdown ? 'TechArticle' : 'WebPage',
+	headline: title,
+	description: docDescription,
+	url: canonicalUrl,
+	author: {
+		'@type': 'Person',
+		name: siteConfig.author
+	},
+	publisher: {
+		'@type': 'Organization',
+		name: siteConfig.name
+	},
+	mainEntityOfPage: canonicalUrl
+});
+
+const breadcrumbStructuredData = JSON.stringify({
+	'@context': 'https://schema.org',
+	'@type': 'BreadcrumbList',
+	itemListElement: [
+		{
+			'@type': 'ListItem',
+			position: 1,
+			name: contentUiDefaults.shell.homeLabel,
+			item: siteOrigin
+		},
+		{
+			'@type': 'ListItem',
+			position: 2,
+			name: section.label,
+			item: new URL(sectionBasePath, siteOrigin).href
+		},
+		{
+			'@type': 'ListItem',
+			position: 3,
+			name: title,
+			item: canonicalUrl
+		}
+	]
+});
+---
+
+<BaseLayout>
+	<Fragment slot="head">
+		<title>{title} - {siteConfig.name}</title>
+		<meta name="description" content={docDescription} />
+		<link rel="canonical" href={canonicalUrl} />
+
+		<meta property="og:type" content={isMarkdown ? 'article' : 'website'} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={docDescription} />
+		<meta property="og:url" content={canonicalUrl} />
+		<meta property="og:image" content={docOgImage} />
+		<meta property="og:image:alt" content={`${title} — ${siteConfig.name}`} />
+		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={docDescription} />
+		<meta name="twitter:image" content={docOgImage} />
+		<script is:inline type="application/ld+json" set:html={docStructuredData} />
+		<script is:inline type="application/ld+json" set:html={breadcrumbStructuredData} />
+	</Fragment>
+
+	<a
+		href="#docs-content"
+		data-slot="button"
+		class={cn(
+			buttonVariants({ variant: 'secondary', size: 'default' }),
+			'fixed inset-s-2 top-2 z-50 -translate-y-20 focus:translate-y-0'
+		)}
+	>
+		{contentUiDefaults.shell.skipLink}
+	</a>
+
+	<div
+		data-app-shell
+		data-slot="sidebar-wrapper"
+		style="--sidebar-width: 18rem; --sidebar-width-icon: 3rem;"
+		class="group/sidebar-wrapper fixed inset-[4px] flex min-h-0 w-auto overflow-clip rounded-xl border border-foreground/20 bg-background dark:border-border"
+	>
+		<DocsSidebarIsland
+			client:load
+			transition:persist={`docs-sidebar-${section.id}`}
+			groups={navigationGroups}
+			{section}
+			{sections}
+			{ui}
+			pathname={metadata.href}
+		/>
+
+		<main
+			data-slot="sidebar-inset"
+			class="relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-clip overscroll-none bg-background"
+		>
+			<header class="relative flex shrink-0 items-center gap-2 border-b border-border py-3">
+				<div class="flex min-w-0 flex-1 items-center gap-4 px-4">
+					<DocsSidebarTriggerIsland client:load transition:persist="docs-sidebar-trigger" />
+					{ui.search.enabled && (
+						<DocsSearch
+							client:load
+							transition:persist={`docs-search-${section.id}`}
+							sectionId={section.id}
+							config={ui.search}
+						/>
+					)}
+					<Separator orientation="vertical" class="my-auto data-[orientation=vertical]:h-4" />
+					<nav aria-label="breadcrumb" data-slot="breadcrumb" class="min-w-0">
+						<ol
+							data-slot="breadcrumb-list"
+							class="flex flex-nowrap items-center gap-1.5 text-sm wrap-break-word text-muted-foreground"
+						>
+							<li data-slot="breadcrumb-item" class="hidden items-center gap-1.5 md:inline-flex">
+								<a
+									data-slot="breadcrumb-link"
+									href={sectionBasePath}
+									class="transition-colors hover:text-foreground"
+								>
+									{section.label}
+								</a>
+							</li>
+							<li
+								data-slot="breadcrumb-separator"
+								role="presentation"
+								aria-hidden="true"
+								class="hidden md:list-item [&>svg]:size-3.5"
+							>
+								<ChevronRightIcon class="cn-rtl-flip" />
+							</li>
+							{sectionLabel !== section.label && (
+								<>
+									<li
+										data-slot="breadcrumb-item"
+										class="hidden items-center gap-1.5 md:inline-flex"
+									>
+										<span>{sectionLabel}</span>
+									</li>
+									<li
+										data-slot="breadcrumb-separator"
+										role="presentation"
+										aria-hidden="true"
+										class="hidden md:list-item [&>svg]:size-3.5"
+									>
+										<ChevronRightIcon class="cn-rtl-flip" />
+									</li>
+								</>
+							)}
+							<li data-slot="breadcrumb-item" class="inline-flex min-w-0 items-center gap-1.5">
+								<span
+									data-slot="breadcrumb-page"
+									role="link"
+									aria-disabled="true"
+									aria-current="page"
+									class="truncate font-normal text-foreground"
+								>
+									{title}
+								</span>
+							</li>
+						</ol>
+					</nav>
+
+					<div class="ms-auto flex shrink-0 items-center gap-2">
+						{contentUiDefaults.theme.showToggle && (
+							<ThemeToggle client:load transition:persist="docs-theme-toggle" />
+						)}
+					</div>
+				</div>
+			</header>
+
+			<div class="[container-type:size] min-h-0 flex-1 overflow-clip">
+				{section.layout === 'workspace' ? (
+					<main
+						id="docs-content"
+						tabindex="-1"
+						class="flex h-full min-h-0 min-w-0 flex-col overflow-clip outline-none"
+					>
+						<slot />
+					</main>
+				) : (
+					<div
+						id={scrollContainerId}
+						data-docs-scroll-area
+						class="h-full min-w-0 overflow-y-auto scroll-smooth motion-reduce:scroll-auto"
+					>
+						<div class="grid min-h-full min-w-0 md:grid-cols-[minmax(0,1fr)_18rem]">
+							<aside
+								id="docs-toc-sidebar"
+								aria-label={ui.toc.title}
+								class="sticky top-0 z-10 min-w-0 self-start border-b border-border bg-background/90 text-sidebar-foreground backdrop-blur-md md:z-auto md:col-start-2 md:row-start-1 md:flex md:h-[100cqh] md:flex-col md:border-b-0 md:bg-background md:p-6 md:backdrop-blur-none"
+							>
+								<div class="h-full min-h-0">
+									<TableOfContents
+										client:load
+										groupTitle={doc?.section ?? section.label}
+										selector={tocSelector}
+										headings={tocHeadings}
+										title={ui.toc.title}
+										emptyLabel={ui.toc.emptyLabel}
+										{scrollContainerId}
+										pathname={metadata.href}
+									/>
+								</div>
+							</aside>
+							<div class="mx-auto w-full max-w-5xl min-w-0 px-4 pt-10 pb-16 sm:pt-14 md:col-start-1 md:row-start-1 md:px-6 lg:px-8 lg:pt-16 lg:pb-24">
+								<main
+									id="docs-content"
+									tabindex="-1"
+									class="mx-auto max-w-2xl text-pretty outline-none lg:max-w-3xl"
+								>
+									{isMarkdown && doc && <DocsPageHeader {doc} actions={ui.pageActions} />}
+									<article data-doc-content class="w-full">
+										<slot />
+									</article>
+									{showPagination && (
+										<DocsPagination
+											previous={previousLink}
+											next={nextLink}
+											config={ui.pagination}
+										/>
+									)}
+								</main>
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+		</main>
+	</div>
+</BaseLayout>
+
+<script is:inline define:vars={{ scrollContainerId }}>
+	(() => {
+		if (window.__frameDocsScrollInitialized) return;
+		window.__frameDocsScrollInitialized = true;
+
+		const scrollPositions = new Map();
+		let previousPathname = window.location.pathname;
+		let pendingNavigationType = 'link';
+		let scrollEpoch = 0;
+
+		function resetOuterScroll() {
+			const shell = document.querySelector('[data-app-shell]');
+			const inset = document.querySelector('[data-slot="sidebar-inset"]');
+			if (shell) shell.scrollTo(0, 0);
+			if (inset) inset.scrollTo(0, 0);
+			if (window.scrollX !== 0 || window.scrollY !== 0) {
+				window.scrollTo(0, 0);
+			}
+		}
+
+		function scrollViewportToHash(viewport) {
+			if (!window.location.hash) return false;
+			let id;
+			try {
+				id = decodeURIComponent(window.location.hash.slice(1));
+			} catch {
+				return false;
+			}
+			const target = document.getElementById(id);
+			if (!target) return false;
+
+			const viewportRect = viewport.getBoundingClientRect();
+			const targetRect = target.getBoundingClientRect();
+			const scrollMarginTop = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+			const top = Math.max(
+				0,
+				viewport.scrollTop + (targetRect.top - viewportRect.top) - scrollMarginTop
+			);
+			viewport.scrollTo({ top, left: 0, behavior: 'instant' });
+			return true;
+		}
+
+		function syncDocsScroll() {
+			const viewport = document.getElementById(scrollContainerId);
+			if (!viewport) return;
+
+			resetOuterScroll();
+
+			if (window.location.hash) {
+				scrollViewportToHash(viewport);
+				return;
+			}
+
+			if (previousPathname !== window.location.pathname) {
+				const top =
+					pendingNavigationType === 'traverse'
+						? (scrollPositions.get(window.location.pathname) ?? 0)
+						: 0;
+				viewport.scrollTo({ top, left: 0, behavior: 'instant' });
+			}
+		}
+
+		document.addEventListener('astro:before-preparation', (event) => {
+			scrollEpoch += 1;
+			previousPathname = window.location.pathname;
+			pendingNavigationType = event.navigationType ?? 'link';
+			const viewport = document.getElementById(scrollContainerId);
+			if (viewport) scrollPositions.set(previousPathname, viewport.scrollTop);
+		});
+
+		document.addEventListener('astro:after-swap', () => {
+			syncDocsScroll();
+		});
+
+		document.addEventListener('astro:page-load', async () => {
+			const viewport = document.getElementById(scrollContainerId);
+			if (!viewport) return;
+
+			const currentEpoch = scrollEpoch;
+			if (window.location.hash) {
+				await document.fonts.ready;
+				if (currentEpoch !== scrollEpoch) return;
+				const activeViewport = document.getElementById(scrollContainerId);
+				if (activeViewport) {
+					resetOuterScroll();
+					scrollViewportToHash(activeViewport);
+				}
+			} else {
+				syncDocsScroll();
+			}
+
+			previousPathname = window.location.pathname;
+		});
+
+		window.addEventListener('hashchange', () => {
+			const viewport = document.getElementById(scrollContainerId);
+			if (!viewport) return;
+			resetOuterScroll();
+			scrollViewportToHash(viewport);
+		});
+	})();
+</script>

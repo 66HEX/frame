@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { portalTarget } from '$lib/stores/portal-target.svelte';
 
 	type Props = {
 		content: string;
@@ -117,6 +118,17 @@
 		};
 	}
 
+	onMount(() => {
+		portalTarget.init();
+		const closeTooltip = () => {
+			cancelFocusProtection?.();
+			open = false;
+		};
+		document.addEventListener('astro:before-preparation', closeTooltip);
+		return () => {
+			document.removeEventListener('astro:before-preparation', closeTooltip);
+		};
+	});
 	onDestroy(() => cancelFocusProtection?.());
 </script>
 
@@ -126,15 +138,17 @@
 			{@render trigger({ props: withFocusRecovery(props) })}
 		{/snippet}
 	</Tooltip.Trigger>
-	<Tooltip.Content {side}>
-		<span>{content}</span>
-		{#if shortcut}
-			<kbd
-				data-slot="kbd"
-				class="bg-background/15 px-1.5 py-0.5 font-mono text-[10px] leading-none text-background/80"
-			>
-				{shortcut}
-			</kbd>
-		{/if}
-	</Tooltip.Content>
+	{#if !portalTarget.swapping}
+		<Tooltip.Content {side}>
+			<span>{content}</span>
+			{#if shortcut}
+				<kbd
+					data-slot="kbd"
+					class="bg-background/15 px-1.5 py-0.5 font-mono text-[10px] leading-none text-background/80"
+				>
+					{shortcut}
+				</kbd>
+			{/if}
+		</Tooltip.Content>
+	{/if}
 </Tooltip.Root>

@@ -3,9 +3,10 @@
 	import { onDestroy } from 'svelte';
 	import { ActionTooltip } from '$lib/components/action-tooltip';
 	import { CopyFeedbackIcon } from '$lib/components/copy-feedback';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Button, type ButtonSize } from '$lib/components/ui/button';
 	import { CopyIcon } from '$lib/icons';
-	import { cn } from "$lib/utils.js";
+	import { cn } from '$lib/utils.js';
 
 	type Props = {
 		value: string;
@@ -59,20 +60,22 @@
 	onDestroy(() => clearTimeout(resetTimer));
 </script>
 
-<ActionTooltip content={tooltipLabel} disableCloseOnTriggerClick>
-	{#snippet trigger({ props })}
-		<Button
-			{...props}
-			type="button"
-			variant="ghost"
-			{size}
-			class={cn("text-muted-foreground", className)}
-			data-copied={copied}
-			aria-label={tooltipLabel}
-			onclick={copy}
-		>
-			<CopyFeedbackIcon {copied} idleIcon={CopyIcon} />
-		</Button>
-	{/snippet}
-</ActionTooltip>
+<Tooltip.Provider delayDuration={350} skipDelayDuration={100}>
+	<ActionTooltip content={tooltipLabel} disableCloseOnTriggerClick>
+		{#snippet trigger({ props })}
+			<Button
+				{...props}
+				type="button"
+				variant="ghost"
+				{size}
+				class={cn('text-muted-foreground', className)}
+				data-copied={copied}
+				aria-label={tooltipLabel}
+				onclick={copy}
+			>
+				<CopyFeedbackIcon {copied} idleIcon={CopyIcon} />
+			</Button>
+		{/snippet}
+	</ActionTooltip>
+</Tooltip.Provider>
 <span class="sr-only" role="status" aria-atomic="true">{announcement}</span>

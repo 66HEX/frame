@@ -39,6 +39,14 @@ export function resolveCustomProperty(
 	);
 }
 
+function toHexChannel(channel: number): string {
+	const clamped = Math.max(0, Math.min(1, channel));
+	const srgb = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+	return Math.round(srgb * 255)
+		.toString(16)
+		.padStart(2, '0');
+}
+
 export function toSvgColor(color: string): string {
 	const match =
 		/^oklch\(\s*([\d.]+)(%)?\s+([\d.]+)(%)?\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+)(%)?)?\s*\)$/i.exec(
@@ -62,15 +70,6 @@ export function toSvgColor(color: string): string {
 		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
 		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
 	];
-
-	const toHexChannel = (channel: number) => {
-		const clamped = Math.max(0, Math.min(1, channel));
-		const srgb =
-			clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
-		return Math.round(srgb * 255)
-			.toString(16)
-			.padStart(2, '0');
-	};
 
 	const rgb = linearRgb.map(toHexChannel).join('');
 	const alphaHex =

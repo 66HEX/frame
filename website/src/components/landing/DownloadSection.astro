@@ -1,0 +1,33 @@
+---
+import ArrowRightIcon from '$lib/icons/ArrowRightIcon.svelte';
+import { releaseUrl } from '$lib/features/landing/data/content';
+import Section from './Section.astro';
+import SectionTitle from './SectionTitle.astro';
+import SectionDescription from './SectionDescription.astro';
+import TextLink from './TextLink.astro';
+import DownloadCards from './DownloadCards.astro';
+---
+
+<Section id="download" aria-labelledby="download-title" divided>
+	<div class="grid items-start gap-8 pb-12 md:grid-cols-2 md:gap-16 md:pb-16">
+		<div>
+			<SectionTitle id="download-title">Make your next conversion a good one.</SectionTitle>
+		</div>
+		<div>
+			<SectionDescription>
+				Free and open source. Pick your platform and bring your files.
+			</SectionDescription>
+			<div class="mt-4 flex flex-wrap gap-x-6 gap-y-1">
+				<TextLink href="/docs/installation">
+					Installation instructions
+					<ArrowRightIcon class="size-4" aria-hidden="true" />
+				</TextLink>
+				<TextLink href={releaseUrl}>
+					All releases
+					<ArrowRightIcon class="size-4" aria-hidden="true" />
+				</TextLink>
+			</div>
+		</div>
+	</div>
+	<DownloadCards />
+</Section>

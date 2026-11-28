@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'p'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<p {...rest} class={cn('mt-4 max-w-prose text-regular text-muted-foreground', className)}>
+	<slot />
+</p>

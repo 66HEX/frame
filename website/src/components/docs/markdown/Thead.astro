@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'thead'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<thead {...rest} data-slot="table-header" class={cn('[&_tr]:h-11 [&_tr]:border-0', className)}>
+	<slot />
+</thead>

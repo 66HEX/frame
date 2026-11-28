@@ -7,8 +7,9 @@
 		"enabled": true
 	},
 	"assets": {
-		"binding": "ASSETS",
-		"directory": ".svelte-kit/cloudflare"
+		"directory": "dist",
+		"html_handling": "drop-trailing-slash",
+		"not_found_handling": "404-page"
 	},
 	"routes": [
 		{
@@ -18,13 +19,6 @@
 		{
 			"pattern": "www.framegui.app/*",
 			"zone_name": "framegui.app"
-		}
-	],
-	"rules": [
-		{
-			"type": "Text",
-			"globs": ["**/*.ttf"],
-			"fallthrough": true
 		}
 	]
 }

@@ -89,34 +89,32 @@
 	onDestroy(() => clearTimeout(resetTimeout));
 </script>
 
-<ButtonGroup
-	aria-label={config.label}
->
+<ButtonGroup aria-label={config.label}>
 	{#if config.showCopyMarkdown}<Button
-		size="sm"
-		variant="default"
-		class="active:not-aria-[haspopup]:scale-100"
-		aria-busy={copyState === 'copying'}
-		onclick={() => void copyMarkdown()}
-	>
-		<span
-			class={[
-				'-mx-1 inline-flex overflow-hidden',
-				copyWidthMotionReady
-					? 'transition-[width] duration-150 ease-out motion-reduce:transition-none'
-					: 'transition-none'
-			]}
-			style:width={copyContentWidth === undefined ? undefined : `${copyContentWidth}px`}
+			size="sm"
+			variant="default"
+			class="active:not-aria-[haspopup]:scale-100"
+			aria-busy={copyState === 'copying'}
+			onclick={() => void copyMarkdown()}
 		>
 			<span
-				class="inline-flex w-max shrink-0 items-center gap-1.5 px-1"
-				{@attach measureCopyContent}
+				class={[
+					'-mx-1 inline-flex overflow-hidden',
+					copyWidthMotionReady
+						? 'transition-[width] duration-150 ease-out motion-reduce:transition-none'
+						: 'transition-none'
+				]}
+				style:width={copyContentWidth === undefined ? undefined : `${copyContentWidth}px`}
 			>
-				<CopyFeedbackIcon copied={copyState === 'success'} idleIcon={CopyIcon} />
-				<span>{copyLabel()}</span>
+				<span
+					class="inline-flex w-max shrink-0 items-center gap-1.5 px-1"
+					{@attach measureCopyContent}
+				>
+					<CopyFeedbackIcon copied={copyState === 'success'} idleIcon={CopyIcon} />
+					<span>{copyLabel()}</span>
+				</span>
 			</span>
-		</span>
-	</Button>{/if}
+		</Button>{/if}
 
 	{#if config.showSourceLinks}
 		<DropdownMenu.Root>

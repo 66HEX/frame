@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Accordion } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeToggle } from '$lib/components/theme-toggle';
@@ -27,7 +26,8 @@
 		{ value: 'product', label: 'Product' },
 		{ value: 'resources', label: 'Resources' }
 	] as const;
-	const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+	const focusClass =
+		'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 	const iconButtonClass = `-mr-3 flex size-11 items-center justify-center rounded-lg text-foreground ${focusClass}`;
 
 	function clearTransitionTimer() {
@@ -36,7 +36,9 @@
 	}
 
 	function prefersReducedMotion() {
-		return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return (
+			typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
 	}
 
 	function lockScroll() {
@@ -140,7 +142,11 @@
 		}
 	}
 
-	afterNavigate(() => closeMenu());
+	onMount(() => {
+		const handlePageLoad = () => closeMenu();
+		document.addEventListener('astro:page-load', handlePageLoad);
+		return () => document.removeEventListener('astro:page-load', handlePageLoad);
+	});
 	onDestroy(() => {
 		clearTransitionTimer();
 		unlockScroll();

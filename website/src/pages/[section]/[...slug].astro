@@ -1,0 +1,91 @@
+---
+import { getCollection, render } from 'astro:content';
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { mdxComponents } from '../../components/docs/markdown';
+import { getDocsDocument, getNavigationGroups } from '$lib/content/docs';
+import {
+	contentSections,
+	getContentSectionAdjacentItems,
+	getContentSectionConfig,
+	getContentSectionHref,
+	getContentSectionManifest,
+	getContentSectionMetadata,
+	getContentSectionTocHeadings,
+	getContentSectionUiConfig
+} from '$lib/content/sections';
+import { resolveTocSelector } from '$lib/site/content-ui';
+
+export async function getStaticPaths() {
+	const docsEntries = await getCollection('docs');
+	const entriesById = new Map(docsEntries.map((entry) => [entry.id, entry]));
+
+	return contentSections.flatMap((section) => {
+		const manifest = getContentSectionManifest(section.id);
+		return manifest.map((item) => {
+			const entryId = item.slug || 'index';
+			const entry = entriesById.get(entryId);
+			if (!entry) {
+				throw new Error(`Missing Astro content collection entry for /${section.id}/${item.slug}`);
+			}
+			return {
+				params: {
+					section: section.id,
+					slug: item.slug || undefined
+				},
+				props: {
+					sectionId: section.id,
+					slug: item.slug,
+					entry
+				}
+			};
+		});
+	});
+}
+
+const { sectionId, slug, entry } = Astro.props;
+const { Content } = await render(entry);
+
+const section = getContentSectionConfig(sectionId);
+if (!section) throw new Error(`Unknown section: ${sectionId}`);
+
+const sectionUi = getContentSectionUiConfig(sectionId);
+const sectionManifest = getContentSectionManifest(sectionId);
+const navigationGroups = getNavigationGroups(sectionId);
+const pathname = getContentSectionHref(sectionId, slug);
+const metadata = getContentSectionMetadata(sectionId, pathname);
+if (!metadata) throw new Error(`Missing metadata for ${pathname}`);
+
+const currentDoc = sectionManifest.find((item) => item.slug === slug);
+const showPagination = sectionUi.pagination.enabled && currentDoc?.showPagination !== false;
+const { previous, next } = getContentSectionAdjacentItems(sectionId, slug);
+const previousLink = previous
+	? { title: previous.name, href: getContentSectionHref(sectionId, previous.slug) }
+	: null;
+const nextLink = next
+	? { title: next.name, href: getContentSectionHref(sectionId, next.slug) }
+	: null;
+
+const tocSelector = resolveTocSelector(sectionUi.toc, slug);
+const tocHeadings = getContentSectionTocHeadings(sectionId, slug, tocSelector);
+const doc = getDocsDocument(sectionId, pathname);
+const docTitle = metadata.title ?? currentDoc?.name ?? section.label;
+const scrollContainerId = `${sectionId}-content-container`;
+---
+
+<DocsLayout
+	{section}
+	sections={contentSections}
+	ui={sectionUi}
+	title={docTitle}
+	{scrollContainerId}
+	{navigationGroups}
+	{metadata}
+	{doc}
+	{tocSelector}
+	{tocHeadings}
+	{previousLink}
+	{nextLink}
+	{showPagination}
+>
+	<Content components={mdxComponents} />
+</DocsLayout>

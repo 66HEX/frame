@@ -1,25 +1,11 @@
 {
-	"extends": "$app/tsconfig",
-	"include": [
-		"src/**/*.js",
-		"src/**/*.ts",
-		"src/**/*.svelte",
-		"tests/**/*.js",
-		"tests/**/*.ts",
-		"*.ts"
-	],
-	"exclude": ["src/service-worker"],
+	"extends": "astro/tsconfigs/strict",
+	"include": [".astro/types.d.ts", "src/**/*", "*.ts"],
+	"exclude": ["dist"],
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
-		"sourceMap": true,
-		"strict": true,
-		"moduleResolution": "bundler",
-		"types": ["node", "$app/types"]
+		"paths": {
+			"$lib/*": ["./src/lib/*"]
+		},
+		"types": ["node"]
 	}
 }
