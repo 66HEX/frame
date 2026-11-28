@@ -21,11 +21,13 @@ use crate::container::{
 use crate::dimensions::output_dimensions;
 use crate::error::ConversionError;
 use crate::filters::{
-    FrameRateEofAction, VisualFilterContext, VisualFilterProfile, build_audio_filters,
+    FrameRateEofAction, VisualFilterContext, VisualFilterProfile, build_audio_filters_with_duration,
     build_visual_filter_chain_with_context, build_visual_filter_complex_with_context, has_overlay,
 };
 use crate::input_map::{embedded_subtitle_action, resolve_main_input_map};
-use crate::media_filters::{has_active_lut3d, validate_media_filters};
+use crate::media_filters::{
+    active_speed_factor, has_active_lut3d, validate_media_filters, validate_speed_constraints,
+};
 use crate::media_rules::{
     SubtitleStreamAction as SubtitleAction, all_containers, container_supports_audio,
     container_supports_subtitles, is_audio_codec_allowed, is_image_container,
@@ -646,9 +648,11 @@ fn build_output_args(
 ) -> Result<Vec<String>, ConversionError> {
     validate_audio_encoding_tracks(config, probe)?;
     validate_audio_track_metadata(config)?;
-    let trim = OutputTrim::from_config(config)?;
+    validate_speed_constraints(config)?;
+    let trim = OutputTrim::from_config_with_speed(config)?;
     let subtitle_trim = SubtitleTrimPlan::for_window(config, &trim);
     let mut filter_context = source_filter_context(probe);
+    filter_context.output_duration_seconds = resolve_output_duration_seconds(config, probe, &trim);
     let mut args = Vec::new();
     let has_overlay_input = has_overlay(config) && !config.copies_video();
 
@@ -683,6 +687,14 @@ fn build_output_args(
     let is_gif_output = config.container.eq_ignore_ascii_case("gif");
     let use_overlay = has_overlay_input && !is_audio_only && !is_gif_output;
     validate_stream_copy_compatibility(config, probe)?;
+    validate_fade_out_duration(
+        config,
+        filter_context.output_duration_seconds,
+        is_audio_only,
+        is_video_only,
+        is_image_output,
+        purpose,
+    )?;
     let copy_both = config.copies_video() && config.copies_audio();
     if copy_both {
         args.extend(["-c".to_owned(), "copy".to_owned()]);
@@ -874,7 +886,8 @@ fn build_output_args(
                 args.extend([format!("-ar:a:{output_index}"), rate.to_string()]);
             }
         }
-        let audio_filters = build_audio_filters(config);
+        let audio_filters =
+            build_audio_filters_with_duration(config, filter_context.output_duration_seconds);
         if !audio_filters.is_empty() {
             args.push("-af".to_string());
             args.push(audio_filters.join(","));
@@ -1058,8 +1071,56 @@ fn normalize_gif_dither(dither: &str) -> &'static str {
 fn source_filter_context(probe: &ProbeMetadata) -> VisualFilterContext {
     VisualFilterContext {
         source_is_palette: probe.pixel_format.as_deref() == Some("pal8"),
+        source_frame_rate: probe.frame_rate,
         ..VisualFilterContext::new(probe.width, probe.height)
     }
+}
+
+fn resolve_output_duration_seconds(
+    config: &ConversionConfig,
+    probe: &ProbeMetadata,
+    trim: &OutputTrim,
+) -> Option<f64> {
+    let speed_factor = active_speed_factor(config);
+    let source_window = trim.source_window_seconds().or_else(|| {
+        let total = probe
+            .duration
+            .as_deref()
+            .and_then(|value| crate::utils::parse_time(value.trim()))
+            .filter(|value| value.is_finite() && *value > 0.0)?;
+        let start = trim.input_start_seconds().max(0.0);
+        Some((total - start).max(0.0))
+    });
+    source_window
+        .filter(|duration| duration.is_finite() && *duration > 0.0)
+        .map(|duration| duration / speed_factor)
+}
+
+fn validate_fade_out_duration(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+    is_audio_only: bool,
+    is_video_only: bool,
+    is_image_output: bool,
+    purpose: OutputPurpose,
+) -> Result<(), ConversionError> {
+    let needs_video_fade_out = config.video_filters.fade_out_tenths.enabled
+        && !config.copies_video()
+        && !is_audio_only
+        && !is_image_output
+        && purpose != OutputPurpose::ObserveCopiedAudio;
+    let needs_audio_fade_out = config.audio_filters.fade_out_tenths.enabled
+        && !config.copies_audio()
+        && !is_video_only
+        && !is_image_output
+        && !config.selected_audio_tracks.is_empty();
+    if (needs_video_fade_out || needs_audio_fade_out) && output_duration_seconds.is_none() {
+        return Err(ConversionError::InvalidInput(
+            "Fade-out requires a known output duration (source duration or trim end time)"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn configure_subtitle_clock(
@@ -1116,8 +1177,9 @@ pub fn build_gif_probe_args(
     if !is_gif_minimum_frame_candidate(config) {
         return Ok(None);
     }
-    let trim = OutputTrim::from_config(config)?;
+    let trim = OutputTrim::from_config_with_speed(config)?;
     let mut context = source_filter_context(probe);
+    context.output_duration_seconds = resolve_output_duration_seconds(config, probe, &trim);
     if crate::filters::has_subtitle_burn(config) {
         configure_subtitle_clock(config, probe, &mut context, &[], &[])?;
     }
@@ -1384,7 +1446,7 @@ pub fn validate_task_input(
         }
     }
 
-    OutputTrim::from_config(config)?;
+    OutputTrim::from_config_with_speed(config)?;
 
     if !config.copies_video() && config.resolution == "custom" {
         let w_str = config.custom_width.as_deref().unwrap_or("-1");
@@ -3965,6 +4027,64 @@ mod tests {
         let _ = fs::remove_file(input);
         let _ = fs::remove_file(cube);
         let _ = fs::remove_file(wrong_ext);
+    }
+
+    #[test]
+    fn build_ffmpeg_args_scales_trim_and_computes_fade_out_duration() {
+        let mut config = sample_config("mp4", "libx264");
+        config.selected_audio_tracks = vec![1];
+        config.start_time = Some("2.0".to_string());
+        config.speed = crate::types::FilterValue {
+            enabled: true,
+            value: 200,
+        };
+        config.video_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 20,
+        };
+        config.audio_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 15,
+        };
+
+        let mut probe = sample_probe();
+        probe.width = Some(640);
+        probe.height = Some(360);
+        probe.frame_rate = Some(24.0);
+
+        // Missing duration rejects fade_out.
+        let err = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap_err();
+        assert!(err.to_string().contains("output duration"), "{err}");
+
+        probe.duration = Some("12.0".to_string());
+        let args = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap();
+        let vf = args.windows(2).find(|pair| pair[0] == "-vf").unwrap()[1].clone();
+        let af = args.windows(2).find(|pair| pair[0] == "-af").unwrap()[1].clone();
+        assert!(args_contains_pair(&args, "-ss", "2.0"));
+        assert!(vf.contains("setpts=0.500000*PTS,fps=24,fade=t=out:st=3.000:d=2.000"));
+        assert!(af.contains("atempo=2.000000,afade=t=out:st=3.500:d=1.500"));
+
+        // End-only trim converts -to into speed-scaled -t and provides window duration.
+        config.start_time = None;
+        config.end_time = Some("6.0".to_string());
+        probe.duration = None;
+        let args = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap();
+        assert!(args_contains_pair(&args, "-t", "3.000"));
+        assert!(!args.iter().any(|arg| arg == "-to"));
+        let vf = args.windows(2).find(|pair| pair[0] == "-vf").unwrap()[1].clone();
+        assert!(vf.contains("fade=t=out:st=1.000:d=2.000"));
+
+        // Speed rejects copyAudio when audio tracks are selected, and rejects selectable subtitles.
+        config.set_audio_copy(true);
+        assert!(build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).is_err());
+        config.set_audio_copy(false);
+        probe.subtitle_tracks.push(SubtitleTrack {
+            index: 2,
+            codec: "mov_text".to_string(),
+            ..SubtitleTrack::default()
+        });
+        config.selected_subtitle_tracks = vec![2];
+        assert!(build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).is_err());
     }
 
     fn args_contains_pair(args: &[String], key: &str, value: &str) -> bool {

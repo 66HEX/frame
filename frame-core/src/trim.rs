@@ -57,8 +57,10 @@ impl RawFfmpegTime {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputTrim {
     input_start: Option<String>,
+    input_start_micros: i64,
     output_limit: Option<(&'static str, String)>,
     packet_limit: Option<String>,
+    source_window_bits: Option<u64>,
     starts_after_zero: bool,
 }
 
@@ -87,38 +89,101 @@ impl OutputTrim {
                 "End time must be greater than start time".into(),
             ));
         }
-        let (output_limit, packet_limit) = match (end, end_seconds, start_seconds) {
-            (_, Some(end), Some(start)) => {
-                let duration = end - start;
-                if !duration.is_finite() {
-                    return Err(ConversionError::InvalidInput(
-                        "Invalid trim duration".into(),
-                    ));
+        let (output_limit, packet_limit, source_window_bits) =
+            match (end, end_seconds, start_seconds) {
+                (_, Some(end), Some(start)) => {
+                    let duration = end - start;
+                    if !duration.is_finite() {
+                        return Err(ConversionError::InvalidInput(
+                            "Invalid trim duration".into(),
+                        ));
+                    }
+                    let formatted = format_ffmpeg_seconds(duration);
+                    (
+                        Some(("-t", formatted.clone())),
+                        Some(formatted),
+                        Some(duration.to_bits()),
+                    )
                 }
-                let formatted = format_ffmpeg_seconds(duration);
-                (Some(("-t", formatted.clone())), Some(formatted))
-            }
-            (Some(raw), Some(_), None) => {
-                // Raw -to uses FFmpeg's lexical microsecond truncation. Keep the
-                // original argument; rounding it through f64 can add a frame.
-                let parsed = RawFfmpegTime::parse(raw).ok_or_else(|| {
-                    ConversionError::InvalidInput(format!("Invalid end time: {raw}"))
-                })?;
-                (
-                    Some(("-to", parsed.literal)),
-                    Some(format_microseconds(parsed.microseconds)),
-                )
-            }
-            _ => (None, None),
-        };
+                (Some(raw), Some(_), None) => {
+                    // Raw -to uses FFmpeg's lexical microsecond truncation. Keep the
+                    // original argument; rounding it through f64 can add a frame.
+                    let parsed = RawFfmpegTime::parse(raw).ok_or_else(|| {
+                        ConversionError::InvalidInput(format!("Invalid end time: {raw}"))
+                    })?;
+                    (
+                        Some(("-to", parsed.literal.clone())),
+                        Some(format_microseconds(parsed.microseconds)),
+                        Some(parsed.seconds().to_bits()),
+                    )
+                }
+                _ => (None, None, None),
+            };
         Ok(Self {
             starts_after_zero: raw_start
                 .as_ref()
                 .is_some_and(|start| start.microseconds > 0),
+            input_start_micros: raw_start.as_ref().map_or(0, |start| start.microseconds),
             input_start: raw_start.map(|start| start.literal),
             output_limit,
             packet_limit,
+            source_window_bits,
         })
+    }
+
+    /// Computes a trim window adjusted for an active playback speed multiplier.
+    ///
+    /// Keeps `-ss` in source input seconds while scaling `-t` / `-to` output
+    /// duration by `100.0 / speed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid trim bounds or out-of-range speed values.
+    pub fn from_config_with_speed(config: &ConversionConfig) -> Result<Self, ConversionError> {
+        let mut trim = Self::from_config(config)?;
+        if config.speed.enabled {
+            if !(25..=400).contains(&config.speed.value) {
+                return Err(ConversionError::InvalidInput(
+                    "Speed must be between 25 and 400".to_string(),
+                ));
+            }
+            if config.speed.value != 100 {
+                trim.apply_speed(config.speed.value);
+            }
+        }
+        Ok(trim)
+    }
+
+    /// Scales any bounded output duration limit (`-t` or `-to`) by `100.0 / speed_percent`.
+    pub fn apply_speed(&mut self, speed_percent: u32) {
+        if speed_percent == 0 || speed_percent == 100 {
+            return;
+        }
+        if let Some(window) = self.source_window_seconds() {
+            let scaled = window * (100.0 / f64::from(speed_percent));
+            if scaled.is_finite() && scaled >= 0.0 {
+                let formatted = format_ffmpeg_seconds(scaled);
+                self.output_limit = Some(("-t", formatted.clone()));
+                self.packet_limit = Some(formatted);
+            }
+        }
+    }
+
+    /// Returns the unscaled source trim window in seconds when an end bound is present.
+    #[must_use]
+    pub fn source_window_seconds(&self) -> Option<f64> {
+        self.source_window_bits.map(f64::from_bits)
+    }
+
+    /// Returns the input start seek offset in seconds (`0.0` when untrimmed).
+    #[must_use]
+    pub const fn input_start_seconds(&self) -> f64 {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "Numeric duration calculations use f64; input seek literals retain exact precision separately."
+        )]
+        let seconds = self.input_start_micros as f64 / 1_000_000.0;
+        seconds
     }
 
     pub fn append_input_args(&self, args: &mut Vec<String>) {
@@ -380,5 +445,62 @@ mod tests {
         assert_eq!(format_microseconds(999_999), "0.999999");
         assert_eq!(format_microseconds(-123_456), "-0.123456");
         assert_eq!(format_microseconds(i64::MAX), "9223372036854.775807");
+    }
+
+    #[test]
+    fn from_config_with_speed_scales_output_window_and_preserves_input_seek() {
+        let mut config: ConversionConfig = serde_json::from_value(serde_json::json!({
+            "container": "mp4",
+            "videoCodec": "libx264",
+            "videoBitrateMode": "crf",
+            "videoBitrate": "5000",
+            "audioCodec": "aac",
+            "audioBitrate": "128",
+            "audioChannels": "original",
+            "selectedAudioTracks": [],
+            "selectedSubtitleTracks": [],
+            "subtitleBurnPath": null,
+            "resolution": "original",
+            "customWidth": null,
+            "customHeight": null,
+            "scalingAlgorithm": "bicubic",
+            "fps": "original",
+            "crf": 23,
+            "preset": "medium",
+            "startTime": "2.0",
+            "endTime": "6.0"
+        }))
+        .unwrap();
+        config.speed = crate::types::FilterValue {
+            enabled: true,
+            value: 200,
+        };
+
+        let trim = OutputTrim::from_config_with_speed(&config).unwrap();
+        let mut input_args = Vec::new();
+        let mut output_args = Vec::new();
+        trim.append_input_args(&mut input_args);
+        trim.append_output_args(&mut output_args);
+        assert_eq!(input_args, ["-ss", "2.0"]);
+        assert_eq!(output_args, ["-t", "2.000"]);
+        assert!((trim.input_start_seconds() - 2.0).abs() < 1e-9);
+        assert!((trim.source_window_seconds().unwrap() - 4.0).abs() < 1e-9);
+
+        // End-only -to must convert to scaled -t when speed is active.
+        config.start_time = None;
+        config.end_time = Some("00:00:06".into());
+        let trim = OutputTrim::from_config_with_speed(&config).unwrap();
+        let mut output_args = Vec::new();
+        trim.append_output_args(&mut output_args);
+        assert_eq!(output_args, ["-t", "3.000"]);
+        assert!((trim.source_window_seconds().unwrap() - 6.0).abs() < 1e-9);
+
+        // Neutral 100% or disabled speed keeps -to unchanged.
+        config.speed.value = 100;
+        let neutral = OutputTrim::from_config_with_speed(&config).unwrap();
+        assert_eq!(neutral, OutputTrim::from_config(&config).unwrap());
+
+        config.speed.value = 24;
+        assert!(OutputTrim::from_config_with_speed(&config).is_err());
     }
 }

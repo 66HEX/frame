@@ -1,8 +1,9 @@
 use crate::{
     dimensions::{FilterGeometry, filter_geometry, rotated_source_dimensions},
     media_filters::{
-        build_audio_effect_filters, build_delogo_filter, build_lens_correction_filter,
-        build_video_post_scale_filters, build_video_pre_scale_filters_for_config,
+        append_video_fade_filters, build_audio_effect_filters_with_duration, build_delogo_filter,
+        build_lens_correction_filter, build_video_post_scale_filters,
+        build_video_pre_scale_filters_for_config, is_speed_active,
     },
     media_rules::is_image_container,
     types::ConversionConfig,
@@ -20,12 +21,14 @@ const TIFF_OUTPUT_FORMAT: &str =
 const TIFF_PALETTE_INPUT_FORMAT: &str = "format=pix_fmts=rgba|rgba64le";
 
 /// Source facts needed to preserve pixels through geometry and image conversion.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VisualFilterContext {
     pub source_dimensions: Option<(u32, u32)>,
     pub source_is_palette: bool,
     pub source_clock: crate::source_timing::ResolvedSourceClock,
     pub preview_burn_clock: Option<crate::source_timing::PreviewBurnClock>,
+    pub source_frame_rate: Option<f64>,
+    pub output_duration_seconds: Option<f64>,
 }
 
 impl VisualFilterContext {
@@ -36,6 +39,8 @@ impl VisualFilterContext {
             source_is_palette: false,
             source_clock: crate::source_timing::ResolvedSourceClock::Unknown,
             preview_burn_clock: None,
+            source_frame_rate: None,
+            output_duration_seconds: None,
         }
     }
 }
@@ -123,6 +128,7 @@ pub fn build_video_filters(config: &ConversionConfig, include_scale: bool) -> Ve
         include_scale,
         export_subtitle_time(config),
         VisualFilterContext::default(),
+        false,
     )
 }
 
@@ -147,6 +153,7 @@ fn build_video_filters_at_time(
     include_scale: bool,
     source_time_seconds: SubtitleClock,
     context: VisualFilterContext,
+    emit_speed_fps: bool,
 ) -> Vec<String> {
     let mut filters = Vec::new();
     let is_image = is_image_container(&config.container);
@@ -206,62 +213,7 @@ fn build_video_filters_at_time(
     }
 
     filters.extend(build_video_post_scale_filters(&config.video_filters));
-
-    if let Some(burn_path) = &config.subtitle_burn_path
-        && !burn_path.is_empty()
-    {
-        let escaped_path = escape_filter_option_value(burn_path);
-
-        let mut style_parts: Vec<String> = Vec::new();
-
-        if let Some(font) = &config.subtitle_font_name
-            && !font.trim().is_empty()
-        {
-            style_parts.push(format!("FontName={}", font.trim()));
-        }
-
-        if let Some(font_size) = &config.subtitle_font_size
-            && let Ok(parsed) = font_size.trim().parse::<u16>()
-            && (8..=120).contains(&parsed)
-        {
-            style_parts.push(format!("Fontsize={parsed}"));
-        }
-
-        if let Some(color) = &config.subtitle_font_color
-            && let Some(ass) = hex_to_ass_color(color)
-        {
-            style_parts.push(format!("PrimaryColour={ass}"));
-        }
-
-        if let Some(color) = &config.subtitle_outline_color
-            && let Some(ass) = hex_to_ass_color(color)
-        {
-            style_parts.push(format!("OutlineColour={ass}"));
-        }
-
-        if let Some(pos) = &config.subtitle_position {
-            // FFmpeg's subtitles filter interprets force_style Alignment using
-            // legacy SSA-style values in this context:
-            // - bottom center: 2
-            // - top center: 6
-            // - middle center: 10
-            let alignment = match pos.as_str() {
-                "top" => "6",
-                "middle" => "10",
-                _ => "2",
-            };
-            style_parts.push(format!("Alignment={alignment}"));
-        }
-
-        if style_parts.is_empty() {
-            filters.push(format!("subtitles=filename={escaped_path}"));
-        } else {
-            let style = escape_filter_option_value(&style_parts.join(","));
-            filters.push(format!(
-                "subtitles=filename={escaped_path}:force_style={style}"
-            ));
-        }
-    }
+    append_subtitle_burn_filter(&mut filters, config);
 
     apply_subtitle_timebase(
         &mut filters,
@@ -269,7 +221,112 @@ fn build_video_filters_at_time(
         context.source_clock,
         context.preview_burn_clock,
     );
+    if !is_image {
+        append_speed_and_fade_filters(&mut filters, config, context, emit_speed_fps);
+    }
     filters
+}
+
+fn append_subtitle_burn_filter(filters: &mut Vec<String>, config: &ConversionConfig) {
+    let Some(burn_path) = config
+        .subtitle_burn_path
+        .as_deref()
+        .filter(|path| !path.is_empty())
+    else {
+        return;
+    };
+    let escaped_path = escape_filter_option_value(burn_path);
+    let mut style_parts: Vec<String> = Vec::new();
+
+    if let Some(font) = &config.subtitle_font_name
+        && !font.trim().is_empty()
+    {
+        style_parts.push(format!("FontName={}", font.trim()));
+    }
+
+    if let Some(font_size) = &config.subtitle_font_size
+        && let Ok(parsed) = font_size.trim().parse::<u16>()
+        && (8..=120).contains(&parsed)
+    {
+        style_parts.push(format!("Fontsize={parsed}"));
+    }
+
+    if let Some(color) = &config.subtitle_font_color
+        && let Some(ass) = hex_to_ass_color(color)
+    {
+        style_parts.push(format!("PrimaryColour={ass}"));
+    }
+
+    if let Some(color) = &config.subtitle_outline_color
+        && let Some(ass) = hex_to_ass_color(color)
+    {
+        style_parts.push(format!("OutlineColour={ass}"));
+    }
+
+    if let Some(pos) = &config.subtitle_position {
+        // FFmpeg's subtitles filter interprets force_style Alignment using
+        // legacy SSA-style values in this context:
+        // - bottom center: 2
+        // - top center: 6
+        // - middle center: 10
+        let alignment = match pos.as_str() {
+            "top" => "6",
+            "middle" => "10",
+            _ => "2",
+        };
+        style_parts.push(format!("Alignment={alignment}"));
+    }
+
+    if style_parts.is_empty() {
+        filters.push(format!("subtitles=filename={escaped_path}"));
+    } else {
+        let style = escape_filter_option_value(&style_parts.join(","));
+        filters.push(format!(
+            "subtitles=filename={escaped_path}:force_style={style}"
+        ));
+    }
+}
+
+fn append_speed_and_fade_filters(
+    filters: &mut Vec<String>,
+    config: &ConversionConfig,
+    context: VisualFilterContext,
+    emit_speed_fps: bool,
+) {
+    if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
+        let inv_factor = 100.0 / f64::from(config.speed.value);
+        filters.push(format!("setpts={inv_factor:.6}*PTS"));
+        if emit_speed_fps {
+            filters.push(format!(
+                "fps={}",
+                resolve_speed_fps(config, context.source_frame_rate)
+            ));
+        }
+    }
+    append_video_fade_filters(
+        filters,
+        &config.video_filters,
+        context.output_duration_seconds,
+    );
+}
+
+fn resolve_speed_fps(config: &ConversionConfig, source_frame_rate: Option<f64>) -> String {
+    let requested = config.fps.trim();
+    if !requested.is_empty() && requested != "original" {
+        return requested.to_string();
+    }
+    if let Some(fps) = source_frame_rate.filter(|fps| fps.is_finite() && *fps > 0.0) {
+        let formatted = if fps >= 1.0 {
+            format!("{fps:.3}")
+        } else {
+            format!("{fps:.6}")
+        };
+        let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
+        if !trimmed.is_empty() && trimmed != "0" {
+            return trimmed.to_string();
+        }
+    }
+    "30".to_string()
 }
 
 // FFmpeg 8.1.2 crop computes chroma byte offsets before dividing by hsub.
@@ -392,6 +449,7 @@ pub fn build_encode_video_filters(config: &ConversionConfig, include_scale: bool
         include_scale,
         export_subtitle_time(config),
         VisualFilterContext::default(),
+        true,
     );
     filters.extend(video_output_filter(config).map(str::to_owned));
     filters
@@ -402,9 +460,15 @@ fn build_encode_video_filters_at_time(
     include_scale: bool,
     source_time_seconds: SubtitleClock,
     context: VisualFilterContext,
+    emit_speed_fps: bool,
 ) -> Vec<String> {
-    let mut filters =
-        build_video_filters_at_time(config, include_scale, source_time_seconds, context);
+    let mut filters = build_video_filters_at_time(
+        config,
+        include_scale,
+        source_time_seconds,
+        context,
+        emit_speed_fps,
+    );
     let geometry = filter_geometry(config, context.source_dimensions, include_scale);
     if let Some(geometry) = geometry
         && (geometry.canvas.0 % 2 != 0 || geometry.canvas.1 % 2 != 0)
@@ -447,13 +511,19 @@ pub fn build_visual_filter_chain_with_context(
                 true,
                 export_subtitle_time(config),
                 context,
+                true,
             );
             filters.extend(video_output_filter(config).map(str::to_owned));
             filters
         }
         VisualFilterProfile::ExportImage => {
-            let mut filters =
-                build_video_filters_at_time(config, true, export_subtitle_time(config), context);
+            let mut filters = build_video_filters_at_time(
+                config,
+                true,
+                export_subtitle_time(config),
+                context,
+                false,
+            );
             filters.extend(image_output_format(config).map(str::to_owned));
             filters
         }
@@ -467,12 +537,21 @@ pub fn build_visual_filter_chain_with_context(
             let source_time_seconds = SubtitleClock::NumericPreview(source_time_seconds);
             let mut filters = match base {
                 VisualFilterBase::Source => Vec::new(),
-                VisualFilterBase::Video => {
-                    build_encode_video_filters_at_time(config, true, source_time_seconds, context)
-                }
+                VisualFilterBase::Video => build_encode_video_filters_at_time(
+                    config,
+                    true,
+                    source_time_seconds,
+                    context,
+                    false,
+                ),
                 VisualFilterBase::Image => {
-                    let mut filters =
-                        build_video_filters_at_time(config, true, source_time_seconds, context);
+                    let mut filters = build_video_filters_at_time(
+                        config,
+                        true,
+                        source_time_seconds,
+                        context,
+                        false,
+                    );
                     filters.extend(image_output_format(config).map(str::to_owned));
                     filters
                 }
@@ -524,14 +603,20 @@ pub(crate) fn build_visual_filter_complex_with_preview_policy(
                 true,
                 export_subtitle_time(config),
                 context,
+                true,
             );
             build_video_filter_complex_with_output_filter(config, |output_label| {
                 build_export_filter_complex(config, &filters, output_label)
             })
         }
         VisualFilterProfile::ExportImage => {
-            let filters =
-                build_video_filters_at_time(config, true, export_subtitle_time(config), context);
+            let filters = build_video_filters_at_time(
+                config,
+                true,
+                export_subtitle_time(config),
+                context,
+                false,
+            );
             image_output_format(config).map_or_else(
                 || build_export_filter_complex(config, &filters, VIDEO_OUTPUT_LABEL),
                 |format| {
@@ -610,6 +695,7 @@ pub fn build_encode_overlay_filter_complex(config: &ConversionConfig) -> String 
         true,
         export_subtitle_time(config),
         VisualFilterContext::default(),
+        true,
     );
     build_video_filter_complex_with_output_filter(config, |output_label| {
         build_overlay_filter_complex_with_filters(config, &filters, output_label)
@@ -682,10 +768,10 @@ fn build_preview_filter_complex(
     let mut base_filters = match base {
         VisualFilterBase::Source => Vec::new(),
         VisualFilterBase::Video => {
-            build_encode_video_filters_at_time(config, true, source_time_seconds, context)
+            build_encode_video_filters_at_time(config, true, source_time_seconds, context, false)
         }
         VisualFilterBase::Image => {
-            build_video_filters_at_time(config, true, source_time_seconds, context)
+            build_video_filters_at_time(config, true, source_time_seconds, context, false)
         }
     };
     if frame_policy == PreviewFramePolicy::Snapshot
@@ -817,10 +903,18 @@ fn preview_low_res_filters(
 
 #[must_use]
 pub fn build_audio_filters(config: &ConversionConfig) -> Vec<String> {
+    build_audio_filters_with_duration(config, None)
+}
+
+#[must_use]
+pub fn build_audio_filters_with_duration(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+) -> Vec<String> {
     if config.copies_audio() {
         return Vec::new();
     }
-    build_audio_effect_filters(config)
+    build_audio_effect_filters_with_duration(config, output_duration_seconds)
 }
 
 #[cfg(test)]
@@ -1579,5 +1673,92 @@ mod tests {
         assert!(pos("deshake=") < pos("deblock="));
         assert!(pos("deblock=") < pos("scale="));
         assert!(pos("scale=") < pos("cas="));
+    }
+
+    #[test]
+    fn speed_and_fade_follow_subtitle_burn_and_emit_fps_only_for_export_video() {
+        let mut config = default_config();
+        config.subtitle_burn_path = Some("/tmp/sub.srt".to_string());
+        config.start_time = Some("2.0".to_string());
+        config.speed = crate::types::FilterValue {
+            enabled: true,
+            value: 200,
+        };
+        config.video_filters.fade_in_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 5,
+        };
+        config.video_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        let context = VisualFilterContext {
+            source_frame_rate: Some(30000.0 / 1001.0),
+            output_duration_seconds: Some(4.0),
+            ..VisualFilterContext::new(Some(640), Some(360))
+        };
+
+        let export_chain = build_visual_filter_chain_with_context(
+            &config,
+            VisualFilterProfile::ExportVideo,
+            context,
+        );
+        assert_eq!(
+            export_chain,
+            vec![
+                "setpts=PTS+(round(2.000/TB))",
+                "subtitles=filename=/tmp/sub.srt",
+                "setpts=PTS-(round(2.000/TB))",
+                "setpts=0.500000*PTS",
+                "fps=29.97",
+                "fade=t=in:st=0:d=0.500",
+                "fade=t=out:st=3.000:d=1.000",
+            ]
+        );
+
+        let preview_chain = build_visual_filter_chain_with_context(
+            &config,
+            VisualFilterProfile::PreviewLowRes {
+                base: VisualFilterBase::Video,
+                width: 320,
+                height: 180,
+                fps: 24,
+                source_time_seconds: 2.0,
+            },
+            context,
+        );
+        assert_eq!(
+            preview_chain,
+            vec![
+                "setpts=PTS+(round(2.000/TB))",
+                "subtitles=filename=/tmp/sub.srt",
+                "setpts=PTS-(round(2.000/TB))",
+                "setpts=0.500000*PTS",
+                "fade=t=in:st=0:d=0.500",
+                "fade=t=out:st=3.000:d=1.000",
+                "fps=24",
+                "scale=320:180",
+                "setsar=1",
+                "format=bgra",
+            ]
+        );
+
+        let fallback_fps_chain = build_visual_filter_chain_with_context(
+            &config,
+            VisualFilterProfile::ExportVideo,
+            VisualFilterContext {
+                source_frame_rate: None,
+                ..context
+            },
+        );
+        assert!(fallback_fps_chain.contains(&"fps=30".to_string()));
+
+        config.fps = "60".to_string();
+        let explicit_fps_chain = build_visual_filter_chain_with_context(
+            &config,
+            VisualFilterProfile::ExportVideo,
+            context,
+        );
+        assert!(explicit_fps_chain.contains(&"fps=60".to_string()));
     }
 }

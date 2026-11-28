@@ -47,10 +47,28 @@ pub fn has_active_lut3d(config: &ConversionConfig) -> bool {
     config.lut3d.as_ref().is_some_and(|lut| lut.enabled)
 }
 
+/// Returns true when playback speed adjustment is active (enabled and not 100%).
+#[must_use]
+pub const fn is_speed_active(config: &ConversionConfig) -> bool {
+    config.speed.enabled && config.speed.value != 100
+}
+
+/// Returns the active speed multiplier (`1.0` when disabled, 100%, or invalid).
+#[must_use]
+pub fn active_speed_factor(config: &ConversionConfig) -> f64 {
+    if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
+        f64::from(config.speed.value) / 100.0
+    } else {
+        1.0
+    }
+}
+
 /// Returns true when any audio effect beyond legacy volume/normalize is active.
 #[must_use]
 pub const fn has_active_audio_effect_filters(filters: &AudioFiltersConfig) -> bool {
     filters.compressor_enabled
+        || filters.fade_in_tenths.enabled
+        || filters.fade_out_tenths.enabled
         || filters.limiter.enabled
         || filters.bass.enabled
         || filters.treble.enabled
@@ -252,9 +270,33 @@ pub fn build_video_post_scale_filters(config: &VideoFiltersConfig) -> Vec<String
     filters
 }
 
+/// Appends video `fade` transitions when active.
+pub fn append_video_fade_filters(
+    chain: &mut Vec<String>,
+    filters: &VideoFiltersConfig,
+    output_duration_seconds: Option<f64>,
+) {
+    append_fade_filters(
+        chain,
+        "fade",
+        filters.fade_in_tenths,
+        filters.fade_out_tenths,
+        output_duration_seconds,
+    );
+}
+
 /// Builds the audio effects chain in the approved order.
 #[must_use]
 pub fn build_audio_effect_filters(config: &ConversionConfig) -> Vec<String> {
+    build_audio_effect_filters_with_duration(config, None)
+}
+
+/// Builds the audio effects chain with an optional output duration for fade-out.
+#[must_use]
+pub fn build_audio_effect_filters_with_duration(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+) -> Vec<String> {
     let filters = &config.audio_filters;
     let mut chain = Vec::new();
 
@@ -316,6 +358,16 @@ pub fn build_audio_effect_filters(config: &ConversionConfig) -> Vec<String> {
             format_filter_float(config.audio_volume / 100.0)
         ));
     }
+    if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
+        push_atempo_filters(&mut chain, config.speed.value);
+    }
+    append_fade_filters(
+        &mut chain,
+        "afade",
+        filters.fade_in_tenths,
+        filters.fade_out_tenths,
+        output_duration_seconds,
+    );
     if filters.stereo_width.enabled && filters.stereo_width.value != 100 {
         let side_level = (f64::from(filters.stereo_width.value) / 100.0).clamp(0.015_625, 2.0);
         chain.push(format!(
@@ -336,6 +388,48 @@ pub fn build_audio_effect_filters(config: &ConversionConfig) -> Vec<String> {
     }
 
     chain
+}
+
+/// Validates playback speed constraints against container, stream copy, and subtitles.
+///
+/// # Errors
+///
+/// Returns [`ConversionError`] when speed is out of range (`25..=400`) or
+/// incompatible with still images, copied streams, or selectable subtitles.
+pub fn validate_speed_constraints(config: &ConversionConfig) -> Result<(), ConversionError> {
+    validate_u32(config.speed, 25, 400, "Speed")?;
+    if !is_speed_active(config) {
+        return Ok(());
+    }
+    let is_audio_only = crate::utils::is_audio_only_container(&config.container);
+    let is_image = is_image_container(&config.container);
+    if is_image {
+        return Err(ConversionError::InvalidInput(
+            "Speed control cannot be used for image output".to_string(),
+        ));
+    }
+    if is_audio_only {
+        if config.copies_audio() {
+            return Err(ConversionError::InvalidInput(
+                "Speed control requires audio re-encoding".to_string(),
+            ));
+        }
+    } else {
+        if config.copies_video()
+            || (config.copies_audio() && !config.selected_audio_tracks.is_empty())
+        {
+            return Err(ConversionError::InvalidInput(
+                "Speed control requires re-encoding video and selected audio tracks".to_string(),
+            ));
+        }
+        if !config.selected_subtitle_tracks.is_empty() || !config.external_subtitle_tracks.is_empty()
+        {
+            return Err(ConversionError::InvalidInput(
+                "Speed control cannot be used with selectable subtitle tracks".to_string(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Validates active media filters against UI ranges and output constraints.
@@ -399,6 +493,14 @@ pub fn validate_media_filters(config: &ConversionConfig) -> Result<(), Conversio
             "Stabilization requires video output".to_string(),
         ));
     }
+    if is_image
+        && (config.video_filters.fade_in_tenths.enabled
+            || config.video_filters.fade_out_tenths.enabled)
+    {
+        return Err(ConversionError::InvalidInput(
+            "Fade transitions require video output".to_string(),
+        ));
+    }
     if let Some(lut) = &config.lut3d
         && lut.enabled
         && lut.path.trim().is_empty()
@@ -408,8 +510,52 @@ pub fn validate_media_filters(config: &ConversionConfig) -> Result<(), Conversio
         ));
     }
 
+    validate_speed_constraints(config)?;
     validate_video_filters(&config.video_filters)?;
     validate_audio_filters(&config.audio_filters)
+}
+
+fn push_atempo_filters(chain: &mut Vec<String>, speed_percent: u32) {
+    if !(25..=400).contains(&speed_percent) {
+        return;
+    }
+    let mut remaining_percent = speed_percent;
+    while remaining_percent < 50 {
+        chain.push("atempo=0.500000".to_string());
+        remaining_percent *= 2;
+    }
+    let tempo = f64::from(remaining_percent) / 100.0;
+    chain.push(format!("atempo={tempo:.6}"));
+}
+
+fn append_fade_filters(
+    chain: &mut Vec<String>,
+    filter_name: &str,
+    fade_in: FilterValue<u32>,
+    fade_out: FilterValue<u32>,
+    output_duration_seconds: Option<f64>,
+) {
+    if fade_in.enabled && fade_in.value > 0 {
+        let duration = f64::from(fade_in.value) / 10.0;
+        chain.push(format!(
+            "{filter_name}=t=in:st=0:d={}",
+            format_filter_float(duration)
+        ));
+    }
+    if fade_out.enabled
+        && fade_out.value > 0
+        && let Some(total) =
+            output_duration_seconds.filter(|total| total.is_finite() && *total > 0.0)
+    {
+        let requested = f64::from(fade_out.value) / 10.0;
+        let duration = requested.min(total);
+        let start = (total - duration).max(0.0);
+        chain.push(format!(
+            "{filter_name}=t=out:st={}:d={}",
+            format_filter_float(start),
+            format_filter_float(duration)
+        ));
+    }
 }
 
 fn build_color_lut_filter(config: &VideoFiltersConfig) -> Option<String> {
@@ -579,7 +725,8 @@ fn validate_video_filters(filters: &VideoFiltersConfig) -> Result<(), Conversion
             "Delogo width and height must be at least 1".to_string(),
         ));
     }
-    Ok(())
+    validate_u32(filters.fade_in_tenths, 1, 300, "Video fade-in")?;
+    validate_u32(filters.fade_out_tenths, 1, 300, "Video fade-out")
 }
 
 fn validate_audio_filters(filters: &AudioFiltersConfig) -> Result<(), ConversionError> {
@@ -598,7 +745,9 @@ fn validate_audio_filters(filters: &AudioFiltersConfig) -> Result<(), Conversion
     }
     validate_u32(filters.noise_reduction, 1, 30, "Noise reduction")?;
     validate_u32(filters.de_esser, 0, 100, "De-esser")?;
-    validate_u32(filters.stereo_width, 0, 200, "Stereo width")
+    validate_u32(filters.stereo_width, 0, 200, "Stereo width")?;
+    validate_u32(filters.fade_in_tenths, 1, 300, "Audio fade-in")?;
+    validate_u32(filters.fade_out_tenths, 1, 300, "Audio fade-out")
 }
 
 fn validate_i32(
@@ -1039,6 +1188,126 @@ mod tests {
         config.lut3d.as_mut().unwrap().path = "   ".to_string();
         assert_eq!(build_lut3d_filter(&config), None);
         assert!(validate_media_filters(&config).is_err());
+    }
+
+    #[test]
+    fn speed_validation_enforces_range_copy_subtitles_and_image_constraints() {
+        let mut config = test_config();
+        config.speed = FilterValue {
+            enabled: true,
+            value: 200,
+        };
+        assert!(validate_media_filters(&config).is_ok());
+
+        for invalid in [0, 24, 401] {
+            config.speed.value = invalid;
+            assert!(validate_media_filters(&config).is_err(), "{invalid}");
+        }
+
+        config.speed.value = 150;
+        config.container = "png".to_string();
+        config.video_codec = "png".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        config.container = "mp4".to_string();
+        config.video_codec = "libx264".to_string();
+        config.processing_mode = "copyVideo".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        // Copy audio is only blocked when audio tracks are actually selected.
+        config.processing_mode = "copyAudio".to_string();
+        config.selected_audio_tracks = vec![];
+        assert!(validate_media_filters(&config).is_ok());
+        config.selected_audio_tracks = vec![1];
+        assert!(validate_media_filters(&config).is_err());
+
+        // Audio-only requires audio reencode.
+        config.container = "mp3".to_string();
+        config.audio_codec = "mp3".to_string();
+        assert!(validate_media_filters(&config).is_err());
+        config.processing_mode = "reencode".to_string();
+        assert!(validate_media_filters(&config).is_ok());
+
+        // Selectable subtitles cannot combine with speed, but burn-in can.
+        config.container = "mkv".to_string();
+        config.selected_subtitle_tracks = vec![2];
+        assert!(validate_media_filters(&config).is_err());
+        config.selected_subtitle_tracks.clear();
+        config
+            .external_subtitle_tracks
+            .push(crate::types::ExternalSubtitleTrack {
+                path: "sub.srt".to_string(),
+                ..Default::default()
+            });
+        assert!(validate_media_filters(&config).is_err());
+        config.external_subtitle_tracks.clear();
+        config.subtitle_burn_path = Some("burn.srt".to_string());
+        assert!(validate_media_filters(&config).is_ok());
+    }
+
+    #[test]
+    fn audio_atempo_chains_and_afade_clamps_in_order() {
+        let mut config = test_config();
+        config.speed = FilterValue {
+            enabled: true,
+            value: 25,
+        };
+        assert_eq!(
+            build_audio_effect_filters(&config),
+            vec!["atempo=0.500000", "atempo=0.500000"]
+        );
+
+        config.speed.value = 30;
+        assert_eq!(
+            build_audio_effect_filters(&config),
+            vec!["atempo=0.500000", "atempo=0.600000"]
+        );
+
+        config.speed.value = 150;
+        config.audio_filters.fade_in_tenths = FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.audio_filters.fade_out_tenths = FilterValue {
+            enabled: true,
+            value: 50,
+        };
+        config.audio_filters.limiter = FilterValue {
+            enabled: true,
+            value: -1,
+        };
+        let chain = build_audio_effect_filters_with_duration(&config, Some(3.0));
+        assert_eq!(
+            chain,
+            vec![
+                "atempo=1.500000",
+                "afade=t=in:st=0:d=1.000",
+                "afade=t=out:st=0.000:d=3.000",
+                "alimiter=limit=0.891:attack=5.000:release=50.000:level=0:latency=1",
+            ]
+        );
+
+        for bad in [0, 301] {
+            let mut bad_cfg = test_config();
+            bad_cfg.video_filters.fade_in_tenths = FilterValue {
+                enabled: true,
+                value: bad,
+            };
+            assert!(validate_media_filters(&bad_cfg).is_err());
+
+            let mut bad_audio = test_config();
+            bad_audio.audio_filters.fade_out_tenths = FilterValue {
+                enabled: true,
+                value: bad,
+            };
+            assert!(validate_media_filters(&bad_audio).is_err());
+        }
+
+        let mut img_fade = test_config();
+        img_fade.container = "png".to_string();
+        img_fade.video_codec = "png".to_string();
+        img_fade.video_filters.fade_in_tenths.enabled = true;
+        assert!(validate_media_filters(&img_fade).is_err());
     }
 
     fn test_config() -> ConversionConfig {
