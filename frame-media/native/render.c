@@ -34,6 +34,7 @@ typedef struct {
     enum AVPixelFormat hardware_format;
     int32_t display_matrix[9];
     int has_display_matrix;
+    int used_hardware, keep_surfaces;
 } RenderInput;
 
 struct FrameRenderer {
@@ -59,6 +60,7 @@ static enum AVPixelFormat select_device_format(AVCodecContext *codec,
 static int open_input(RenderInput *input, const char *path, enum AVMediaType type, int index,
                       int64_t start_us, const FrameRenderPlan *plan, int primary) {
     input->strict = plan->strict;
+    input->keep_surfaces = primary && plan->keep_surfaces;
     input->audio_delta = AV_NOPTS_VALUE;
     int rc;
     if (primary && plan->shared_file) {
@@ -113,9 +115,19 @@ static int open_input(RenderInput *input, const char *path, enum AVMediaType typ
                 break;
         // A decoder with no hardware implementation (e.g. an image) uses its CPU path.
         if (config) {
-            rc = av_hwdevice_ctx_create(&input->decoder->hw_device_ctx, hw, NULL, NULL, 0);
+            if (plan->device_context) {
+                if (((AVHWDeviceContext *)plan->device_context->data)->type != hw)
+                    return AVERROR(EINVAL);
+                input->decoder->hw_device_ctx = av_buffer_ref(plan->device_context);
+                if (!input->decoder->hw_device_ctx)
+                    return AVERROR(ENOMEM);
+            } else {
+                rc = av_hwdevice_ctx_create(&input->decoder->hw_device_ctx, hw, NULL, NULL, 0);
+            }
             if (rc < 0)
                 return rc;
+            if (input->keep_surfaces)
+                input->decoder->extra_hw_frames = 16;
             input->hardware_format = config->pix_fmt;
             input->decoder->opaque = input;
             input->decoder->get_format = select_device_format;
@@ -176,10 +188,15 @@ static int next_decoded(RenderInput *in) {
             if (in->strict &&
                 (in->frame->decode_error_flags || (in->frame->flags & AV_FRAME_FLAG_CORRUPT)))
                 return AVERROR_INVALIDDATA;
-            if (in->frame->hw_frames_ctx) {
+            in->used_hardware |= !!in->frame->hw_frames_ctx;
+            if (in->keep_surfaces && !in->frame->hw_frames_ctx)
+                return AVERROR(ENOSYS);
+            if (!in->keep_surfaces && in->frame->hw_frames_ctx) {
                 AVFrame *software = av_frame_alloc();
                 if (!software)
                     return AVERROR(ENOMEM);
+                // Keep the surface's native transfer depth rather than forcing NV12.
+                software->format = ((AVHWFramesContext *)in->frame->hw_frames_ctx->data)->sw_format;
                 rc = av_hwframe_transfer_data(software, in->frame, 0);
                 if (rc >= 0)
                     rc = av_frame_copy_props(software, in->frame);
@@ -280,6 +297,7 @@ static int configure_input(FrameRenderer *renderer, RenderInput *in, AVFilterCon
         return AVERROR(ENOMEM);
     params->time_base = audio ? frame->time_base : in->stream->time_base;
     params->format = frame->format;
+    params->hw_frames_ctx = frame->hw_frames_ctx;
     params->width = frame->width;
     params->height = frame->height;
     params->sample_aspect_ratio = av_guess_sample_aspect_ratio(in->format, in->stream, frame);
@@ -502,6 +520,8 @@ int frame_render_open(FrameRenderer **result, const FrameRenderPlan *plan) {
                                        .fast_seek = plan->fast_seek,
                                        .threads = plan->threads};
     for (int i = 0; i < r->count; ++i) {
+        if (plan->hardware_failed)
+            *plan->hardware_failed = i == 0 && plan->hardware_device;
         rc = open_input(&r->inputs[i], i ? plan->overlay : plan->path,
                         plan->audio ? AVMEDIA_TYPE_AUDIO : AVMEDIA_TYPE_VIDEO,
                         i ? -1 : plan->stream, i ? 0 : plan->start_us, plan, i == 0);
@@ -515,6 +535,8 @@ int frame_render_open(FrameRenderer **result, const FrameRenderPlan *plan) {
                 goto fail;
         } while (i == 0 && !plan->audio && plan->start_us > 0 && !plan->fast_seek &&
                  r->inputs[i].frame->pts < 0);
+        if (plan->hardware_failed)
+            *plan->hardware_failed = 0;
         av_frame_move_ref(r->inputs[i].last, r->inputs[i].frame);
     }
     if ((rc = rebuild_graph(r, NULL)) < 0)
@@ -552,6 +574,8 @@ fail:
     return rc;
 }
 
+int frame_render_used_hardware(const FrameRenderer *r) { return r->inputs[0].used_hardware; }
+
 AVFilterContext *frame_render_sink(FrameRenderer *r) { return r->sink; }
 
 int frame_render_next(FrameRenderer *r, AVFrame *frame, AVRational *tb) {
@@ -580,6 +604,11 @@ int frame_render_next(FrameRenderer *r, AVFrame *frame, AVRational *tb) {
             rc = av_buffersrc_close(feed->source, feed->end_pts, 0);
         } else if (rc >= 0) {
             int reconfigure = changed_format(feed->last, feed->frame);
+            if (feed->keep_surfaces && (reconfigure ||
+                feed->last->hw_frames_ctx->data != feed->frame->hw_frames_ctx->data)) {
+                fprintf(stderr, "The source surface configuration changed after preflight. Retry with CPU decoding.\n");
+                return AVERROR_INPUT_CHANGED;
+            }
             av_frame_unref(feed->last);
             av_frame_move_ref(feed->last, feed->frame);
             rc = reconfigure ? rebuild_graph(r, feed) : submit_picture(feed);

@@ -574,6 +574,21 @@ fn push_stderr_bytes(lines: &Arc<Mutex<VecDeque<String>>>, bytes: &[u8]) {
     push_stderr_line(lines, decoded[..end].to_owned());
 }
 
+pub(super) fn report_audio_error(
+    lines: &Arc<Mutex<VecDeque<String>>>,
+    generation: u64,
+    message: String,
+) {
+    if crate::preview_engine::metrics::preview_runtime_metrics_enabled() {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "frame preview audio [generation={generation}]: {message}"
+        );
+    }
+    push_stderr_line(lines, message);
+}
+
 pub(super) fn push_stderr_line(lines: &Arc<Mutex<VecDeque<String>>>, line: String) {
     let mut lines = lock_stderr(lines);
     if lines.len() >= STDERR_RING_LINES {

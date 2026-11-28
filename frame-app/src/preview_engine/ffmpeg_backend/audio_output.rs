@@ -4,7 +4,7 @@ use crate::preview_engine::ffmpeg_backend::audio_queue::{AudioQueueOutcome, Audi
 use crate::preview_engine::ffmpeg_backend::clock::{
     AudioPlaybackStart, PreviewPlaybackClock, clock_generation_matches, lock_playback,
 };
-use crate::preview_engine::ffmpeg_backend::process::push_stderr_line;
+use crate::preview_engine::ffmpeg_backend::process::report_audio_error;
 use crate::preview_engine::metrics::PreviewRuntimeMetricsStore;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::collections::VecDeque;
@@ -23,7 +23,7 @@ pub(super) struct AudioOutputSpec {
 pub(super) struct AudioPreviewOutput {
     stream: cpal::Stream,
     pub(super) context: AudioCallbackContext,
-    pub(super) frame_bytes: usize,
+    pub(super) spec: AudioOutputSpec,
 }
 
 pub(super) struct AudioSampleBuffer {
@@ -86,11 +86,22 @@ fn build_audio_output_stream<T: cpal::SizedSample + 'static>(
                     convert,
                 );
             },
-            move |error| error_context.fail(format!("audio preview output failed: {error}")),
+            move |error| {
+                error_context.fail(format!(
+                    "audio preview output failed ({:?}): {error}",
+                    error.kind()
+                ));
+            },
             None,
         )
         .map_err(|error| {
-            PreviewEngineError::Audio(format!("failed to build audio output stream: {error}"))
+            PreviewEngineError::Audio(format!(
+                "failed to build audio output stream ({} Hz, {} channels, {}, {:?}): {error}",
+                config.sample_rate,
+                config.channels,
+                T::FORMAT,
+                error.kind()
+            ))
         })
 }
 
@@ -254,7 +265,7 @@ impl AudioCallbackContext {
     pub(super) fn report_failure(&self) {
         let report = lock_audio_buffer(&self.buffer).drain.take_failure_report();
         if let Some(message) = report {
-            push_stderr_line(&self.stderr, message);
+            report_audio_error(&self.stderr, self.generation, message);
             self.start
                 .mark_output_failed(self.failure_ends_playback.then_some(self.generation));
         }
@@ -297,21 +308,29 @@ impl AudioCallbackContext {
     }
 }
 
-impl AudioOutputSpec {
-    pub(super) fn default_output() -> Result<Self, PreviewEngineError> {
-        let host = cpal::default_host();
-        let device = host.default_output_device().ok_or_else(|| {
-            PreviewEngineError::Audio("no default audio output device available".to_string())
+fn default_output() -> Result<(cpal::Device, cpal::SupportedStreamConfig), PreviewEngineError> {
+    let host = cpal::default_host();
+    let device = host.default_output_device().ok_or_else(|| {
+        PreviewEngineError::Audio("no default audio output device available".to_string())
+    })?;
+    // Resolve the actual default WASAPI endpoint for this playback generation.
+    // CPAL activates concrete endpoints via IMMDevice::Activate, avoiding the
+    // virtual default interface's asynchronous activation and RPC_E_CHANGED_MODE.
+    #[cfg(windows)]
+    let device = {
+        let id = device.id().map_err(|err| {
+            PreviewEngineError::Audio(format!("failed to identify default output device: {err}"))
         })?;
-        let supported_config = device.default_output_config().map_err(|err| {
-            PreviewEngineError::Audio(format!("failed to read default output config: {err}"))
-        })?;
-        let config = supported_config.config();
-        Ok(Self {
-            sample_rate: config.sample_rate,
-            channels: config.channels,
-        })
-    }
+        host.device_by_id(&id)
+            .ok_or_else(|| PreviewEngineError::Audio("default output device disconnected".into()))?
+    };
+    let supported_config = device.default_output_config().map_err(|err| {
+        PreviewEngineError::Audio(format!(
+            "failed to read default output config ({:?}): {err}",
+            err.kind()
+        ))
+    })?;
+    Ok((device, supported_config))
 }
 
 impl AudioPreviewOutput {
@@ -323,26 +342,21 @@ impl AudioPreviewOutput {
         failure_ends_playback: bool,
         generation: u64,
     ) -> Result<Self, PreviewEngineError> {
-        let host = cpal::default_host();
-        let device = host.default_output_device().ok_or_else(|| {
-            PreviewEngineError::Audio("no default audio output device available".to_string())
-        })?;
-        let supported_config = device.default_output_config().map_err(|err| {
-            PreviewEngineError::Audio(format!("failed to read default output config: {err}"))
-        })?;
+        let (device, supported_config) = default_output()?;
         let sample_format = supported_config.sample_format();
         let config = supported_config.config();
         let capacity = usize::try_from(config.sample_rate)
             .unwrap_or(48_000)
             .saturating_mul(usize::from(config.channels))
             .saturating_mul(AUDIO_BUFFER_SECONDS);
+        let spec = AudioOutputSpec {
+            sample_rate: config.sample_rate,
+            channels: config.channels,
+        };
         let buffer = Arc::new(Mutex::new(AudioSampleBuffer {
             samples: VecDeque::with_capacity(capacity),
             capacity,
-            spec: AudioOutputSpec {
-                sample_rate: config.sample_rate,
-                channels: config.channels,
-            },
+            spec,
             drain: AudioDrainState::default(),
             producer_waiting: false,
         }));
@@ -380,15 +394,28 @@ impl AudioPreviewOutput {
         Ok(Self {
             stream,
             context,
-            frame_bytes: usize::from(config.channels.max(1)) * 4,
+            spec,
         })
     }
 
     pub(super) fn play(&self) -> Result<(), PreviewEngineError> {
-        let result = self
-            .stream
-            .play()
-            .map_err(|error| format!("failed to start output stream: {error}"));
+        let result = self.stream.play().map_err(|error| {
+            format!(
+                "failed to start output stream ({:?}): {error}",
+                error.kind()
+            )
+        });
         self.context.record_play_result(result, Instant::now())
+    }
+}
+
+#[cfg(all(test, unix))]
+impl AudioOutputSpec {
+    pub(super) fn default_output() -> Result<Self, PreviewEngineError> {
+        let (_, config) = default_output()?;
+        Ok(Self {
+            sample_rate: config.sample_rate(),
+            channels: config.channels(),
+        })
     }
 }

@@ -5,6 +5,14 @@ use crate::utils::{
 };
 
 #[must_use]
+pub fn requires_video_bitrate(codec: &str) -> bool {
+    matches!(
+        codec,
+        "mpeg2video" | "h264_vaapi" | "hevc_vaapi" | "av1_vaapi" | "hevc_amf"
+    )
+}
+
+#[must_use]
 pub fn supports_video_two_pass(codec: &str, bitrate_mode: &str) -> bool {
     bitrate_mode == "bitrate" && matches!(codec, "libx264" | "libx265" | "vp9")
 }
@@ -12,7 +20,7 @@ pub fn supports_video_two_pass(codec: &str, bitrate_mode: &str) -> bool {
 pub fn add_video_codec_args(args: &mut Vec<String>, config: &ConversionConfig) {
     let is_still_image_codec = matches!(
         config.video_codec.as_str(),
-        "png" | "mjpeg" | "libwebp" | "bmp" | "tiff"
+        "png" | "mjpeg" | "libwebp" | "bmp" | "tiff" | "libjxl"
     );
 
     let is_nvenc = is_nvenc_codec(&config.video_codec);
@@ -25,7 +33,7 @@ pub fn add_video_codec_args(args: &mut Vec<String>, config: &ConversionConfig) {
     // Quick Look requires the hvc1 sample entry for newly encoded HEVC in MP4/MOV.
     if matches!(
         config.video_codec.as_str(),
-        "libx265" | "hevc_videotoolbox" | "hevc_nvenc"
+        "libx265" | "hevc_videotoolbox" | "hevc_nvenc" | "hevc_vaapi" | "hevc_amf"
     ) && (config.container.eq_ignore_ascii_case("mp4")
         || config.container.eq_ignore_ascii_case("mov"))
     {
@@ -48,6 +56,11 @@ pub fn add_video_codec_args(args: &mut Vec<String>, config: &ConversionConfig) {
 
     if is_still_image_codec {
         add_still_image_codec_args(args, config);
+        return;
+    }
+
+    if requires_video_bitrate(&config.video_codec) {
+        args.extend(["-b:v".into(), format!("{}k", config.video_bitrate)]);
         return;
     }
 
@@ -111,6 +124,10 @@ fn add_still_image_codec_args(args: &mut Vec<String>, config: &ConversionConfig)
             args.push(jpeg_quality_to_qscale(config.image_jpeg_quality).to_string());
             args.push("-huffman".to_string());
             args.push(normalize_jpeg_huffman(&config.image_jpeg_huffman).to_string());
+        }
+        "libjxl" => {
+            let distance = if config.image_jxl_lossless { "0" } else { "1" };
+            args.extend(["-distance".to_string(), distance.to_string()]);
         }
         "libwebp" => {
             args.push("-lossless".to_string());

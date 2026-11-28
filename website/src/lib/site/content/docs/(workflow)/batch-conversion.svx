@@ -46,7 +46,7 @@ A completed file can be prepared for another run with **Convert again**.
 
 ## Set concurrency
 
-App **Settings** includes **Max concurrency**, the limit on simultaneous conversion processes. A larger value runs more files at the same time, but those processes share your CPU, GPU, memory, and storage bandwidth.
+Under **Settings → Conversions**, **Parallel conversions** sets how many files Frame can convert at once. A larger value runs more files at the same time, but those processes share your CPU, GPU, memory, and storage bandwidth.
 
 Start with a small value for high-resolution video. Increase it if your computer has spare capacity and your workload benefits. The best value depends on the codec and the size of the sources.
 

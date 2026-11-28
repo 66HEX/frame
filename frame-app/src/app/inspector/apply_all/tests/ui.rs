@@ -425,3 +425,44 @@ fn output_confirmation_can_apply_only_to_selected_files() {
         );
     });
 }
+
+#[test]
+fn drawer_audio_preference_applies_only_to_new_presets() {
+    let mut app = TestAppContext::single();
+    let (root, cx) = window(&mut app, ColorTheme::Dark, ScalePreset::Percent100);
+    root.update(cx, |root, cx| {
+        root.settings_ui.active_tab = SettingsTab::Presets;
+        root.settings_ui.preset_name_draft = "With audio".into();
+        assert!(root.save_preset_from_draft());
+        cx.notify();
+    });
+    draw(cx);
+    assert!(
+        cx.debug_bounds("settings-preset-enable-audio-indicator")
+            .is_none()
+    );
+    let settings = cx.debug_bounds("titlebar-settings").unwrap();
+    cx.simulate_click(settings.center(), Modifiers::default());
+    draw(cx);
+    let checkbox = cx
+        .debug_bounds("app-settings-preset-source-audio-indicator")
+        .unwrap();
+    cx.simulate_click(checkbox.center(), Modifiers::default());
+    draw(cx);
+    press(cx, "escape");
+    root.update(cx, |root, _| {
+        assert!(!root.new_presets_enable_source_audio);
+        for name in ["Keep selection", "Keep selection again"] {
+            root.settings_ui.preset_name_draft = name.into();
+            assert!(root.save_preset_from_draft());
+            assert!(!root.presets.last().unwrap().enable_source_audio);
+        }
+        assert!(
+            root.presets
+                .iter()
+                .find(|p| p.name == "With audio")
+                .unwrap()
+                .enable_source_audio
+        );
+    });
+}

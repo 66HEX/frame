@@ -44,6 +44,8 @@ Names describe the intended use; they do not guarantee a particular file size or
 
 Use a name that helps you recognize the destination or quality level later, such as “Client review MP4”. The preset is saved with the app's settings.
 
+By default, a new preset selects the first audio track when applied to a file with no track selected. It keeps any tracks already selected. To turn this off for future presets, uncheck **Enable source audio** under **Settings → Presets**.
+
 ## Apply a preset to a batch
 
 Select **Apply preset to all files** beside a preset and review the confirmation. Frame checks compatibility before applying a preset to other sources.

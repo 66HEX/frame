@@ -26,7 +26,8 @@ pub use output::{
     output_processing_mode_options, processing_stream_available, visible_output_containers,
 };
 pub use presets::{
-    configs_match, create_custom_preset, default_presets, preset_is_compatible, preset_options,
+    configs_match, create_custom_preset, default_presets, preset_audio_unavailable,
+    preset_is_compatible, preset_options,
 };
 pub use subtitles::{
     normalized_hex_color, subtitle_burn_file_label, subtitle_color_value, subtitle_font_options,

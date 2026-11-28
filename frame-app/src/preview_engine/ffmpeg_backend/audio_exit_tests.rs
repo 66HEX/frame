@@ -388,9 +388,7 @@ impl std::io::Read for PcmReader {
 #[test]
 #[ignore = "requires a default audio output device; run with --ignored"]
 fn real_output_short_pcm_eof_matrix_preserves_frames_and_rejects_invalid_input() {
-    use super::audio_stream::{
-        AudioStdoutWorkerConfig, audio_prebuffer_samples, spawn_audio_stdout_worker,
-    };
+    use super::audio_stream::{AudioStdoutWorkerConfig, prepare_audio_worker};
     let _fixture = crate::preview_engine::ffmpeg_backend::test_support::process_fixture();
     let spec = AudioOutputSpec::default_output().unwrap();
     let frame_bytes = usize::from(spec.channels) * 4;
@@ -422,24 +420,25 @@ fn real_output_short_pcm_eof_matrix_preserves_frames_and_rejects_invalid_input()
                 .unwrap(),
         );
         let (ready_tx, ready_rx) = mpsc::channel();
-        let worker = spawn_audio_stdout_worker(
-            PcmReader {
+        let prepared = prepare_audio_worker(AudioStdoutWorkerConfig {
+            stderr_lines: Arc::clone(&process.stderr),
+            playback: Arc::clone(&process.playback),
+            metrics: process.metrics.clone(),
+            stop_requested: Arc::clone(&exit.stop_requested),
+            audio_start: Arc::clone(&start),
+            mark_ended_on_eof: true,
+            generation: 0,
+            ready_tx,
+        })
+        .unwrap();
+        prepared
+            .input
+            .send(PcmReader {
                 bytes: Cursor::new(vec![0; bytes]),
                 error,
-            },
-            AudioStdoutWorkerConfig {
-                stderr_lines: Arc::clone(&process.stderr),
-                playback: Arc::clone(&process.playback),
-                metrics: process.metrics.clone(),
-                stop_requested: Arc::clone(&exit.stop_requested),
-                audio_start: Arc::clone(&start),
-                mark_ended_on_eof: true,
-                generation: 0,
-                prebuffer_samples: audio_prebuffer_samples(spec),
-                ready_tx,
-            },
-        )
-        .unwrap();
+            })
+            .expect("audio worker should accept its PCM reader");
+        let worker = prepared.thread;
         lock_process(&process.audio_process).stdout_worker = Some(worker);
         let result = process.finish_audio_start(PendingAudioStart::Waiting {
             generation: 0,
