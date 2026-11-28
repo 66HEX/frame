@@ -176,8 +176,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--github-output",
-        default=os.environ.get("GITHUB_OUTPUT", ""),
-        help="Optional path to append key=value outputs",
+        nargs="?",
+        const=None,
+        default="",
+        help="Optional path to append key=value outputs (defaults to GITHUB_OUTPUT env var when passed as a flag)",
     )
     args = parser.parse_args(argv)
 
@@ -185,8 +187,13 @@ def main(argv: list[str] | None = None) -> int:
     flags = classify_paths(paths)
     rendered = {key: ("true" if flags[key] else "false") for key in OUTPUT_KEYS}
 
-    if args.github_output:
-        with open(args.github_output, "a", encoding="utf-8") as handle:
+    output_path = (
+        os.environ.get("GITHUB_OUTPUT", "")
+        if args.github_output is None
+        else args.github_output
+    )
+    if output_path:
+        with open(output_path, "a", encoding="utf-8") as handle:
             for key in OUTPUT_KEYS:
                 handle.write(f"{key}={rendered[key]}\n")
 

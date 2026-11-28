@@ -1,7 +1,9 @@
 """Tests for fail-closed CI path classification."""
 
 import importlib.util
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -130,3 +132,25 @@ class CiChangesTests(unittest.TestCase):
             return_value=mock.Mock(returncode=1, stdout=b""),
         ):
             self.assertIsNone(ci_changes.git_changed_paths("pull_request"))
+
+    def test_cli_github_output_flag_without_value_uses_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output_file = Path(tmp) / "github_output.txt"
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_OUTPUT": str(output_file)},
+                clear=False,
+            ), mock.patch.object(
+                ci_changes,
+                "git_changed_paths",
+                return_value=["website/src/pages/index.astro"],
+            ):
+                exit_code = ci_changes.main(["--github-output"])
+
+            self.assertEqual(exit_code, 0)
+            written = output_file.read_text(encoding="utf-8")
+            self.assertIn("native=false\n", written)
+            self.assertIn("website=true\n", written)
+            self.assertIn("codeql_rust=false\n", written)
+            self.assertIn("codeql_website=true\n", written)
+            self.assertIn("workflows=false\n", written)
