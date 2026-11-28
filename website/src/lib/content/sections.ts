@@ -12,6 +12,7 @@ export type ContentMetadata = {
 	href: string;
 	slug: string;
 	title: string;
+	category: string;
 	description?: string;
 	sourceType: 'markdown' | 'svelte';
 };
@@ -114,6 +115,7 @@ export function getContentSectionMetadata(
 		href,
 		slug: page.slug,
 		title: page.metadata.title ?? page.name,
+		category: page.category,
 		description: page.metadata.description,
 		sourceType: page.sourceType
 	};

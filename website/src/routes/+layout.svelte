@@ -77,8 +77,10 @@
 		<meta property="og:type" content="website" />
 		<meta property="og:url" content={canonicalUrl} />
 		<meta property="og:image" content={sharedOgImage} />
-		<meta property="og:image:alt" content={`${siteName} logomark`} />
+		<meta property="og:image:alt" content="Frame — Every format. One workspace for video, audio, and images." />
 		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
 		<meta name="twitter:title" content={homeTitle} />
 		<meta name="twitter:description" content={homeDescription} />
 		<meta name="twitter:image" content={sharedOgImage} />

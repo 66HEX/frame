@@ -31,10 +31,10 @@ function takumiPrerenderWasm(): Plugin {
 
   return {
     name: 'takumi-prerender-wasm',
-    apply: 'build',
     enforce: 'pre',
     resolveId(id) {
-      if (id === '@takumi-rs/wasm/auto') {
+      // Vite's dev optimizer resolves the auto import to the WASM file before SSR.
+      if (id === '@takumi-rs/wasm/auto' || id === wasmPath) {
         return virtualId;
       }
       return null;
