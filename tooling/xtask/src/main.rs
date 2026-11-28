@@ -2,7 +2,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env,
     ffi::OsStr,
-    fmt, fs, io,
+    fmt,
+    fmt::Write as _,
+    fs, io,
     io::{Cursor, Read},
     path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
@@ -32,8 +34,14 @@ const FFMPEG_VERSION: &str = "9.0.2";
 const RUST_VERSION: &str = "1.95.0";
 const CARGO_BUNDLE_VERSION: &str = "0.11.0";
 const CARGO_DENY_VERSION: &str = "0.20.2";
+const CARGO_DENY_LINUX_X86_64_SHA256: &str =
+    "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f";
 const CARGO_AUDIT_VERSION: &str = "0.22.2";
+const CARGO_AUDIT_LINUX_X86_64_SHA256: &str =
+    "7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428";
 const CARGO_CYCLONEDX_VERSION: &str = "0.5.9";
+const CARGO_CYCLONEDX_LINUX_X86_64_SHA256: &str =
+    "9bd3e599314f50810c9d98b8b68a617ff9d3cc20873968d90b29d121f6b226ff";
 const INNO_SETUP_VERSION: &str = "6.7.1";
 const NIX_VERSION: &str = "2.35.6";
 const APPIMAGETOOL_VERSION: &str = "1.9.1";
@@ -1389,41 +1397,25 @@ const fn host_arch() -> &'static str {
 }
 
 fn ci() -> Result<()> {
-    const MANIFESTS: [&str; 6] = [
-        "frame-core/Cargo.toml",
-        "frame-media/Cargo.toml",
-        "frame-app/Cargo.toml",
-        "frame-updater/Cargo.toml",
-        "tooling/manifest-signer/Cargo.toml",
-        "tooling/xtask/Cargo.toml",
-    ];
-
     check_theme_color_literals()?;
-    for manifest in MANIFESTS {
-        run_command("cargo", &["fmt", "--manifest-path", manifest, "--check"])?;
-    }
-    for manifest in MANIFESTS {
-        run_command("cargo", &["test", "--manifest-path", manifest])?;
-    }
-    for manifest in MANIFESTS {
-        run_command(
-            "cargo",
-            &[
-                "clippy",
-                "--manifest-path",
-                manifest,
-                "--all-targets",
-                "--locked",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        )?;
-    }
     run_command("bash", &["-n", "script/bundle-mac"])?;
     run_command("bash", &["-n", "script/bundle-linux"])?;
     check_workflows()?;
     run_command("git", &["diff", "--check"])?;
+    run_command("cargo", &["fmt", "--all", "--", "--check"])?;
+    run_command(
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run_command("cargo", &["test", "--workspace", "--locked"])?;
     Ok(())
 }
 
@@ -1874,14 +1866,109 @@ fn run_command_capture(program: &str, args: &[String]) -> Result<String> {
     }
 }
 
+fn ffmpeg_cache_digest() -> String {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mix = |bytes: &[u8]| {
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        hash ^= 0xff;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    };
+    mix(FFMPEG_VERSION.as_bytes());
+    mix(WINDOWS_X86_64_ARCHIVE.sha256.as_bytes());
+    for entry in MACOS_X86_64_BINARIES
+        .iter()
+        .chain(MACOS_AARCH64_BINARIES)
+        .chain(LINUX_X86_64_BINARIES)
+        .chain(LINUX_AARCH64_BINARIES)
+        .chain(WINDOWS_X86_64_BINARIES)
+    {
+        mix(entry.destination_name.as_bytes());
+        mix(entry.sha256.as_bytes());
+    }
+    format!("{hash:016x}")
+}
+
+fn add_step_condition(steps: &str, condition: &str) -> String {
+    let lines: Vec<&str> = steps.lines().collect();
+    let mut out = String::with_capacity(steps.len() + 256);
+    let mut index = 0;
+
+    while index < lines.len() {
+        let line = lines[index];
+        if line.starts_with("    - name: ") {
+            out.push_str(line);
+            out.push('\n');
+            let step_end = lines[index + 1..]
+                .iter()
+                .position(|candidate| candidate.starts_with("    - name: "))
+                .map_or(lines.len(), |offset| index + 1 + offset);
+            let has_if = lines[index + 1..step_end]
+                .iter()
+                .any(|candidate| candidate.starts_with("      if: "));
+            let mut inserted = has_if;
+            let mut cursor = index + 1;
+            if !inserted && cursor < step_end && lines[cursor].starts_with("      id: ") {
+                out.push_str(lines[cursor]);
+                out.push('\n');
+                let _ = writeln!(out, "      if: {condition}");
+                inserted = true;
+                cursor += 1;
+            } else if !inserted {
+                let _ = writeln!(out, "      if: {condition}");
+                inserted = true;
+            }
+            while cursor < step_end {
+                if let Some(existing) = lines[cursor].strip_prefix("      if: ") {
+                    let _ = writeln!(out, "      if: ({condition}) && ({existing})");
+                } else {
+                    out.push_str(lines[cursor]);
+                    out.push('\n');
+                }
+                cursor += 1;
+            }
+            let _ = inserted;
+            index = step_end;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        index += 1;
+    }
+
+    if !steps.ends_with('\n') && out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
 fn render_workflow(template: &str) -> String {
+    let ffmpeg_cache_digest = ffmpeg_cache_digest();
     let replacements = [
         ("__RESTORE_MEDIA_SDK_CACHE__", RESTORE_MEDIA_SDK_CACHE),
+        ("__SAVE_MEDIA_SDK_CACHE__", SAVE_MEDIA_SDK_CACHE),
+        ("__FFMPEG_CACHE_STEPS__", FFMPEG_CACHE_STEPS),
+        ("__FFMPEG_VERSION__", FFMPEG_VERSION),
+        ("__FFMPEG_CACHE_DIGEST__", ffmpeg_cache_digest.as_str()),
         ("__RUST_VERSION__", RUST_VERSION),
         ("__CARGO_BUNDLE_VERSION__", CARGO_BUNDLE_VERSION),
         ("__CARGO_DENY_VERSION__", CARGO_DENY_VERSION),
+        (
+            "__CARGO_DENY_LINUX_X86_64_SHA256__",
+            CARGO_DENY_LINUX_X86_64_SHA256,
+        ),
         ("__CARGO_AUDIT_VERSION__", CARGO_AUDIT_VERSION),
+        (
+            "__CARGO_AUDIT_LINUX_X86_64_SHA256__",
+            CARGO_AUDIT_LINUX_X86_64_SHA256,
+        ),
         ("__CARGO_CYCLONEDX_VERSION__", CARGO_CYCLONEDX_VERSION),
+        (
+            "__CARGO_CYCLONEDX_LINUX_X86_64_SHA256__",
+            CARGO_CYCLONEDX_LINUX_X86_64_SHA256,
+        ),
         ("__INNO_SETUP_VERSION__", INNO_SETUP_VERSION),
         ("__NIX_VERSION__", NIX_VERSION),
         ("__APPIMAGETOOL_VERSION__", APPIMAGETOOL_VERSION),
@@ -2087,112 +2174,73 @@ on:
       - master
 permissions:
   contents: read
+env:
+  CARGO_INCREMENTAL: 0
 concurrency:
   group: ci-${{ inputs.native_media_runner && inputs.native_media_runner != 'full' && inputs.native_media_runner || github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    if: (inputs.native_media_runner || 'full') == 'full'
+    name: changes
+    runs-on: ubuntu-22.04
+    outputs:
+      native: ${{ steps.detect.outputs.native }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+    steps:
+    - name: steps::checkout_repo
+      uses: actions/checkout@v7.0.0
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+    - name: ci::detect_changes
+      id: detect
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    timeout-minutes: 5
   cargo_xtask_ci:
+    needs: changes
     if: (inputs.native_media_runner || 'full') == 'full'
     name: cargo xtask ci
     runs-on: ubuntu-22.04
     steps:
-    - name: steps::checkout_repo
-      uses: actions/checkout@v7.0.0
-      with:
-        persist-credentials: false
-    - name: steps::setup_rust
-      run: rustup toolchain install __RUST_VERSION__ --profile minimal --component clippy,rustfmt
-__CI_LINUX_SETUP__
-__CI_WORKER_TESTS__
-    - name: security::validate_workflow_syntax
-      run: |
-        mkdir -p target/actionlint
-        curl --fail --location --proto '=https' --tlsv1.2 \
-          --output target/actionlint/actionlint.tar.gz \
-          https://github.com/rhysd/actionlint/releases/download/v__ACTIONLINT_VERSION__/actionlint___ACTIONLINT_VERSION___linux_amd64.tar.gz
-        echo '__ACTIONLINT_LINUX_X86_64_SHA256__  target/actionlint/actionlint.tar.gz' | sha256sum --check --strict
-        tar --extract --gzip --file target/actionlint/actionlint.tar.gz --directory target/actionlint actionlint
-        target/actionlint/actionlint -color
-    - name: security::install_cargo_deny
-      run: cargo install cargo-deny --version __CARGO_DENY_VERSION__ --locked
-    - name: security::cargo_deny
-      run: cargo deny check
-    - name: security::install_cargo_audit
-      run: cargo install cargo-audit --version __CARGO_AUDIT_VERSION__ --locked
-    - name: security::cargo_audit
-      run: |
-        cargo audit --deny unmaintained --deny unsound --no-yanked \
-          --ignore RUSTSEC-2024-0384 \
-          --ignore RUSTSEC-2024-0436 \
-          --ignore RUSTSEC-2026-0192 \
-          --ignore RUSTSEC-2026-0194 \
-          --ignore RUSTSEC-2026-0195 \
-          --ignore RUSTSEC-2026-0206 \
-          --ignore RUSTSEC-2026-0370 \
-          --ignore RUSTSEC-2026-0371 \
-          --ignore RUSTSEC-2026-0372 \
-          --ignore RUSTSEC-2026-0543
-    - name: ci::run_documented_gate
-      run: cargo xtask ci
-__CI_MEDIA_TESTS__
+    - name: ci::skip_native_notice
+      if: needs.changes.outputs.native != 'true' && needs.changes.outputs.workflows != 'true'
+      run: echo 'Skipping native Rust and media checks (no native/workflow changes).'
+__CI_XTASK_STEPS__
     timeout-minutes: 150
   cargo_check_macos:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     name: cargo check macos
     runs-on: macos-15
     steps:
-    - name: steps::checkout_repo
-      uses: actions/checkout@v7.0.0
-      with:
-        persist-credentials: false
-    - name: steps::setup_rust
-      run: rustup toolchain install __RUST_VERSION__ --profile minimal --component clippy,rustfmt
-__CI_WORKER_TESTS__
-    - name: ci::check_macos
-      run: cargo check --manifest-path frame-app/Cargo.toml --locked
-__CI_MEDIA_TESTS__
+__CI_MACOS_STEPS__
 __CI_MAC_CRASH_REPORTS__
     timeout-minutes: 150
   cargo_check_windows:
+    needs: changes
     if: (inputs.native_media_runner || 'full') == 'full'
     name: cargo check windows
     runs-on: windows-2022
     steps:
-    - name: steps::checkout_repo
-      uses: actions/checkout@v7.0.0
-      with:
-        persist-credentials: false
-    - name: steps::setup_rust
-      run: rustup toolchain install __RUST_VERSION__ --profile minimal --component clippy,rustfmt
-__CI_WORKER_TESTS__
-    - name: ci::check_windows
-      run: cargo check --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --locked
-    - name: ci::build_windows_release
-      run: cargo build --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked
-    - name: ci::verify_windows_gui_subsystem
+    - name: ci::skip_native_notice
+      if: needs.changes.outputs.native != 'true'
       shell: pwsh
-      run: ./script/check-windows-subsystem.ps1 -Path ./target/x86_64-pc-windows-msvc/release/frame.exe
-    - name: ci::test_windows_process_launch
-      run: 'cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked --lib process_launch::windows_tests:: -- --test-threads=1'
-__CI_MEDIA_TESTS__
+      run: Write-Output 'Skipping Windows native checks (no native code changes).'
+__CI_WINDOWS_STEPS__
     timeout-minutes: 150
   media_other_architectures:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04-arm, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
-    - name: steps::checkout_repo
-      uses: actions/checkout@v7.0.0
-      with:
-        persist-credentials: false
-    - name: steps::setup_rust
-      run: rustup toolchain install __RUST_VERSION__ --profile minimal --component clippy,rustfmt
-__CI_OTHER_LINUX_SETUP__
-__CI_WORKER_TESTS__
-__CI_MEDIA_TESTS__
+__CI_OTHER_STEPS__
 __CI_MAC_CRASH_REPORTS__
     timeout-minutes: 150
   native_media:
@@ -2209,7 +2257,8 @@ __CI_MEDIA_INTEGRATION__
 __CI_MAC_CRASH_REPORTS__
     timeout-minutes: 150
   flathub_package:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -2235,13 +2284,180 @@ __CI_MAC_CRASH_REPORTS__
     timeout-minutes: 120
 ";
 
+fn restore_cargo_cache_step(job_key: &str) -> String {
+    format!(
+        "    - name: steps::restore_cargo_cache
+      id: cargo-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-v1-{job_key}-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-${{{{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}}}
+        restore-keys: cargo-v1-{job_key}-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-"
+    )
+}
+
+const SAVE_CARGO_CACHE_STEP: &str = "    - name: steps::prune_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: python script/ci-cargo-cache.py
+    - name: steps::save_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}";
+
+const CI_BASE_RUST_STEPS: &str = "    - name: steps::checkout_repo
+      uses: actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - name: steps::setup_rust
+      run: rustup toolchain install __RUST_VERSION__ --profile minimal --component clippy,rustfmt";
+
+fn ci_xtask_steps() -> String {
+    let worker_steps = ci_native_worker_tests();
+    let media_steps = ci_media_test_steps(false);
+    let setup_and_lint = add_step_condition(
+        &format!(
+            "{CI_BASE_RUST_STEPS}
+    - name: security::validate_workflow_syntax
+      run: |
+        mkdir -p target/actionlint
+        curl --fail --location --proto '=https' --tlsv1.2 \\
+          --output target/actionlint/actionlint.tar.gz \\
+          https://github.com/rhysd/actionlint/releases/download/v__ACTIONLINT_VERSION__/actionlint___ACTIONLINT_VERSION___linux_amd64.tar.gz
+        echo '__ACTIONLINT_LINUX_X86_64_SHA256__  target/actionlint/actionlint.tar.gz' | sha256sum --check --strict
+        tar --extract --gzip --file target/actionlint/actionlint.tar.gz --directory target/actionlint actionlint
+        target/actionlint/actionlint -color"
+        ),
+        "needs.changes.outputs.native == 'true' || needs.changes.outputs.workflows == 'true'",
+    );
+    let workflow_only = "    - name: ci::check_workflows_only
+      if: needs.changes.outputs.native != 'true' && needs.changes.outputs.workflows == 'true'
+      run: cargo xtask workflows --check && git diff --check";
+    let native_steps = add_step_condition(
+        &format!(
+            "{}
+{}
+{worker_steps}
+    - name: security::install_cargo_deny
+      run: |
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \\
+          --output target/tools/cargo-deny.tar.gz \\
+          https://github.com/EmbarkStudios/cargo-deny/releases/download/__CARGO_DENY_VERSION__/cargo-deny-__CARGO_DENY_VERSION__-x86_64-unknown-linux-musl.tar.gz
+        echo '__CARGO_DENY_LINUX_X86_64_SHA256__  target/tools/cargo-deny.tar.gz' | sha256sum --check --strict
+        tar --extract --gzip --file target/tools/cargo-deny.tar.gz --directory target/tools \\
+          --strip-components=1 cargo-deny-__CARGO_DENY_VERSION__-x86_64-unknown-linux-musl/cargo-deny
+    - name: security::cargo_deny
+      run: PATH=\"$PWD/target/tools:$PATH\" cargo deny check
+    - name: security::install_cargo_audit
+      run: |
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \\
+          --output target/tools/cargo-audit.tgz \\
+          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v__CARGO_AUDIT_VERSION__/cargo-audit-x86_64-unknown-linux-musl-v__CARGO_AUDIT_VERSION__.tgz
+        echo '__CARGO_AUDIT_LINUX_X86_64_SHA256__  target/tools/cargo-audit.tgz' | sha256sum --check --strict
+        tar --extract --gzip --file target/tools/cargo-audit.tgz --directory target/tools \\
+          --strip-components=1 cargo-audit-x86_64-unknown-linux-musl-v__CARGO_AUDIT_VERSION__/cargo-audit
+    - name: security::cargo_audit
+      run: |
+        PATH=\"$PWD/target/tools:$PATH\" cargo audit --deny unmaintained --deny unsound --no-yanked \\
+          --ignore RUSTSEC-2024-0384 \\
+          --ignore RUSTSEC-2024-0436 \\
+          --ignore RUSTSEC-2026-0192 \\
+          --ignore RUSTSEC-2026-0194 \\
+          --ignore RUSTSEC-2026-0195 \\
+          --ignore RUSTSEC-2026-0206 \\
+          --ignore RUSTSEC-2026-0370 \\
+          --ignore RUSTSEC-2026-0371 \\
+          --ignore RUSTSEC-2026-0372 \\
+          --ignore RUSTSEC-2026-0543
+    - name: ci::run_documented_gate
+      run: cargo xtask ci
+{media_steps}
+{SAVE_CARGO_CACHE_STEP}",
+            linux_ci_setup_step(),
+            restore_cargo_cache_step("linux-ci"),
+        ),
+        "needs.changes.outputs.native == 'true'",
+    );
+    format!("{setup_and_lint}\n{workflow_only}\n{native_steps}")
+}
+
+fn ci_macos_steps() -> String {
+    format!(
+        "{CI_BASE_RUST_STEPS}
+{}
+{}
+    - name: ci::check_macos
+      run: cargo check --manifest-path frame-app/Cargo.toml --locked
+{}
+{SAVE_CARGO_CACHE_STEP}",
+        restore_cargo_cache_step("macos"),
+        ci_native_worker_tests(),
+        ci_media_test_steps(true),
+    )
+}
+
+fn ci_windows_steps() -> String {
+    add_step_condition(
+        &format!(
+            "{CI_BASE_RUST_STEPS}
+{}
+{}
+    - name: ci::check_windows
+      run: cargo check --manifest-path frame-app/Cargo.toml --locked
+{}
+    - name: ci::build_windows_release
+      run: cargo build --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked
+    - name: ci::verify_windows_gui_subsystem
+      shell: pwsh
+      run: ./script/check-windows-subsystem.ps1 -Path ./target/x86_64-pc-windows-msvc/release/frame.exe
+    - name: ci::test_windows_process_launch
+      run: 'cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --config profile.release.lto=false --config profile.release.codegen-units=16 --locked --lib process_launch::windows_tests:: -- --test-threads=1'
+{SAVE_CARGO_CACHE_STEP}",
+            restore_cargo_cache_step("windows"),
+            ci_native_worker_tests(),
+            ci_media_test_steps(true),
+        ),
+        "needs.changes.outputs.native == 'true'",
+    )
+}
+
+fn ci_other_arch_steps() -> String {
+    format!(
+        "{CI_BASE_RUST_STEPS}
+{}
+{}
+{}
+{}
+{SAVE_CARGO_CACHE_STEP}",
+        linux_ci_setup_step().replace(
+            "      run: |",
+            "      if: runner.os == 'Linux'\n      run: |"
+        ),
+        restore_cargo_cache_step("other-${{ matrix.os }}"),
+        ci_native_worker_tests(),
+        ci_media_test_steps(true),
+    )
+}
+
 fn ci_workflow() -> String {
     render_workflow(
         &CI_WORKFLOW_TEMPLATE
-            .replace("__CI_WORKER_TESTS__", CI_WORKER_TESTS)
+            .replace("__CI_XTASK_STEPS__", &ci_xtask_steps())
+            .replace("__CI_MACOS_STEPS__", &ci_macos_steps())
+            .replace("__CI_WINDOWS_STEPS__", &ci_windows_steps())
+            .replace("__CI_OTHER_STEPS__", &ci_other_arch_steps())
             .replace("__CI_NATIVE_WORKER_TESTS__", CI_NATIVE_WORKER_TESTS)
             .replace("__CI_MAC_CRASH_REPORTS__", CI_MAC_CRASH_REPORTS)
-            .replace("__CI_LINUX_SETUP__", &linux_ci_setup_step())
             .replace(
                 "__CI_OTHER_LINUX_SETUP__",
                 &linux_ci_setup_step().replace(
@@ -2249,41 +2465,60 @@ fn ci_workflow() -> String {
                     "      if: runner.os == 'Linux'\n      run: |",
                 ),
             )
-            .replace("__CI_MEDIA_TESTS__", ci_media_test_steps())
             .replace("__CI_MEDIA_INTEGRATION__", CI_MEDIA_INTEGRATION),
     )
 }
 
-const RESTORE_MEDIA_SDK_CACHE: &str = "    - name: steps::restore_sdk_cache
+const RESTORE_MEDIA_SDK_CACHE: &str = "    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo \"os_major=$(sw_vers -productVersion | cut -d. -f1)\" >> \"$GITHUB_OUTPUT\"
+    - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-";
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-";
 
-const CI_NATIVE_WORKER_TESTS: &str = "__RESTORE_MEDIA_SDK_CACHE__
-    - name: ci::setup_media_sdk
-      run: python script/media-worker.py setup-ci
-    - name: ci::save_sdk_cache
+const SAVE_MEDIA_SDK_CACHE: &str = "    - name: ci::save_sdk_cache
       if: runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6.1.0
       with:
         path: target/media-sdk/archives
-        key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
+        key: ${{ steps.sdk-cache.outputs.cache-primary-key }}";
+
+const CI_NATIVE_WORKER_TESTS: &str = "__RESTORE_MEDIA_SDK_CACHE__
+    - name: ci::setup_media_sdk
+      run: python script/media-worker.py setup-ci
+__SAVE_MEDIA_SDK_CACHE__
     - name: ci::build_media_worker
       run: cargo build --locked --package frame-media
     - name: ci::test_media_worker
       run: cargo test --locked --package frame-media";
 
-const CI_WORKER_TESTS: &str = "__CI_NATIVE_WORKER_TESTS__
-    - name: ci::build_app_qa
-      run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
-    - name: ci::test_worker_packaging
-      env:
-        FRAME_TEST_QA_RELOCATION: '1'
-      run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v";
+fn ci_native_worker_tests() -> String {
+    CI_NATIVE_WORKER_TESTS
+        .replace("__RESTORE_MEDIA_SDK_CACHE__", RESTORE_MEDIA_SDK_CACHE)
+        .replace("__SAVE_MEDIA_SDK_CACHE__", SAVE_MEDIA_SDK_CACHE)
+}
+
+const FFMPEG_CACHE_STEPS: &str = "    - name: steps::restore_ffmpeg_cache
+      id: ffmpeg-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-__FFMPEG_VERSION__-__FFMPEG_CACHE_DIGEST__
+    - name: ci::setup_ffmpeg
+      run: cargo xtask setup-ffmpeg
+    - name: steps::save_ffmpeg_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}";
 
 const CI_MAC_CRASH_REPORTS: &str = "    - name: ci::upload_worker_crash_reports
       if: failure() && runner.os == 'macOS'
@@ -2300,16 +2535,29 @@ const CI_MEDIA_INTEGRATION: &str = "    - name: ci::setup_ffmpeg
     - name: ci::test_media_conversions
       run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1";
 
-const fn ci_media_test_steps() -> &'static str {
-    "__CI_MEDIA_INTEGRATION__
-    - name: ci::test_app
-      run: cargo test --locked -p frame-app --lib -- --test-threads=1
-    - name: ci::test_conversion_runner
+fn ci_media_test_steps(include_app_unit_tests: bool) -> String {
+    let app_unit_tests = if include_app_unit_tests {
+        "    - name: ci::test_app\n      run: cargo test --locked -p frame-app --lib\n"
+    } else {
+        ""
+    };
+    format!(
+        "{FFMPEG_CACHE_STEPS}
+    - name: ci::test_media_conversions
+      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
+{app_unit_tests}    - name: ci::test_conversion_runner
       run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
     - name: ci::test_frame_export
       run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
+    - name: ci::build_app_qa
+      run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
+    - name: ci::test_worker_packaging
+      env:
+        FRAME_TEST_QA_RELOCATION: '1'
+      run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
     - name: ci::test_app_package_pipeline
       run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1"
+    )
 }
 
 fn hevc_comparison_workflow() -> String {
@@ -2395,12 +2643,26 @@ jobs:
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@v7.0.0
+      with:
+        fetch-depth: 2
+    - name: website::detect_changes
+      id: changes
+      working-directory: .
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: website::skip_notice
+      if: steps.changes.outputs.website != 'true'
+      run: echo "Skipping website checks (no website changes)."
     - name: steps::setup_node
+      if: steps.changes.outputs.website == 'true'
       uses: actions/setup-node@v7.1.0
       with:
         node-version-file: website/.nvmrc
         package-manager-cache: false
     - name: steps::setup_pnpm
+      id: pnpm-setup
+      if: steps.changes.outputs.website == 'true'
       run: |
         node --input-type=commonjs -e '
           const { execFileSync } = require("node:child_process");
@@ -2410,16 +2672,36 @@ jobs:
           }
           execFileSync("npm", ["install", "--global", packageManager], { stdio: "inherit" });
         '
+        echo "store_dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: steps::restore_pnpm_cache
+      id: pnpm-cache
+      if: steps.changes.outputs.website == 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ${{ steps.pnpm-setup.outputs.store_dir }}
+        key: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('website/pnpm-lock.yaml') }}
+        restore-keys: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-
     - name: website::install
+      if: steps.changes.outputs.website == 'true'
       run: pnpm install --frozen-lockfile
     - name: website::check
+      if: steps.changes.outputs.website == 'true'
       run: pnpm check
     - name: website::test
+      if: steps.changes.outputs.website == 'true'
       run: pnpm test
     - name: website::build
+      if: steps.changes.outputs.website == 'true'
       run: pnpm build
     - name: website::verify_worker_bundle
+      if: steps.changes.outputs.website == 'true'
       run: pnpm exec wrangler deploy --dry-run --outdir .wrangler/dry-run
+    - name: steps::save_pnpm_cache
+      if: steps.changes.outputs.website == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.pnpm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ${{ steps.pnpm-setup.outputs.store_dir }}
+        key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
     timeout-minutes: 20
 "#,
     )
@@ -2475,14 +2757,25 @@ jobs:
     - name: steps::checkout_repo
       uses: actions/checkout@v7.0.0
       with:
+        fetch-depth: 2
         persist-credentials: false
+    - name: security::detect_changes
+      id: changes
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: security::skip_codeql_notice
+      if: steps.changes.outputs.codeql_rust != 'true'
+      run: echo 'Skipping CodeQL Rust scan (no Rust changes).'
     - name: security::initialize_codeql
+      if: steps.changes.outputs.codeql_rust == 'true'
       uses: github/codeql-action/init@v4.37.1
       with:
         languages: rust
         build-mode: none
         queries: security-extended
     - name: security::analyze_code
+      if: steps.changes.outputs.codeql_rust == 'true'
       uses: github/codeql-action/analyze@v4.37.1
       with:
         category: /language:rust
@@ -2493,7 +2786,18 @@ jobs:
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@v7.0.0
+      with:
+        fetch-depth: 2
+    - name: security::detect_changes
+      id: changes
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: security::skip_codeql_website_notice
+      if: steps.changes.outputs.codeql_website != 'true'
+      run: echo 'Skipping CodeQL website scan (no website changes).'
     - name: security::initialize_codeql_website
+      if: steps.changes.outputs.codeql_website == 'true'
       uses: github/codeql-action/init@v4.37.1
       with:
         languages: javascript-typescript
@@ -2503,6 +2807,7 @@ jobs:
           paths:
             - website
     - name: security::analyze_website
+      if: steps.changes.outputs.codeql_website == 'true'
       uses: github/codeql-action/analyze@v4.37.1
       with:
         category: /language:javascript-typescript/website
@@ -2667,12 +2972,26 @@ fn macos_job(arch: &str, target: &str, runner: &str) -> String {
       CARGO_INCREMENTAL: 0
     steps:
 {checkout}{rust}{dmgbuild}__RESTORE_MEDIA_SDK_CACHE__
+    - name: steps::restore_cargo_bundle_cache
+      id: cargo-bundle-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: cargo-bundle-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-__CARGO_BUNDLE_VERSION__
     - name: steps::install_cargo_bundle
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
       run: cargo install cargo-bundle --version __CARGO_BUNDLE_VERSION__ --locked
+    - name: steps::save_cargo_bundle_cache
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: ${{{{ steps.cargo-bundle-cache.outputs.cache-primary-key }}}}
     - name: ./script/bundle-mac
       env:
         PYTHONPATH: target/dmgbuild
       run: ./script/bundle-mac {target}
+__SAVE_MEDIA_SDK_CACHE__
     - name: run_bundling::upload_artifact
       uses: actions/upload-artifact@v7.0.1
       with:
@@ -3271,8 +3590,14 @@ __RESTORE_MEDIA_SDK_CACHE__
           --out target/release-files/update-manifest.json
     - name: security::generate_cyclonedx_sbom
       run: |
-        cargo install cargo-cyclonedx --version __CARGO_CYCLONEDX_VERSION__ --locked
-        cargo cyclonedx \
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+          --output target/tools/cargo-cyclonedx.tar.xz \
+          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-__CARGO_CYCLONEDX_VERSION__/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz
+        echo '__CARGO_CYCLONEDX_LINUX_X86_64_SHA256__  target/tools/cargo-cyclonedx.tar.xz' | sha256sum --check --strict
+        tar --extract --xz --file target/tools/cargo-cyclonedx.tar.xz --directory target/tools \
+          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-musl/cargo-cyclonedx
+        PATH="$PWD/target/tools:$PATH" cargo cyclonedx \
           --manifest-path frame-app/Cargo.toml \
           --format json \
           --target all \
@@ -4947,7 +5272,10 @@ mod tests {
         let windows_job = workflow_job(&workflow, "cargo_check_windows");
 
         assert!(windows_job.contains("runs-on: windows-2022"));
-        assert!(windows_job.contains(
+        assert!(windows_job.contains("needs: changes"));
+        assert!(windows_job.contains("needs.changes.outputs.native != 'true'"));
+        assert!(windows_job.contains("cargo check --manifest-path frame-app/Cargo.toml --locked"));
+        assert!(!windows_job.contains(
             "cargo check --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --locked"
         ));
         assert!(windows_job.contains("name: cargo check windows"));
@@ -4958,8 +5286,156 @@ mod tests {
             "./script/check-windows-subsystem.ps1 -Path ./target/x86_64-pc-windows-msvc/release/frame.exe"
         ));
         assert!(windows_job.contains(
-            "cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked --lib process_launch::windows_tests::"
+            "cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --config profile.release.lto=false --config profile.release.codegen-units=16 --locked --lib process_launch::windows_tests::"
         ));
+    }
+
+    #[test]
+    fn add_step_condition_preserves_id_and_merges_existing_if() {
+        let sample = concat!(
+            "    - name: step::plain\n",
+            "      run: echo hi\n",
+            "    - name: step::with_id\n",
+            "      id: my-id\n",
+            "      uses: actions/cache/restore@v6.1.0\n",
+            "    - name: step::with_if\n",
+            "      id: cached\n",
+            "      if: runner.os == 'macOS'\n",
+            "      run: echo mac",
+        );
+        let conditioned = add_step_condition(sample, "needs.changes.outputs.native == 'true'");
+        assert_eq!(
+            conditioned,
+            concat!(
+                "    - name: step::plain\n",
+                "      if: needs.changes.outputs.native == 'true'\n",
+                "      run: echo hi\n",
+                "    - name: step::with_id\n",
+                "      id: my-id\n",
+                "      if: needs.changes.outputs.native == 'true'\n",
+                "      uses: actions/cache/restore@v6.1.0\n",
+                "    - name: step::with_if\n",
+                "      id: cached\n",
+                "      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS')\n",
+                "      run: echo mac",
+            )
+        );
+    }
+
+    #[test]
+    fn ci_and_release_verify_prebuilt_security_and_sbom_tools_by_sha256() {
+        let ci = ci_workflow();
+        assert!(!ci.contains("cargo install cargo-deny"));
+        assert!(!ci.contains("cargo install cargo-audit"));
+        assert!(ci.contains(&format!(
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/{CARGO_DENY_VERSION}/cargo-deny-{CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+        )));
+        assert!(ci.contains(&format!(
+            "cargo-audit-x86_64-unknown-linux-musl-v{CARGO_AUDIT_VERSION}.tgz"
+        )));
+        assert!(ci.contains(CARGO_DENY_LINUX_X86_64_SHA256));
+        assert!(ci.contains(CARGO_AUDIT_LINUX_X86_64_SHA256));
+
+        let release = release_workflow();
+        assert!(!release.contains("cargo install cargo-cyclonedx"));
+        assert!(release.contains("cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz"));
+        assert!(release.contains(CARGO_CYCLONEDX_LINUX_X86_64_SHA256));
+    }
+
+    #[test]
+    fn macos_media_sdk_cache_keys_isolate_runner_os_major_versions() {
+        for workflow in [ci_workflow(), run_bundling_workflow(), release_workflow()] {
+            assert!(
+                workflow.contains(
+                    "libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-"
+                ),
+                "macOS media SDK cache key must isolate OS major version"
+            );
+        }
+        assert!(run_bundling_workflow().contains("ci::save_sdk_cache"));
+        assert!(!release_workflow().contains("actions/cache/save@"));
+    }
+
+    #[test]
+    fn ci_cargo_cache_only_saves_on_master() {
+        let ci = ci_workflow();
+        for job_name in [
+            "cargo_xtask_ci",
+            "cargo_check_macos",
+            "cargo_check_windows",
+            "media_other_architectures",
+        ] {
+            let job = workflow_job(&ci, job_name);
+            assert!(
+                job.contains("steps::restore_cargo_cache"),
+                "missing restore in {job_name}"
+            );
+            assert!(
+                job.contains("steps::prune_cargo_cache"),
+                "missing prune in {job_name}"
+            );
+            assert!(
+                job.contains("steps::save_cargo_cache"),
+                "missing save in {job_name}"
+            );
+            assert!(
+                job.contains("github.event_name == 'push' && github.ref == 'refs/heads/master'"),
+                "cargo cache save must only run on master pushes in {job_name}"
+            );
+            assert!(
+                !job.contains("'vendor/gpui-ce/**'"),
+                "{job_name} must exclude symlinked vendor/gpui-ce/tooling paths from hashFiles"
+            );
+            assert!(
+                job.contains("'vendor/gpui-ce/crates/**'"),
+                "{job_name} must hash vendor/gpui-ce/crates/**"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_workflows_have_no_malformed_github_expressions_and_gate_windows_steps() {
+        for (path, workflow) in generated_workflows() {
+            assert!(
+                !workflow.contains("${ "),
+                "found malformed single-brace GitHub expression in {path}"
+            );
+        }
+
+        let ci = ci_workflow();
+        let windows_job = workflow_job(&ci, "cargo_check_windows");
+        for step in windows_job.split("    - name: ").skip(1) {
+            if step.starts_with("ci::skip_native_notice") {
+                continue;
+            }
+            assert!(
+                step.contains("needs.changes.outputs.native == 'true'"),
+                "Windows step must be gated by native change flag: {step}"
+            );
+        }
+
+        let linux_job = workflow_job(&ci, "cargo_xtask_ci");
+        for step in linux_job.split("    - name: ").skip(1) {
+            if step.starts_with("ci::skip_native_notice")
+                || step.starts_with("ci::check_workflows_only")
+            {
+                continue;
+            }
+            if step.starts_with("steps::checkout_repo")
+                || step.starts_with("steps::setup_rust")
+                || step.starts_with("security::validate_workflow_syntax")
+            {
+                assert!(
+                    step.contains("needs.changes.outputs.native == 'true' || needs.changes.outputs.workflows == 'true'"),
+                    "Linux setup/lint step has wrong condition: {step}"
+                );
+            } else {
+                assert!(
+                    step.contains("needs.changes.outputs.native == 'true'"),
+                    "Linux native step must be gated by native change flag: {step}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -5058,9 +5534,23 @@ mod tests {
         let (_, rest) = workflow
             .split_once(&marker)
             .unwrap_or_else(|| panic!("missing workflow job {name}"));
-        rest.split("\n\n  ")
-            .next()
-            .expect("workflow job should have content")
+        let mut end = rest.len();
+        let mut offset = 0;
+        for line in rest.split_inclusive('\n') {
+            if offset > 0 {
+                let bytes = line.as_bytes();
+                if line == "\n" && rest[offset..].starts_with("\n  ") {
+                    end = offset;
+                    break;
+                }
+                if bytes.len() > 2 && bytes[0] == b' ' && bytes[1] == b' ' && bytes[2] != b' ' {
+                    end = offset;
+                    break;
+                }
+            }
+            offset += line.len();
+        }
+        &rest[..end]
     }
 
     #[test]

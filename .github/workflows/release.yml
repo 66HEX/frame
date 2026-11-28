@@ -255,14 +255,19 @@ jobs:
         rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
         rustup default 1.95.0
         test "$(rustc --version | awk '{print $2}')" = "1.95.0"
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: steps::install_cargo_bundle
       run: cargo install cargo-bundle --version 0.11.0 --locked
     - name: release::build_macos_x86_64_unsigned
@@ -355,14 +360,19 @@ jobs:
         rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
         rustup default 1.95.0
         test "$(rustc --version | awk '{print $2}')" = "1.95.0"
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: steps::install_cargo_bundle
       run: cargo install cargo-bundle --version 0.11.0 --locked
     - name: release::build_macos_aarch64_unsigned
@@ -580,8 +590,14 @@ jobs:
           --out target/release-files/update-manifest.json
     - name: security::generate_cyclonedx_sbom
       run: |
-        cargo install cargo-cyclonedx --version 0.5.9 --locked
-        cargo cyclonedx \
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+          --output target/tools/cargo-cyclonedx.tar.xz \
+          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz
+        echo '9bd3e599314f50810c9d98b8b68a617ff9d3cc20873968d90b29d121f6b226ff  target/tools/cargo-cyclonedx.tar.xz' | sha256sum --check --strict
+        tar --extract --xz --file target/tools/cargo-cyclonedx.tar.xz --directory target/tools \
+          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-musl/cargo-cyclonedx
+        PATH="$PWD/target/tools:$PATH" cargo cyclonedx \
           --manifest-path frame-app/Cargo.toml \
           --format json \
           --target all \

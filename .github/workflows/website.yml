@@ -25,12 +25,25 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+        fetch-depth: 2
+    - name: website::detect_changes
+      id: changes
+      working-directory: .
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: website::skip_notice
+      if: steps.changes.outputs.website != 'true'
+      run: echo "Skipping website checks (no website changes)."
     - name: steps::setup_node
+      if: steps.changes.outputs.website == 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: website/.nvmrc
         package-manager-cache: false
     - name: steps::setup_pnpm
+      id: pnpm-setup
+      if: steps.changes.outputs.website == 'true'
       run: |
         node --input-type=commonjs -e '
           const { execFileSync } = require("node:child_process");
@@ -40,14 +53,34 @@ jobs:
           }
           execFileSync("npm", ["install", "--global", packageManager], { stdio: "inherit" });
         '
+        echo "store_dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: steps::restore_pnpm_cache
+      id: pnpm-cache
+      if: steps.changes.outputs.website == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-setup.outputs.store_dir }}
+        key: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('website/pnpm-lock.yaml') }}
+        restore-keys: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-
     - name: website::install
+      if: steps.changes.outputs.website == 'true'
       run: pnpm install --frozen-lockfile
     - name: website::check
+      if: steps.changes.outputs.website == 'true'
       run: pnpm check
     - name: website::test
+      if: steps.changes.outputs.website == 'true'
       run: pnpm test
     - name: website::build
+      if: steps.changes.outputs.website == 'true'
       run: pnpm build
     - name: website::verify_worker_bundle
+      if: steps.changes.outputs.website == 'true'
       run: pnpm exec wrangler deploy --dry-run --outdir .wrangler/dry-run
+    - name: steps::save_pnpm_cache
+      if: steps.changes.outputs.website == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.pnpm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-setup.outputs.store_dir }}
+        key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
     timeout-minutes: 20
