@@ -6,14 +6,13 @@ import {
   getContentSectionHref,
   getContentSectionManifest,
   getContentSectionMetadata,
-  getContentSectionModule,
   getContentSectionRawSource,
-  getContentSectionTocHeadings
+  getContentSectionTocHeadings,
+  getPublishedPageParams,
+  getPublishedRawParams
 } from './sections';
 import { getSearchIndex } from '../features/docs/docs-search-index';
 import { searchDocsIndex } from '../features/docs/docs-search';
-import { entries as pageEntries } from '../../routes/[section]/[...slug]/+page';
-import { entries as rawEntries } from '../../routes/[section]/raw/[...slug]/+server';
 
 const manifest = getContentSectionManifest('docs');
 const pagesByHref = new Map(
@@ -27,8 +26,8 @@ describe('Frame documentation migration', () => {
     expect(pagesByHref.has('/docs/installation')).toBe(true);
     expect(pagesByHref.has('/docs/getting-started')).toBe(true);
 
-    const publishedPages = pageEntries();
-    const publishedSources = rawEntries();
+    const publishedPages = getPublishedPageParams();
+    const publishedSources = getPublishedRawParams();
     for (const item of manifest) {
       const href = getContentSectionHref('docs', item.slug);
       const metadata = getContentSectionMetadata('docs', href);
@@ -73,11 +72,10 @@ describe('Frame documentation migration', () => {
     expect(searchDocsIndex(searchIndex, 'FragCanvas')).toEqual([]);
   });
 
-  it('does not resolve missing guides or the removed playground as a documentation page', async () => {
+  it('does not resolve missing guides or the removed playground as a documentation page', () => {
     expect(getContentSectionMetadata('docs', '/docs/not-a-real-guide')).toBeNull();
     expect(getContentSectionRawSource('docs', 'not-a-real-guide')).toBeNull();
-    await expect(getContentSectionModule('docs', 'not-a-real-guide')).resolves.toBeNull();
-    await expect(getContentSectionModule('playground', '')).resolves.toBeNull();
+    expect(getContentSectionMetadata('playground', '/playground')).toBeNull();
   });
 });
 

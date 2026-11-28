@@ -5,7 +5,6 @@ import { mergeSectionUiConfig, type SectionUiConfig } from '$lib/site/content-ui
 import { parseContentSource } from './frontmatter';
 import { getAdjacentItems, getHref } from './manifest';
 import GithubSlugger from 'github-slugger';
-import type { Component } from 'svelte';
 
 export type ContentSectionId = string;
 export type ContentMetadata = {
@@ -17,7 +16,6 @@ export type ContentMetadata = {
 	sourceType: 'markdown' | 'svelte';
 };
 export type ContentTocHeading = { id: string; text: string; level: number };
-export type ContentModule = { default: Component; metadata?: Record<string, unknown> };
 
 const prefix = '/src/lib/site/content/';
 const allMarkdownRaw = import.meta.glob<string>(
@@ -28,27 +26,14 @@ const allMarkdownRaw = import.meta.glob<string>(
 	],
 	{ query: '?raw', eager: true, import: 'default' }
 );
-const allMarkdownModules = import.meta.glob<ContentModule>([
-	'/src/lib/site/content/**/*.svx',
-	'/src/lib/site/content/**/*.mdx',
-	'/src/lib/site/content/**/*.md',
-	'!/src/lib/site/content/**/_meta.*'
-]);
-const allSveltePages = import.meta.glob<ContentModule>('/src/lib/site/content/**/*.svelte', {
-	eager: true
-});
-const registry = buildContentRegistry([
-	...Object.entries(allMarkdownRaw).map(([path, raw]) => {
+const registry = buildContentRegistry(
+	Object.entries(allMarkdownRaw).map(([path, raw]) => {
 		const { metadata, body } = parseContentSource(raw, path);
 		if (/\/_meta\.(svx|mdx|md)$/.test(path) && body.trim())
 			throw new Error(`${path} must contain frontmatter only. Use index for a landing page.`);
 		return { path: path.slice(prefix.length), metadata };
-	}),
-	...Object.entries(allSveltePages).map(([path, { metadata }]) => ({
-		path: path.slice(prefix.length),
-		metadata
-	}))
-]);
+	})
+);
 
 export const contentSections: ContentSectionConfig[] = registry.map((view) => {
 	if (!Object.hasOwn(icons, view.icon))
@@ -58,7 +43,7 @@ export const contentSections: ContentSectionConfig[] = registry.map((view) => {
 		label: view.label,
 		layout: view.layout,
 		ui: view.ui,
-		icon: icons[view.icon as keyof typeof icons]
+		iconName: view.icon
 	};
 });
 const sectionsById = new Map(contentSections.map((section) => [section.id, section]));
@@ -97,6 +82,24 @@ export function getContentSectionManifest(sectionId: ContentSectionId): ContentI
 export function getContentSectionPages(sectionId: ContentSectionId): readonly RegisteredPage[] {
 	return pagesBySection.get(sectionId) ?? [];
 }
+export function getPublishedPageParams() {
+	return contentSections.flatMap((section) =>
+		getContentSectionManifest(section.id).map((item) => ({
+			section: section.id,
+			slug: item.slug
+		}))
+	);
+}
+export function getPublishedRawParams() {
+	return contentSections.flatMap((section) =>
+		getContentSectionManifest(section.id)
+			.filter((item) => getContentSectionRawSource(section.id, item.slug) !== null)
+			.map((item) => ({
+				section: section.id,
+				slug: item.slug || 'index'
+			}))
+	);
+}
 export function getContentSectionSlug(sectionId: ContentSectionId, pathname: string) {
 	const normalized = pathname.replace(/\/+$/, '');
 	return normalized === `/${sectionId}`
@@ -119,16 +122,6 @@ export function getContentSectionMetadata(
 		description: page.metadata.description,
 		sourceType: page.sourceType
 	};
-}
-export async function getContentSectionModule(
-	sectionId: ContentSectionId,
-	slug: string
-): Promise<ContentModule | null> {
-	const page = pagesByRoute.get(getContentSectionHref(sectionId, slug));
-	if (!page) return null;
-	return page.sourceType === 'svelte'
-		? allSveltePages[`${prefix}${page.path}`]
-		: await allMarkdownModules[`${prefix}${page.path}`]();
 }
 export function getContentSectionRawSource(
 	sectionId: ContentSectionId,
@@ -214,7 +207,6 @@ function normalizeHeadingText(rawText: string) {
 		text = text.replace(/<[^<>]+>/g, '');
 	} while (text !== previous);
 
-	// These labels are plain text rendered with Svelte's escaping, not HTML.
 	// Decode last so literal encoded angle brackets remain visible in headings.
 	return decodeHtmlEntities(text.replace(/\s+/g, ' ').trim());
 }
