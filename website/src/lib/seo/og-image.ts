@@ -1,17 +1,12 @@
 import ImageResponse from '@takumi-rs/image-response';
 import interRegularDataUri from '$lib/assets/fonts/inter/Inter-Regular.woff2?inline';
-import interMediumDataUri from '$lib/assets/fonts/inter/Inter-Medium.woff2?inline';
-import { ogThemeColors, toSvgColor, withAlpha } from '$lib/seo/og-theme';
+import artwork from './assets/frame-studio.png?inline';
+import brandMark from '$lib/site/assets/logo.svg?raw';
+import { siteConfig } from '$lib/site/site';
+import { ogThemeColors, toSvgColor } from '$lib/seo/og-theme';
 
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
-const OG_GRID_INSET = 72;
-
-const DIVIDER_DASH_LENGTH = 6;
-const DIVIDER_DASH_GAP = 6;
-const VERTICAL_DASH_COUNT = Math.ceil(OG_HEIGHT / (DIVIDER_DASH_LENGTH + DIVIDER_DASH_GAP));
-const HORIZONTAL_DASH_COUNT = Math.ceil(OG_WIDTH / (DIVIDER_DASH_LENGTH + DIVIDER_DASH_GAP));
-
 type TakumiElement = {
 	type: string;
 	props: Record<string, unknown>;
@@ -20,13 +15,9 @@ type TakumiElement = {
 
 type TakumiChild = TakumiElement | string;
 
-export type OgImageOptions = {
-	title: string;
-	description: string;
-	titleFontSize?: number;
-	titleLineHeight?: number;
-	descriptionLineHeight?: number;
-};
+type OgImageOptions =
+	| { kind: 'home'; title: string; description: string }
+	| { kind: 'document'; title: string; category: string };
 
 const el = (
 	type: string,
@@ -60,167 +51,66 @@ const dataUriToArrayBuffer = (dataUri: string) => {
 	return bytes.buffer;
 };
 
-const fontDataPromise = Promise.all([
-	Promise.resolve(dataUriToArrayBuffer(interRegularDataUri)),
-	Promise.resolve(dataUriToArrayBuffer(interMediumDataUri))
-]);
+const takumiFontLoaders = [{
+	key: 'inter-regular',
+	name: 'Inter',
+	weight: 400,
+	style: 'normal' as const,
+	data: () => dataUriToArrayBuffer(interRegularDataUri)
+}];
 
-const takumiFontLoaders = [
-	{
-		key: 'inter-regular',
-		name: 'Inter',
-		weight: 400,
-		style: 'normal' as const,
-		data: async () => (await fontDataPromise)[0]
-	},
-	{
-		key: 'inter-medium',
-		name: 'Inter',
-		weight: 500,
-		style: 'normal' as const,
-		data: async () => (await fontDataPromise)[1]
-	}
-];
+const colors = ogThemeColors.dark;
+const logo = `data:image/svg+xml,${encodeURIComponent(
+	brandMark.replaceAll('currentColor', toSvgColor(colors.foreground))
+)}`;
 
-const colors = {
-	background: toSvgColor(ogThemeColors.dark.background),
-	foreground: toSvgColor(ogThemeColors.dark.foreground),
-	guide: withAlpha(ogThemeColors.dark.shadowHighlight, 0.1)
-};
+function createComponent(options: OgImageOptions) {
+	const { title } = options;
+	const isHome = options.kind === 'home';
+	const titleSize = isHome ? 88 : title.length > 70 ? 60 : title.length > 44 ? 68 : 76;
 
-const verticalDivider = (left: number) =>
-	el(
+	return el(
 		'div',
-		{
-			style: {
-				position: 'absolute',
-				top: 0,
-				bottom: 0,
-				left,
-				display: 'flex',
-				flexDirection: 'column',
-				gap: DIVIDER_DASH_GAP,
-				width: 1,
-				overflow: 'hidden'
-			}
-		},
-		...Array.from({ length: VERTICAL_DASH_COUNT }, () =>
-			el('div', {
-				style: {
-					display: 'flex',
-					width: 1,
-					height: DIVIDER_DASH_LENGTH,
-					flexShrink: 0,
-					background: colors.guide
-				}
-			})
+		{ style: {
+			position: 'relative', display: 'flex', width: '100%', height: '100%',
+			overflow: 'hidden', backgroundColor: colors.background, color: colors.foreground,
+			fontFamily: 'Inter, sans-serif', fontWeight: 400
+		} },
+		el('img', {
+			src: artwork, alt: '', width: OG_WIDTH, height: OG_HEIGHT,
+			style: { position: 'absolute', inset: 0 }
+		}),
+		el('div', { style: {
+			position: 'absolute', left: 76, top: 64, display: 'flex', alignItems: 'center', gap: 12
+		} },
+			el('img', { src: logo, alt: '', width: 28, height: 28 }),
+			el('div', { style: {
+				fontSize: 28, lineHeight: 1, letterSpacing: '-0.035em', transform: 'translateY(-2px)'
+			} }, siteConfig.name)
+		),
+		el('div', { style: {
+			position: 'absolute', left: 76, bottom: 76, width: 1048, display: 'flex',
+			flexDirection: 'column', alignItems: 'flex-start', gap: 24
+		} },
+			...(options.kind === 'document' ? [
+				el('div', { style: {
+					display: 'flex', alignItems: 'center', gap: 12, fontSize: 20,
+					letterSpacing: '0.12em', color: colors.accent, textTransform: 'uppercase'
+				} },
+					el('div', { style: { width: 7, height: 7, borderRadius: 2, backgroundColor: colors.accent } }),
+					options.category
+				)
+			] : []),
+			el('div', { style: {
+				width: isHome ? 1048 : 1000, fontSize: titleSize, lineHeight: 1.08,
+				textWrap: 'balance', overflowWrap: 'anywhere', lineClamp: 3
+			} }, title),
+			...(options.kind === 'home' ? [
+				el('div', { style: { color: colors.foregroundMuted, fontSize: 30, lineHeight: 1.3 } }, options.description)
+			] : [])
 		)
 	);
-
-const horizontalDivider = (top: number) =>
-	el(
-		'div',
-		{
-			style: {
-				position: 'absolute',
-				top,
-				right: 0,
-				left: 0,
-				display: 'flex',
-				gap: DIVIDER_DASH_GAP,
-				height: 1,
-				overflow: 'hidden'
-			}
-		},
-		...Array.from({ length: HORIZONTAL_DASH_COUNT }, () =>
-			el('div', {
-				style: {
-					display: 'flex',
-					width: DIVIDER_DASH_LENGTH,
-					height: 1,
-					flexShrink: 0,
-					background: colors.guide
-				}
-			})
-		)
-	);
-
-const createComponent = ({
-	title,
-	description,
-	titleFontSize = 64,
-	titleLineHeight = 1.06,
-	descriptionLineHeight = 1.35
-}: OgImageOptions) =>
-	el(
-		'div',
-		{
-			style: {
-				position: 'relative',
-				display: 'flex',
-				alignItems: 'center',
-				justifyContent: 'center',
-				width: '100%',
-				height: '100%',
-				overflow: 'hidden',
-				backgroundColor: colors.background,
-				color: colors.foreground,
-				fontFamily: 'Inter, sans-serif'
-			}
-		},
-		verticalDivider(OG_GRID_INSET),
-		verticalDivider(OG_WIDTH - OG_GRID_INSET),
-		horizontalDivider(OG_GRID_INSET),
-		horizontalDivider(OG_HEIGHT - OG_GRID_INSET),
-		el(
-			'div',
-			{
-				style: {
-					position: 'absolute',
-					bottom: OG_GRID_INSET + 24,
-					left: OG_GRID_INSET + 18,
-					display: 'flex',
-					flexDirection: 'column',
-					alignItems: 'flex-start',
-					gap: 18
-				}
-			},
-			el(
-				'div',
-				{
-					style: {
-						display: 'flex',
-						maxWidth: OG_WIDTH - OG_GRID_INSET * 2 - 36,
-						color: colors.foreground,
-						fontSize: titleFontSize,
-						fontWeight: 500,
-						letterSpacing: '-0.022em',
-						lineHeight: titleLineHeight,
-						textAlign: 'left',
-						textWrapStyle: 'pretty'
-					}
-				},
-				title
-			),
-			el(
-				'div',
-				{
-					style: {
-						display: 'flex',
-						maxWidth: OG_WIDTH - OG_GRID_INSET - 300,
-						color: withAlpha(colors.foreground, 0.58),
-						fontSize: 25,
-						fontWeight: 400,
-						letterSpacing: '-0.012em',
-						lineHeight: descriptionLineHeight,
-						textAlign: 'left',
-						textWrapStyle: 'pretty'
-					}
-				},
-				description
-			)
-		)
-	);
+}
 
 export async function createOgImage(options: OgImageOptions) {
 	const response = new ImageResponse(createComponent(options), {
