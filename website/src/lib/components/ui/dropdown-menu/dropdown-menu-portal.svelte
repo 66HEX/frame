@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
+	import { usePortalTo } from "$lib/stores/portal-target.svelte";
 
-	let { ...restProps }: DropdownMenuPrimitive.PortalProps = $props();
+	let { to, ...restProps }: DropdownMenuPrimitive.PortalProps = $props();
+	const resolvedTo = usePortalTo(() => to);
 </script>
 
-<DropdownMenuPrimitive.Portal {...restProps} />
+<DropdownMenuPrimitive.Portal to={resolvedTo()} {...restProps} />

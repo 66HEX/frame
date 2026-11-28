@@ -15,6 +15,8 @@
 
 	let { sectionId, config }: { sectionId: string; config: SectionUiConfig['search'] } = $props();
 	let open = $state(false);
+	import { portalTarget } from '$lib/stores/portal-target.svelte';
+
 	let trigger = $state<HTMLElement | null>(null);
 	let navigating = false;
 	let query = $state('');
@@ -84,7 +86,9 @@
 
 	function restoreTriggerFocus(event: Event) {
 		event.preventDefault();
-		if (!navigating) trigger?.focus({ preventScroll: true });
+		if (!navigating && !portalTarget.swapping && !portalTarget.navigating) {
+			trigger?.focus({ preventScroll: true });
+		}
 	}
 
 	function resultLabel(result: DocsSearchResult) {
@@ -94,11 +98,20 @@
 	}
 
 	onMount(() => {
+		portalTarget.init();
+		const resetNavigationState = () => {
+			navigating = false;
+			closeSearch();
+			query = '';
+			selectedValue = '';
+		};
 		window.addEventListener('keydown', handleShortcut);
-		document.addEventListener('astro:page-load', closeForNavigation);
+		document.addEventListener('astro:before-preparation', closeForNavigation);
+		document.addEventListener('astro:page-load', resetNavigationState);
 		return () => {
 			window.removeEventListener('keydown', handleShortcut);
-			document.removeEventListener('astro:page-load', closeForNavigation);
+			document.removeEventListener('astro:before-preparation', closeForNavigation);
+			document.removeEventListener('astro:page-load', resetNavigationState);
 		};
 	});
 </script>
@@ -124,8 +137,14 @@
 	</kbd>
 </Button>
 
-<Dialog.Root bind:open>
-	<Dialog.Content
+{#if !portalTarget.swapping}
+	<Dialog.Root
+		bind:open
+		onOpenChangeComplete={(isOpen) => {
+			if (!isOpen) navigating = false;
+		}}
+	>
+		<Dialog.Content
 		onCloseAutoFocus={restoreTriggerFocus}
 		showCloseButton={false}
 		class="top-[10svh] max-h-[calc(100svh-2rem)] max-w-[calc(100%-2rem)] translate-y-0 overflow-hidden overscroll-contain p-0 sm:max-w-xl"
@@ -230,3 +249,4 @@
 		</Command.Root>
 	</Dialog.Content>
 </Dialog.Root>
+{/if}

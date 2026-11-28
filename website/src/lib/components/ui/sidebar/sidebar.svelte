@@ -4,6 +4,7 @@
 	import { cn, type WithElementRef } from "$lib/utils.js";
 	import { SIDEBAR_WIDTH_MOBILE } from "./constants.js";
 	import { useSidebar } from "./context.svelte.js";
+	import { portalTarget } from "$lib/stores/portal-target.svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 
 	let {
@@ -35,28 +36,33 @@
 		{@render children?.()}
 	</div>
 {:else if sidebar.isMobile}
-	<Sheet.Root bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)} {...restProps}>
-		<Sheet.Content
-			bind:ref
-			data-sidebar="sidebar"
-			data-slot="sidebar"
-			data-mobile="true"
-			class={cn(
-				"w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden",
-				className
-			)}
-			style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
-			{side}
-		>
-			<Sheet.Header class="sr-only">
-				<Sheet.Title>{labels.mobileSidebar.title}</Sheet.Title>
-				<Sheet.Description>{labels.mobileSidebar.description}</Sheet.Description>
-			</Sheet.Header>
-			<div class="flex h-full w-full flex-col">
-				{@render children?.()}
-			</div>
-		</Sheet.Content>
-	</Sheet.Root>
+	{#if !portalTarget.swapping}
+		<Sheet.Root bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)} {...restProps}>
+			<Sheet.Content
+				bind:ref
+				data-sidebar="sidebar"
+				data-slot="sidebar"
+				data-mobile="true"
+				onCloseAutoFocus={(event) => {
+					if (portalTarget.navigating || portalTarget.swapping) event.preventDefault();
+				}}
+				class={cn(
+					"w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden",
+					className
+				)}
+				style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
+				{side}
+			>
+				<Sheet.Header class="sr-only">
+					<Sheet.Title>{labels.mobileSidebar.title}</Sheet.Title>
+					<Sheet.Description>{labels.mobileSidebar.description}</Sheet.Description>
+				</Sheet.Header>
+				<div class="flex h-full w-full flex-col">
+					{@render children?.()}
+				</div>
+			</Sheet.Content>
+		</Sheet.Root>
+	{/if}
 {:else}
 	<div
 		bind:this={ref}

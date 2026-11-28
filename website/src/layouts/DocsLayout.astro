@@ -152,7 +152,7 @@ const breadcrumbStructuredData = JSON.stringify({
 
 		<main
 			data-slot="sidebar-inset"
-			class="bg-background relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden overscroll-none"
+			class="bg-background relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-clip overscroll-none"
 		>
 			<header class="relative flex shrink-0 items-center gap-2 border-b border-border py-3">
 				<div class="flex min-w-0 flex-1 items-center gap-4 px-4">
@@ -240,7 +240,7 @@ const breadcrumbStructuredData = JSON.stringify({
 						<main
 							id="docs-content"
 							tabindex="-1"
-							class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
+							class="flex h-full min-h-0 min-w-0 flex-col overflow-clip outline-none"
 						>
 							<slot />
 						</main>
@@ -305,22 +305,48 @@ const breadcrumbStructuredData = JSON.stringify({
 		const scrollPositions = new Map();
 		let previousPathname = window.location.pathname;
 		let pendingNavigationType = 'link';
+		let scrollEpoch = 0;
 
-		document.addEventListener('astro:before-preparation', (event) => {
-			previousPathname = window.location.pathname;
-			pendingNavigationType = event.navigationType ?? 'link';
-			const viewport = document.getElementById(scrollContainerId);
-			if (viewport) scrollPositions.set(previousPathname, viewport.scrollTop);
-		});
+		function resetOuterScroll() {
+			const shell = document.querySelector('[data-app-shell]');
+			const inset = document.querySelector('[data-slot="sidebar-inset"]');
+			if (shell) shell.scrollTo(0, 0);
+			if (inset) inset.scrollTo(0, 0);
+			if (window.scrollX !== 0 || window.scrollY !== 0) {
+				window.scrollTo(0, 0);
+			}
+		}
 
-		document.addEventListener('astro:page-load', async () => {
+		function scrollViewportToHash(viewport) {
+			if (!window.location.hash) return false;
+			let id;
+			try {
+				id = decodeURIComponent(window.location.hash.slice(1));
+			} catch {
+				return false;
+			}
+			const target = document.getElementById(id);
+			if (!target) return false;
+
+			const viewportRect = viewport.getBoundingClientRect();
+			const targetRect = target.getBoundingClientRect();
+			const scrollMarginTop = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+			const top = Math.max(
+				0,
+				viewport.scrollTop + (targetRect.top - viewportRect.top) - scrollMarginTop
+			);
+			viewport.scrollTo({ top, left: 0, behavior: 'instant' });
+			return true;
+		}
+
+		function syncDocsScroll() {
 			const viewport = document.getElementById(scrollContainerId);
 			if (!viewport) return;
 
+			resetOuterScroll();
+
 			if (window.location.hash) {
-				await document.fonts.ready;
-				const id = decodeURIComponent(window.location.hash.slice(1));
-				document.getElementById(id)?.scrollIntoView({ block: 'start' });
+				scrollViewportToHash(viewport);
 				return;
 			}
 
@@ -331,7 +357,45 @@ const breadcrumbStructuredData = JSON.stringify({
 						: 0;
 				viewport.scrollTo({ top, left: 0, behavior: 'instant' });
 			}
+		}
+
+		document.addEventListener('astro:before-preparation', (event) => {
+			scrollEpoch += 1;
 			previousPathname = window.location.pathname;
+			pendingNavigationType = event.navigationType ?? 'link';
+			const viewport = document.getElementById(scrollContainerId);
+			if (viewport) scrollPositions.set(previousPathname, viewport.scrollTop);
+		});
+
+		document.addEventListener('astro:after-swap', () => {
+			syncDocsScroll();
+		});
+
+		document.addEventListener('astro:page-load', async () => {
+			const viewport = document.getElementById(scrollContainerId);
+			if (!viewport) return;
+
+			const currentEpoch = scrollEpoch;
+			if (window.location.hash) {
+				await document.fonts.ready;
+				if (currentEpoch !== scrollEpoch) return;
+				const activeViewport = document.getElementById(scrollContainerId);
+				if (activeViewport) {
+					resetOuterScroll();
+					scrollViewportToHash(activeViewport);
+				}
+			} else {
+				syncDocsScroll();
+			}
+
+			previousPathname = window.location.pathname;
+		});
+
+		window.addEventListener('hashchange', () => {
+			const viewport = document.getElementById(scrollContainerId);
+			if (!viewport) return;
+			resetOuterScroll();
+			scrollViewportToHash(viewport);
 		});
 	})();
 </script>
