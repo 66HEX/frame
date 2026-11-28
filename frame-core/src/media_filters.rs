@@ -67,6 +67,9 @@ pub fn active_speed_factor(config: &ConversionConfig) -> f64 {
 #[must_use]
 pub const fn has_active_audio_effect_filters(filters: &AudioFiltersConfig) -> bool {
     filters.compressor_enabled
+        || filters.dynamic_normalize_enabled
+        || filters.silence_remove.enabled
+        || filters.de_click.enabled
         || filters.fade_in_tenths.enabled
         || filters.fade_out_tenths.enabled
         || filters.limiter.enabled
@@ -300,6 +303,75 @@ pub fn build_audio_effect_filters_with_duration(
     let filters = &config.audio_filters;
     let mut chain = Vec::new();
 
+    append_audio_repair_filters(&mut chain, filters);
+    append_audio_spectral_filters(&mut chain, filters);
+    if filters.compressor_enabled {
+        chain.push(build_compressor_filter(filters.compressor_strength));
+    }
+    if filters.dynamic_normalize_enabled {
+        chain.push(build_dynaudnorm_filter(filters.dynamic_normalize_strength).to_string());
+    }
+    if config.audio_normalize {
+        chain.push(format!(
+            "loudnorm=I={}:TP=-1.5:LRA=11",
+            filters.loudnorm_preset.lufs()
+        ));
+    }
+    if (config.audio_volume - 100.0).abs() > crate::types::VOLUME_EPSILON {
+        chain.push(format!(
+            "volume={}",
+            format_filter_float(config.audio_volume / 100.0)
+        ));
+    }
+    if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
+        push_atempo_filters(&mut chain, config.speed.value);
+    }
+    append_fade_filters(
+        &mut chain,
+        "afade",
+        filters.fade_in_tenths,
+        filters.fade_out_tenths,
+        output_duration_seconds,
+    );
+    if filters.stereo_width.enabled && filters.stereo_width.value != 100 {
+        let side_level = (f64::from(filters.stereo_width.value) / 100.0).clamp(0.015_625, 2.0);
+        chain.push(format!(
+            "stereotools=mode=lr>ms:slev={}:mlev={}",
+            format_filter_float(side_level),
+            format_filter_float(1.0)
+        ));
+        chain.push("stereotools=mode=ms>lr".to_string());
+    }
+    if filters.limiter.enabled {
+        let limit = 10_f64.powf(f64::from(filters.limiter.value) / 20.0);
+        chain.push(format!(
+            "alimiter=limit={}:attack={}:release={}:level=0:latency=1",
+            format_filter_float(limit),
+            format_filter_float(5.0),
+            format_filter_float(50.0)
+        ));
+    }
+
+    chain
+}
+
+fn append_audio_repair_filters(chain: &mut Vec<String>, filters: &AudioFiltersConfig) {
+    if filters.silence_remove.enabled {
+        let db = filters.silence_remove.value;
+        chain.push(format!(
+            "silenceremove=start_periods=1:start_duration=0.020:start_threshold={db}dB:stop_periods=-1:stop_duration=0.500:stop_threshold={db}dB:stop_silence=0.050:detection=rms"
+        ));
+    }
+    if filters.de_click.enabled {
+        let threshold = f64::from(filters.de_click.value).mul_add(-0.09, 10.0);
+        chain.push(format!(
+            "adeclick=window=55:overlap=75:threshold={}:burst=2",
+            format_filter_float(threshold)
+        ));
+    }
+}
+
+fn append_audio_spectral_filters(chain: &mut Vec<String>, filters: &AudioFiltersConfig) {
     if filters.high_pass.enabled {
         chain.push(format!(
             "highpass=frequency={}:poles=2:width_type=q:width={}",
@@ -346,48 +418,14 @@ pub fn build_audio_effect_filters_with_duration(
             format_filter_float(0.5)
         ));
     }
-    if filters.compressor_enabled {
-        chain.push(build_compressor_filter(filters.compressor_strength));
-    }
-    if config.audio_normalize {
-        chain.push("loudnorm=I=-16:TP=-1.5:LRA=11".to_string());
-    }
-    if (config.audio_volume - 100.0).abs() > crate::types::VOLUME_EPSILON {
-        chain.push(format!(
-            "volume={}",
-            format_filter_float(config.audio_volume / 100.0)
-        ));
-    }
-    if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
-        push_atempo_filters(&mut chain, config.speed.value);
-    }
-    append_fade_filters(
-        &mut chain,
-        "afade",
-        filters.fade_in_tenths,
-        filters.fade_out_tenths,
-        output_duration_seconds,
-    );
-    if filters.stereo_width.enabled && filters.stereo_width.value != 100 {
-        let side_level = (f64::from(filters.stereo_width.value) / 100.0).clamp(0.015_625, 2.0);
-        chain.push(format!(
-            "stereotools=mode=lr>ms:slev={}:mlev={}",
-            format_filter_float(side_level),
-            format_filter_float(1.0)
-        ));
-        chain.push("stereotools=mode=ms>lr".to_string());
-    }
-    if filters.limiter.enabled {
-        let limit = 10_f64.powf(f64::from(filters.limiter.value) / 20.0);
-        chain.push(format!(
-            "alimiter=limit={}:attack={}:release={}:level=0:latency=1",
-            format_filter_float(limit),
-            format_filter_float(5.0),
-            format_filter_float(50.0)
-        ));
-    }
+}
 
-    chain
+const fn build_dynaudnorm_filter(strength: FilterStrength) -> &'static str {
+    match strength {
+        FilterStrength::Low => "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950",
+        FilterStrength::Medium => "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950",
+        FilterStrength::High => "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950",
+    }
 }
 
 /// Validates playback speed constraints against container, stream copy, and subtitles.
@@ -746,6 +784,8 @@ fn validate_audio_filters(filters: &AudioFiltersConfig) -> Result<(), Conversion
     validate_u32(filters.noise_reduction, 1, 30, "Noise reduction")?;
     validate_u32(filters.de_esser, 0, 100, "De-esser")?;
     validate_u32(filters.stereo_width, 0, 200, "Stereo width")?;
+    validate_i32(filters.silence_remove, -80, -10, "Silence removal threshold")?;
+    validate_u32(filters.de_click, 0, 100, "De-click sensitivity")?;
     validate_u32(filters.fade_in_tenths, 1, 300, "Audio fade-in")?;
     validate_u32(filters.fade_out_tenths, 1, 300, "Audio fade-out")
 }
@@ -1308,6 +1348,188 @@ mod tests {
         img_fade.video_codec = "png".to_string();
         img_fade.video_filters.fade_in_tenths.enabled = true;
         assert!(validate_media_filters(&img_fade).is_err());
+    }
+
+    #[test]
+    fn loudnorm_presets_and_dynaudnorm_emit_expected_settings() {
+        let mut config = test_config();
+        config.audio_normalize = true;
+        for (preset, expected) in [
+            (
+                crate::types::LoudnormPreset::Web14,
+                "loudnorm=I=-14:TP=-1.5:LRA=11",
+            ),
+            (
+                crate::types::LoudnormPreset::Standard16,
+                "loudnorm=I=-16:TP=-1.5:LRA=11",
+            ),
+            (
+                crate::types::LoudnormPreset::Broadcast23,
+                "loudnorm=I=-23:TP=-1.5:LRA=11",
+            ),
+        ] {
+            config.audio_filters.loudnorm_preset = preset;
+            assert_eq!(build_audio_effect_filters(&config), vec![expected]);
+        }
+
+        config.audio_normalize = false;
+        config.audio_filters.dynamic_normalize_enabled = true;
+        for (strength, expected) in [
+            (
+                FilterStrength::Low,
+                "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950",
+            ),
+            (
+                FilterStrength::Medium,
+                "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950",
+            ),
+            (
+                FilterStrength::High,
+                "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950",
+            ),
+        ] {
+            config.audio_filters.dynamic_normalize_strength = strength;
+            assert_eq!(build_audio_effect_filters(&config), vec![expected]);
+        }
+    }
+
+    #[test]
+    fn silence_remove_and_declick_validate_bounds_and_modes() {
+        let mut config = test_config();
+        config.audio_filters.silence_remove = FilterValue {
+            enabled: true,
+            value: -50,
+        };
+        assert_eq!(
+            build_audio_effect_filters(&config),
+            vec![
+                "silenceremove=start_periods=1:start_duration=0.020:start_threshold=-50dB:stop_periods=-1:stop_duration=0.500:stop_threshold=-50dB:stop_silence=0.050:detection=rms"
+            ]
+        );
+        assert!(validate_media_filters(&config).is_ok());
+
+        for bad in [-81, -9] {
+            config.audio_filters.silence_remove.value = bad;
+            assert!(validate_media_filters(&config).is_err(), "{bad}");
+        }
+        config.audio_filters.silence_remove.enabled = false;
+
+        config.audio_filters.de_click.enabled = true;
+        for (sensitivity, expected_threshold) in [(0, "10.000"), (50, "5.500"), (100, "1.000")] {
+            config.audio_filters.de_click.value = sensitivity;
+            assert_eq!(
+                build_audio_effect_filters(&config),
+                vec![format!(
+                    "adeclick=window=55:overlap=75:threshold={expected_threshold}:burst=2"
+                )]
+            );
+            assert!(validate_media_filters(&config).is_ok());
+        }
+        config.audio_filters.de_click.value = 101;
+        assert!(validate_media_filters(&config).is_err());
+
+        config.audio_filters.de_click.value = 50;
+        config.processing_mode = "copyAudio".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        config.processing_mode = "reencode".to_string();
+        config.container = "gif".to_string();
+        assert!(validate_media_filters(&config).is_err());
+    }
+
+    #[test]
+    fn full_audio_filter_chain_preserves_canonical_stage_order() {
+        let mut config = test_config();
+        config.audio_normalize = true;
+        config.audio_volume = 120.0;
+        config.speed = FilterValue {
+            enabled: true,
+            value: 125,
+        };
+        config.audio_filters = AudioFiltersConfig {
+            silence_remove: FilterValue {
+                enabled: true,
+                value: -45,
+            },
+            de_click: FilterValue {
+                enabled: true,
+                value: 50,
+            },
+            high_pass: FilterValue {
+                enabled: true,
+                value: 80,
+            },
+            low_pass: FilterValue {
+                enabled: true,
+                value: 16_000,
+            },
+            noise_reduction: FilterValue {
+                enabled: true,
+                value: 12,
+            },
+            de_esser: FilterValue {
+                enabled: true,
+                value: 35,
+            },
+            bass: FilterValue {
+                enabled: true,
+                value: 3,
+            },
+            treble: FilterValue {
+                enabled: true,
+                value: 2,
+            },
+            compressor_enabled: true,
+            compressor_strength: FilterStrength::Medium,
+            dynamic_normalize_enabled: true,
+            dynamic_normalize_strength: FilterStrength::Medium,
+            loudnorm_preset: crate::types::LoudnormPreset::Web14,
+            fade_in_tenths: FilterValue {
+                enabled: true,
+                value: 5,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: true,
+                value: 10,
+            },
+            stereo_width: FilterValue {
+                enabled: true,
+                value: 130,
+            },
+            limiter: FilterValue {
+                enabled: true,
+                value: -1,
+            },
+        };
+
+        let chain = build_audio_effect_filters_with_duration(&config, Some(10.0));
+        let expected_prefixes = [
+            "silenceremove=",
+            "adeclick=",
+            "highpass=",
+            "lowpass=",
+            "afftdn=",
+            "deesser=",
+            "bass=",
+            "treble=",
+            "acompressor=",
+            "dynaudnorm=",
+            "loudnorm=I=-14:",
+            "volume=",
+            "atempo=1.250000",
+            "afade=t=in:",
+            "afade=t=out:",
+            "stereotools=mode=lr>ms:",
+            "stereotools=mode=ms>lr",
+            "alimiter=",
+        ];
+        assert_eq!(chain.len(), expected_prefixes.len());
+        for (actual, prefix) in chain.iter().zip(expected_prefixes) {
+            assert!(
+                actual.starts_with(prefix),
+                "expected `{actual}` to start with `{prefix}`"
+            );
+        }
     }
 
     fn test_config() -> ConversionConfig {

@@ -586,6 +586,17 @@ pub fn validate_stream_copy_compatibility(
     Ok(())
 }
 
+/// Requests two-pass `loudnorm` measurement in the native media worker without
+/// altering standard `ffmpeg` CLI plans produced by [`build_ffmpeg_args`].
+pub fn pin_loudnorm_two_pass(args: &mut Vec<String>) {
+    if !args
+        .windows(2)
+        .any(|pair| pair[0] == "-frame_loudnorm_two_pass")
+    {
+        args.splice(0..0, ["-frame_loudnorm_two_pass".to_owned(), "1".to_owned()]);
+    }
+}
+
 /// Builds probe-aware `FFmpeg` arguments for one conversion.
 ///
 /// # Errors
@@ -4085,6 +4096,34 @@ mod tests {
         });
         config.selected_subtitle_tracks = vec![2];
         assert!(build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).is_err());
+    }
+
+    #[test]
+    fn build_ffmpeg_args_omits_loudnorm_two_pass_until_pinned() {
+        let mut config = sample_config("wav", "pcm_s16le");
+        config.audio_codec = "pcm_s16le".to_string();
+        config.selected_audio_tracks = vec![1];
+        config.audio_normalize = true;
+        config.audio_filters.loudnorm_preset = crate::types::LoudnormPreset::Broadcast23;
+
+        let mut args = build_ffmpeg_args("in.wav", "out.wav", &config, &sample_probe()).unwrap();
+        assert!(!args.iter().any(|arg| arg == "-frame_loudnorm_two_pass"));
+        assert!(args_contains_pair(
+            &args,
+            "-af",
+            "loudnorm=I=-23:TP=-1.5:LRA=11"
+        ));
+
+        pin_loudnorm_two_pass(&mut args);
+        assert_eq!(args[0], "-frame_loudnorm_two_pass");
+        assert_eq!(args[1], "1");
+        assert_eq!(args[args.len() - 2], "-n");
+        assert_eq!(args[args.len() - 1], "out.wav");
+
+        // Idempotent when called repeatedly.
+        let len_after_first = args.len();
+        pin_loudnorm_two_pass(&mut args);
+        assert_eq!(args.len(), len_after_first);
     }
 
     fn args_contains_pair(args: &[String], key: &str, value: &str) -> bool {
