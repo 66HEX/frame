@@ -51,6 +51,138 @@ pub enum DeinterlaceMode {
     On,
 }
 
+/// Denoise algorithm selector for video and image sources.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum DenoiseMode {
+    /// Fast 3D spatiotemporal denoiser (`hqdn3d`).
+    #[default]
+    Standard,
+    /// Adaptive temporal averaging denoiser (`atadenoise`, video only).
+    Temporal,
+    /// High-quality non-local means denoiser (`nlmeans`).
+    HighQuality,
+}
+
+/// Sharpening algorithm selector for video and image sources.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum SharpenMode {
+    /// Unsharp mask (`unsharp`).
+    #[default]
+    Standard,
+    /// Contrast adaptive sharpening (`cas`).
+    Adaptive,
+}
+
+/// Integrated loudness target preset for EBU R128 normalization.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum LoudnormPreset {
+    /// Streaming/web target (-14 LUFS).
+    Web14,
+    /// Standard media target (-16 LUFS).
+    #[default]
+    Standard16,
+    /// Broadcast EBU R128 target (-23 LUFS).
+    Broadcast23,
+}
+
+impl LoudnormPreset {
+    /// Returns the integrated loudness target in LUFS.
+    #[must_use]
+    pub const fn lufs(self) -> i32 {
+        match self {
+            Self::Web14 => -14,
+            Self::Standard16 => -16,
+            Self::Broadcast23 => -23,
+        }
+    }
+}
+
+/// Radial lens distortion correction parameters (`-100..=100` mapped to `-1.0..=1.0`).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, Eq, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LensCorrectionConfig {
+    /// Whether lens correction participates in the generated `FFmpeg` chain.
+    pub enabled: bool,
+    /// Quadratic distortion coefficient in UI units (`-100..=100`).
+    pub k1: i32,
+    /// Double-quadratic distortion coefficient in UI units (`-100..=100`).
+    pub k2: i32,
+}
+
+/// Logo/watermark removal region in post-crop pixel coordinates.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Eq, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DelogoConfig {
+    /// Whether logo removal is active.
+    pub enabled: bool,
+    /// Left coordinate in pixels (`>= 1`).
+    pub x: u32,
+    /// Top coordinate in pixels (`>= 1`).
+    pub y: u32,
+    /// Region width in pixels (`>= 1`).
+    pub width: u32,
+    /// Region height in pixels (`>= 1`).
+    pub height: u32,
+}
+
+impl Default for DelogoConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            x: 16,
+            y: 16,
+            width: 64,
+            height: 32,
+        }
+    }
+}
+
+/// Interpolation method used when applying a 3D `.cube` LUT.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Lut3dInterpolation {
+    /// Nearest defined LUT entry.
+    Nearest,
+    /// Trilinear interpolation across the surrounding 8 points.
+    Trilinear,
+    /// Tetrahedral interpolation.
+    #[default]
+    Tetrahedral,
+    /// Pyramid interpolation.
+    Pyramid,
+    /// Prism interpolation.
+    Prism,
+}
+
+impl Lut3dInterpolation {
+    /// Returns the `FFmpeg` `lut3d=interp=...` option value.
+    #[must_use]
+    pub const fn as_ffmpeg_str(self) -> &'static str {
+        match self {
+            Self::Nearest => "nearest",
+            Self::Trilinear => "trilinear",
+            Self::Tetrahedral => "tetrahedral",
+            Self::Pyramid => "pyramid",
+            Self::Prism => "prism",
+        }
+    }
+}
+
+/// External 3D LUT file configuration (`.cube`).
+#[derive(Debug, Serialize, Deserialize, Clone, Default, Eq, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Lut3dConfig {
+    /// Whether the 3D LUT participates in the generated `FFmpeg` chain.
+    pub enabled: bool,
+    /// Path to the `.cube` LUT file.
+    pub path: String,
+    /// Interpolation method for LUT lookup.
+    pub interpolation: Lut3dInterpolation,
+}
+
 /// Color adjustment filters that are emitted as one combined `FFmpeg` `eq` filter.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Eq, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -91,6 +223,10 @@ impl Default for VideoColorFiltersConfig {
 /// Video and image filter configuration in stable UI units.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Eq, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "video filter configuration mirrors persisted UI toggle fields"
+)]
 pub struct VideoFiltersConfig {
     /// Combined brightness/contrast/saturation/gamma adjustment group.
     pub color: VideoColorFiltersConfig,
@@ -100,22 +236,38 @@ pub struct VideoFiltersConfig {
     pub temperature: FilterValue<u32>,
     /// Sharpen amount, 0..100.
     pub sharpen: FilterValue<u32>,
+    /// Sharpening algorithm selector.
+    pub sharpen_mode: SharpenMode,
     /// Gaussian blur amount, 0..100.
     pub gaussian_blur: FilterValue<u32>,
     /// Reduces camera shake with the single-pass `deshake` video filter.
     pub stabilization_enabled: bool,
-    /// Enables `hqdn3d` with a fixed strength preset.
+    /// Enables video/image denoising with the configured algorithm and strength.
     pub denoise_enabled: bool,
     /// Denoise strength preset.
     pub denoise_strength: FilterStrength,
+    /// Denoise algorithm selector.
+    pub denoise_mode: DenoiseMode,
     /// Deband amount, 0..100.
     pub deband: FilterValue<u32>,
+    /// Deblock strength, 0..100.
+    pub deblock: FilterValue<u32>,
     /// Vignette amount, 0..100.
     pub vignette: FilterValue<u32>,
     /// Enables grayscale conversion.
     pub grayscale: bool,
     /// Deinterlace mode for video sources.
     pub deinterlace: DeinterlaceMode,
+    /// Enables inverse telecine (`fieldmatch,decimate`) for video sources.
+    pub detelecine_enabled: bool,
+    /// Radial lens distortion correction parameters.
+    pub lens_correction: LensCorrectionConfig,
+    /// Logo/watermark removal region.
+    pub delogo: DelogoConfig,
+    /// Video fade-in duration in tenths of a second (`1..=300`, `0.1s..=30.0s`).
+    pub fade_in_tenths: FilterValue<u32>,
+    /// Video fade-out duration in tenths of a second (`1..=300`, `0.1s..=30.0s`).
+    pub fade_out_tenths: FilterValue<u32>,
 }
 
 impl Default for VideoFiltersConfig {
@@ -134,6 +286,7 @@ impl Default for VideoFiltersConfig {
                 enabled: false,
                 value: 25,
             },
+            sharpen_mode: SharpenMode::Standard,
             gaussian_blur: FilterValue {
                 enabled: false,
                 value: 20,
@@ -141,7 +294,12 @@ impl Default for VideoFiltersConfig {
             stabilization_enabled: false,
             denoise_enabled: false,
             denoise_strength: FilterStrength::Medium,
+            denoise_mode: DenoiseMode::Standard,
             deband: FilterValue {
+                enabled: false,
+                value: 25,
+            },
+            deblock: FilterValue {
                 enabled: false,
                 value: 25,
             },
@@ -151,6 +309,17 @@ impl Default for VideoFiltersConfig {
             },
             grayscale: false,
             deinterlace: DeinterlaceMode::Off,
+            detelecine_enabled: false,
+            lens_correction: LensCorrectionConfig::default(),
+            delogo: DelogoConfig::default(),
+            fade_in_tenths: FilterValue {
+                enabled: false,
+                value: 10,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: false,
+                value: 10,
+            },
         }
     }
 }
@@ -163,6 +332,20 @@ pub struct AudioFiltersConfig {
     pub compressor_enabled: bool,
     /// Compressor strength preset.
     pub compressor_strength: FilterStrength,
+    /// Integrated loudness target preset for EBU R128 normalization.
+    pub loudnorm_preset: LoudnormPreset,
+    /// Enables dynamic audio normalization (`dynaudnorm`).
+    pub dynamic_normalize_enabled: bool,
+    /// Dynamic audio normalization strength preset.
+    pub dynamic_normalize_strength: FilterStrength,
+    /// Silence removal threshold in dBFS (`-80..=-10`).
+    pub silence_remove: FilterValue<i32>,
+    /// Impulsive click removal sensitivity (`0..=100`).
+    pub de_click: FilterValue<u32>,
+    /// Audio fade-in duration in tenths of a second (`1..=300`, `0.1s..=30.0s`).
+    pub fade_in_tenths: FilterValue<u32>,
+    /// Audio fade-out duration in tenths of a second (`1..=300`, `0.1s..=30.0s`).
+    pub fade_out_tenths: FilterValue<u32>,
     /// Limiter ceiling in dB, -12..0.
     pub limiter: FilterValue<i32>,
     /// Bass gain in dB, -20..20.
@@ -186,6 +369,25 @@ impl Default for AudioFiltersConfig {
         Self {
             compressor_enabled: false,
             compressor_strength: FilterStrength::Medium,
+            loudnorm_preset: LoudnormPreset::Standard16,
+            dynamic_normalize_enabled: false,
+            dynamic_normalize_strength: FilterStrength::Medium,
+            silence_remove: FilterValue {
+                enabled: false,
+                value: -50,
+            },
+            de_click: FilterValue {
+                enabled: false,
+                value: 50,
+            },
+            fade_in_tenths: FilterValue {
+                enabled: false,
+                value: 10,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: false,
+                value: 10,
+            },
             limiter: FilterValue {
                 enabled: false,
                 value: -1,
@@ -412,6 +614,10 @@ pub struct ConversionConfig {
     #[serde(default)]
     pub overlay: Option<OverlayConfig>,
     #[serde(default)]
+    pub lut3d: Option<Lut3dConfig>,
+    #[serde(default = "default_speed")]
+    pub speed: FilterValue<u32>,
+    #[serde(default)]
     pub nvenc_spatial_aq: bool,
     #[serde(default)]
     pub nvenc_temporal_aq: bool,
@@ -569,6 +775,13 @@ fn default_gif_dither() -> String {
 
 const fn default_gif_loop() -> u16 {
     0
+}
+
+const fn default_speed() -> FilterValue<u32> {
+    FilterValue {
+        enabled: false,
+        value: 100,
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -833,6 +1046,211 @@ mod tests {
         assert!(config.external_subtitle_tracks.is_empty());
         assert_eq!(config.metadata.service_name, None);
         assert_eq!(config.metadata.service_provider, None);
+        assert_eq!(config.lut3d, None);
+        assert_eq!(
+            config.speed,
+            FilterValue {
+                enabled: false,
+                value: 100
+            }
+        );
+        assert_eq!(config.video_filters, VideoFiltersConfig::default());
+        assert_eq!(config.audio_filters, AudioFiltersConfig::default());
+    }
+
+    #[test]
+    fn new_filter_configs_deserialize_legacy_empty_json_with_expected_defaults() {
+        let video: VideoFiltersConfig = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(video, VideoFiltersConfig::default());
+        assert_eq!(video.sharpen_mode, SharpenMode::Standard);
+        assert_eq!(video.denoise_mode, DenoiseMode::Standard);
+        assert_eq!(
+            video.deblock,
+            FilterValue {
+                enabled: false,
+                value: 25
+            }
+        );
+        assert!(!video.detelecine_enabled);
+        assert_eq!(
+            video.lens_correction,
+            LensCorrectionConfig {
+                enabled: false,
+                k1: 0,
+                k2: 0
+            }
+        );
+        assert_eq!(
+            video.delogo,
+            DelogoConfig {
+                enabled: false,
+                x: 16,
+                y: 16,
+                width: 64,
+                height: 32
+            }
+        );
+        assert_eq!(
+            video.fade_in_tenths,
+            FilterValue {
+                enabled: false,
+                value: 10
+            }
+        );
+        assert_eq!(
+            video.fade_out_tenths,
+            FilterValue {
+                enabled: false,
+                value: 10
+            }
+        );
+
+        let audio: AudioFiltersConfig = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(audio, AudioFiltersConfig::default());
+        assert_eq!(audio.loudnorm_preset, LoudnormPreset::Standard16);
+        assert!(!audio.dynamic_normalize_enabled);
+        assert_eq!(audio.dynamic_normalize_strength, FilterStrength::Medium);
+        assert_eq!(
+            audio.silence_remove,
+            FilterValue {
+                enabled: false,
+                value: -50
+            }
+        );
+        assert_eq!(
+            audio.de_click,
+            FilterValue {
+                enabled: false,
+                value: 50
+            }
+        );
+        assert_eq!(
+            audio.fade_in_tenths,
+            FilterValue {
+                enabled: false,
+                value: 10
+            }
+        );
+        assert_eq!(
+            audio.fade_out_tenths,
+            FilterValue {
+                enabled: false,
+                value: 10
+            }
+        );
+
+        let lens: LensCorrectionConfig = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(lens, LensCorrectionConfig::default());
+
+        let delogo: DelogoConfig = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(delogo, DelogoConfig::default());
+
+        let lut: Lut3dConfig = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(lut, Lut3dConfig::default());
+        assert_eq!(lut.interpolation, Lut3dInterpolation::Tetrahedral);
+    }
+
+    #[test]
+    fn new_filter_enums_and_configs_round_trip_in_camel_case() {
+        assert_eq!(LoudnormPreset::Web14.lufs(), -14);
+        assert_eq!(LoudnormPreset::Standard16.lufs(), -16);
+        assert_eq!(LoudnormPreset::Broadcast23.lufs(), -23);
+
+        for (interp, expected_str, expected_json) in [
+            (Lut3dInterpolation::Nearest, "nearest", "nearest"),
+            (Lut3dInterpolation::Trilinear, "trilinear", "trilinear"),
+            (
+                Lut3dInterpolation::Tetrahedral,
+                "tetrahedral",
+                "tetrahedral",
+            ),
+            (Lut3dInterpolation::Pyramid, "pyramid", "pyramid"),
+            (Lut3dInterpolation::Prism, "prism", "prism"),
+        ] {
+            assert_eq!(interp.as_ffmpeg_str(), expected_str);
+            let encoded = serde_json::to_value(interp).unwrap();
+            assert_eq!(encoded, expected_json);
+            let restored: Lut3dInterpolation = serde_json::from_value(encoded).unwrap();
+            assert_eq!(restored, interp);
+        }
+
+        let mut config: ConversionConfig = serde_json::from_value(minimal_config_json()).unwrap();
+        config.video_filters = VideoFiltersConfig {
+            sharpen_mode: SharpenMode::Adaptive,
+            denoise_mode: DenoiseMode::HighQuality,
+            deblock: FilterValue {
+                enabled: true,
+                value: 60,
+            },
+            detelecine_enabled: true,
+            lens_correction: LensCorrectionConfig {
+                enabled: true,
+                k1: -25,
+                k2: 15,
+            },
+            delogo: DelogoConfig {
+                enabled: true,
+                x: 40,
+                y: 20,
+                width: 120,
+                height: 48,
+            },
+            fade_in_tenths: FilterValue {
+                enabled: true,
+                value: 15,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: true,
+                value: 25,
+            },
+            ..VideoFiltersConfig::default()
+        };
+        config.audio_filters = AudioFiltersConfig {
+            loudnorm_preset: LoudnormPreset::Broadcast23,
+            dynamic_normalize_enabled: true,
+            dynamic_normalize_strength: FilterStrength::High,
+            silence_remove: FilterValue {
+                enabled: true,
+                value: -42,
+            },
+            de_click: FilterValue {
+                enabled: true,
+                value: 80,
+            },
+            fade_in_tenths: FilterValue {
+                enabled: true,
+                value: 5,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: true,
+                value: 30,
+            },
+            ..AudioFiltersConfig::default()
+        };
+        config.lut3d = Some(Lut3dConfig {
+            enabled: true,
+            path: "/luts/cinema.cube".to_string(),
+            interpolation: Lut3dInterpolation::Prism,
+        });
+        config.speed = FilterValue {
+            enabled: true,
+            value: 175,
+        };
+
+        let encoded = serde_json::to_value(&config).unwrap();
+        assert_eq!(encoded["videoFilters"]["sharpenMode"], "adaptive");
+        assert_eq!(encoded["videoFilters"]["denoiseMode"], "highQuality");
+        assert_eq!(encoded["videoFilters"]["detelecineEnabled"], true);
+        assert_eq!(encoded["audioFilters"]["loudnormPreset"], "broadcast23");
+        assert_eq!(encoded["audioFilters"]["dynamicNormalizeEnabled"], true);
+        assert_eq!(encoded["lut3d"]["interpolation"], "prism");
+        assert_eq!(encoded["speed"]["value"], 175);
+
+        let restored: ConversionConfig = serde_json::from_value(encoded).unwrap();
+        assert_eq!(restored.video_filters, config.video_filters);
+        assert_eq!(restored.audio_filters, config.audio_filters);
+        assert_eq!(restored.lut3d, config.lut3d);
+        assert_eq!(restored.speed, config.speed);
     }
 
     #[test]

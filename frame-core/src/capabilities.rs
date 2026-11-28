@@ -55,6 +55,22 @@ pub struct AvailableFilters {
     pub volume: bool,
     pub stereotools: bool,
     pub alimiter: bool,
+    pub lut3d: bool,
+    pub cas: bool,
+    pub atadenoise: bool,
+    pub nlmeans: bool,
+    pub deblock: bool,
+    pub fieldmatch: bool,
+    pub decimate: bool,
+    pub lenscorrection: bool,
+    pub delogo: bool,
+    pub setpts: bool,
+    pub fade: bool,
+    pub atempo: bool,
+    pub afade: bool,
+    pub dynaudnorm: bool,
+    pub silenceremove: bool,
+    pub adeclick: bool,
 }
 
 #[must_use]
@@ -118,6 +134,22 @@ pub fn parse_available_filters(ffmpeg_filters_stdout: impl AsRef<str>) -> Availa
         volume: filter_list_contains(stdout, "volume"),
         stereotools: filter_list_contains(stdout, "stereotools"),
         alimiter: filter_list_contains(stdout, "alimiter"),
+        lut3d: filter_list_contains(stdout, "lut3d"),
+        cas: filter_list_contains(stdout, "cas"),
+        atadenoise: filter_list_contains(stdout, "atadenoise"),
+        nlmeans: filter_list_contains(stdout, "nlmeans"),
+        deblock: filter_list_contains(stdout, "deblock"),
+        fieldmatch: filter_list_contains(stdout, "fieldmatch"),
+        decimate: filter_list_contains(stdout, "decimate"),
+        lenscorrection: filter_list_contains(stdout, "lenscorrection"),
+        delogo: filter_list_contains(stdout, "delogo"),
+        setpts: filter_list_contains(stdout, "setpts"),
+        fade: filter_list_contains(stdout, "fade"),
+        atempo: filter_list_contains(stdout, "atempo"),
+        afade: filter_list_contains(stdout, "afade"),
+        dynaudnorm: filter_list_contains(stdout, "dynaudnorm"),
+        silenceremove: filter_list_contains(stdout, "silenceremove"),
+        adeclick: filter_list_contains(stdout, "adeclick"),
     }
 }
 
@@ -247,6 +279,22 @@ Filters:
  T.C volume            A->A       Change input volume.
  ... stereotools       A->A       Apply stereo tools.
  ... alimiter          A->A       Audio lookahead limiter.
+ T.. lut3d             V->V       Adjust colors using a 3D LUT.
+ T.. cas               V->V       Contrast Adaptive Sharpen.
+ T.. atadenoise        V->V       Apply an Adaptive Temporal Averaging Denoiser.
+ T.. nlmeans           V->V       Non-local means denoiser.
+ T.. deblock           V->V       Deblock video.
+ ... fieldmatch        N->V       Field matching for inverse telecine.
+ ... decimate          N->V       Decimate frames (post field matching filter).
+ T.. lenscorrection    V->V       Rectify the image by correcting for lens distortion.
+ ... delogo            V->V       Remove logo from input video.
+ ... setpts            V->V       Set PTS for the output video frame.
+ ... fade              V->V       Fade in/out input video.
+ T.. atempo            A->A       Adjust audio tempo.
+ T.. afade             A->A       Fade in/out input audio.
+ T.. dynaudnorm        A->A       Dynamic Audio Normalizer.
+ T.. silenceremove     A->A       Remove silence.
+ T.. adeclick          A->A       Remove impulsive noise from input audio.
 ";
 
         let actual = parse_available_filters(stdout);
@@ -276,6 +324,22 @@ Filters:
                 volume: true,
                 stereotools: true,
                 alimiter: true,
+                lut3d: true,
+                cas: true,
+                atadenoise: true,
+                nlmeans: true,
+                deblock: true,
+                fieldmatch: true,
+                decimate: true,
+                lenscorrection: true,
+                delogo: true,
+                setpts: true,
+                fade: true,
+                atempo: true,
+                afade: true,
+                dynaudnorm: true,
+                silenceremove: true,
+                adeclick: true,
             }
         );
     }
@@ -286,6 +350,23 @@ Filters:
 Filters:
  ... not_lutyuv             V->V should not match
  ... deesser_extra      A->A should not match
+ ... not_lut3d          V->V should not match
+ ... lut3d_extra        V->V should not match
+ ... cas_opencl         V->V should not match
+ ... atadenoise_extra   V->V should not match
+ ... nlmeans_opencl     V->V should not match
+ ... deblock_extra      V->V should not match
+ ... fieldmatch_extra   V->V should not match
+ ... decimate_extra     V->V should not match
+ ... lenscorrection_opencl V->V should not match
+ ... delogo_extra       V->V should not match
+ ... setpts_extra       V->V should not match
+ ... fade_extra         V->V should not match
+ ... atempo_extra       A->A should not match
+ ... afade_extra        A->A should not match
+ ... dynaudnorm_extra   A->A should not match
+ ... silenceremove_extra A->A should not match
+ ... adeclick_extra     A->A should not match
 ";
 
         let actual = parse_available_filters(stdout);

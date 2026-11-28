@@ -578,6 +578,11 @@ mod tests {
             flip_vertical: false,
             crop: None,
             overlay: None,
+            lut3d: None,
+            speed: crate::types::FilterValue {
+                enabled: false,
+                value: 100,
+            },
             nvenc_spatial_aq: false,
             nvenc_temporal_aq: false,
             videotoolbox_allow_sw: false,
