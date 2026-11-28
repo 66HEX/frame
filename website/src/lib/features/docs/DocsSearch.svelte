@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -48,7 +47,9 @@
 		loading = true;
 		loadFailed = false;
 		try {
-			searchIndex = (await import('./docs-search-index')).getSearchIndex(sectionId);
+			const response = await fetch(`/${sectionId}/search-index.json`);
+			if (!response.ok) throw new Error(`Search index request failed (${response.status})`);
+			searchIndex = (await response.json()) as DocsSearchIndex;
 		} catch {
 			loadFailed = true;
 		} finally {
@@ -94,11 +95,11 @@
 
 	onMount(() => {
 		window.addEventListener('keydown', handleShortcut);
-		return () => window.removeEventListener('keydown', handleShortcut);
-	});
-
-	afterNavigate(() => {
-		closeForNavigation();
+		document.addEventListener('astro:page-load', closeForNavigation);
+		return () => {
+			window.removeEventListener('keydown', handleShortcut);
+			document.removeEventListener('astro:page-load', closeForNavigation);
+		};
 	});
 </script>
 

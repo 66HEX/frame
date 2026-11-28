@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { Accordion } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeToggle } from '$lib/components/theme-toggle';
@@ -140,7 +139,11 @@
 		}
 	}
 
-	afterNavigate(() => closeMenu());
+	onMount(() => {
+		const handlePageLoad = () => closeMenu();
+		document.addEventListener('astro:page-load', handlePageLoad);
+		return () => document.removeEventListener('astro:page-load', handlePageLoad);
+	});
 	onDestroy(() => {
 		clearTransitionTimer();
 		unlockScroll();

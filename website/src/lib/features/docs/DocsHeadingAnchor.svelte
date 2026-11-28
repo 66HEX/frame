@@ -3,6 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import { ActionTooltip } from '$lib/components/action-tooltip';
 	import { CopyFeedbackIcon } from '$lib/components/copy-feedback';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { buttonVariants } from '$lib/components/ui/button';
 	import { LinkIcon } from '$lib/icons';
 	import { cn } from '$lib/utils';
@@ -48,21 +49,23 @@
 	onDestroy(() => clearTimeout(resetTimer));
 </script>
 
-<ActionTooltip content={tooltipLabel} disableCloseOnTriggerClick>
-	{#snippet trigger({ props })}
-		<button
-			{...props}
-			type="button"
-			class={cn(
-				buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-				'ms-1 align-middle text-muted-foreground opacity-0 transition-[opacity,color,background-color,box-shadow] duration-150 group-hover/heading:opacity-100 hover:text-foreground focus-visible:opacity-100 motion-reduce:transition-none'
-			)}
-			data-copied={copied}
-			aria-label={tooltipLabel}
-			onclick={copyLink}
-		>
-			<CopyFeedbackIcon {copied} idleIcon={LinkIcon} />
-		</button>
-	{/snippet}
-</ActionTooltip>
+<Tooltip.Provider delayDuration={350} skipDelayDuration={100}>
+	<ActionTooltip content={tooltipLabel} disableCloseOnTriggerClick>
+		{#snippet trigger({ props })}
+			<button
+				{...props}
+				type="button"
+				class={cn(
+					buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+					'ms-1 align-middle text-muted-foreground opacity-0 transition-[opacity,color,background-color,box-shadow] duration-150 group-hover/heading:opacity-100 hover:text-foreground focus-visible:opacity-100 motion-reduce:transition-none'
+				)}
+				data-copied={copied}
+				aria-label={tooltipLabel}
+				onclick={copyLink}
+			>
+				<CopyFeedbackIcon {copied} idleIcon={LinkIcon} />
+			</button>
+		{/snippet}
+	</ActionTooltip>
+</Tooltip.Provider>
 <span class="sr-only" role="status" aria-atomic="true">{announcement}</span>

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeToggle } from '$lib/components/theme-toggle';
 	import { cn } from '$lib/utils';
@@ -280,7 +280,10 @@
 		}
 	}
 
-	afterNavigate(closeMenuImmediately);
+	onMount(() => {
+		document.addEventListener('astro:page-load', closeMenuImmediately);
+		return () => document.removeEventListener('astro:page-load', closeMenuImmediately);
+	});
 	onDestroy(clearTimers);
 </script>
 
@@ -291,6 +294,7 @@
 	onpointerdown={handleWindowPointerDown}
 />
 
+<Tooltip.Provider delayDuration={350} skipDelayDuration={100}>
 <!-- Preserve the fixed header's measured 56px footprint in the page flow. -->
 <div class="h-14">
 	<header
@@ -467,6 +471,7 @@
 		{/if}
 	</header>
 </div>
+</Tooltip.Provider>
 
 <style>
 	/* Invisible hover bridges matching Linear's trigger hit areas */

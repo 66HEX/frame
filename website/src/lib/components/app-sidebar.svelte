@@ -1,8 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import type { ComponentProps } from 'svelte';
+	import { onMount, type ComponentProps } from 'svelte';
 	import { siteConfig } from '$lib/site/site';
 	import type { DocsNavigationGroup } from '$lib/content/docs';
 	import SiteBrand from '$lib/components/layout/SiteBrand.svelte';
@@ -16,13 +13,26 @@
 	type Props = ComponentProps<typeof Sidebar.Root> & {
 		groups: readonly DocsNavigationGroup[];
 		section: ContentSectionConfig;
+		sections?: readonly ContentSectionConfig[];
 		ui: SectionUiConfig;
+		pathname?: string;
 	};
 
-	let { ref = $bindable(null), groups, section, ui, ...restProps }: Props = $props();
+	let {
+		ref = $bindable(null),
+		groups,
+		section,
+		sections = [],
+		ui,
+		pathname = '/',
+		...restProps
+	}: Props = $props();
 	const sidebar = Sidebar.useSidebar();
 
-	const currentPathname = $derived(normalizePathname(page.url.pathname));
+	let currentLocation = $state(
+		typeof window !== 'undefined' ? window.location.pathname : pathname
+	);
+	const currentPathname = $derived(normalizePathname(currentLocation));
 	const navigationGroups = $derived(
 		groups.map((group) => ({
 			id: group.id,
@@ -35,12 +45,17 @@
 		}))
 	);
 
-	afterNavigate(() => {
-		if (sidebar.isMobile) sidebar.setOpenMobile(false);
+	onMount(() => {
+		const handlePageLoad = () => {
+			currentLocation = window.location.pathname;
+			if (sidebar.isMobile) sidebar.setOpenMobile(false);
+		};
+		document.addEventListener('astro:page-load', handlePageLoad);
+		return () => document.removeEventListener('astro:page-load', handlePageLoad);
 	});
 
-	function normalizePathname(pathname: string) {
-		const normalized = pathname.replace(/\/+$/, '');
+	function normalizePathname(value: string) {
+		const normalized = value.replace(/\/+$/, '');
 		return normalized || '/';
 	}
 </script>
@@ -55,7 +70,7 @@
 					tooltipContent={siteConfig.name}
 				>
 					{#snippet child({ props })}
-						<a {...props} href={resolve('/')} aria-label="Frame home">
+						<a {...props} href="/" aria-label="Frame home">
 							<SiteBrand />
 						</a>
 					{/snippet}
@@ -64,7 +79,7 @@
 		</Sidebar.Menu>
 	</Sidebar.Header>
 
-	<ViewSwitcher {section} />
+	<ViewSwitcher {section} {sections} />
 
 	<Sidebar.Content
 		style="mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, black 16px, black calc(100% - 16px), transparent);"
@@ -74,20 +89,24 @@
 	</Sidebar.Content>
 	{#if ui.sidebar.showRepositoryLink && siteConfig.links.github}
 		<Sidebar.Footer>
-			<Sidebar.Menu
-				><Sidebar.MenuItem
-					><Sidebar.MenuButton>
-						{#snippet child({ props })}<a
+			<Sidebar.Menu>
+				<Sidebar.MenuItem>
+					<Sidebar.MenuButton>
+						{#snippet child({ props })}
+							<a
 								{...props}
 								href={siteConfig.links.github}
 								target="_blank"
 								rel="noopener noreferrer"
-								><GitHubIcon size={18} aria-hidden="true" /><span>{ui.sidebar.repositoryLabel}</span
-								><span class="sr-only">{ui.pageActions.newTabHint}</span></a
-							>{/snippet}
-					</Sidebar.MenuButton></Sidebar.MenuItem
-				></Sidebar.Menu
-			>
+							>
+								<GitHubIcon size={18} aria-hidden="true" />
+								<span>{ui.sidebar.repositoryLabel}</span>
+								<span class="sr-only">{ui.pageActions.newTabHint}</span>
+							</a>
+						{/snippet}
+					</Sidebar.MenuButton>
+				</Sidebar.MenuItem>
+			</Sidebar.Menu>
 		</Sidebar.Footer>
 	{/if}
 </Sidebar.Root>
