@@ -7,6 +7,7 @@ yarn.lock
 # build artifacts
 dist
 build
+.astro
 .svelte-kit
 .turbo
 .wrangler
