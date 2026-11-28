@@ -100,7 +100,7 @@ jobs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-v1-linux-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/**') }}
+        key: cargo-v1-linux-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
         restore-keys: cargo-v1-linux-ci-${{ runner.os }}-${{ runner.arch }}-
     - name: steps::media_sdk_cache_key
       id: sdk-cache-key
@@ -244,7 +244,7 @@ jobs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-v1-macos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/**') }}
+        key: cargo-v1-macos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
         restore-keys: cargo-v1-macos-${{ runner.os }}-${{ runner.arch }}-
     - name: steps::media_sdk_cache_key
       id: sdk-cache-key
@@ -357,7 +357,7 @@ jobs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-v1-windows-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/**') }}
+        key: cargo-v1-windows-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
         restore-keys: cargo-v1-windows-${{ runner.os }}-${{ runner.arch }}-
     - name: steps::media_sdk_cache_key
       id: sdk-cache-key
@@ -491,7 +491,7 @@ jobs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-v1-other-${{ matrix.os }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/**') }}
+        key: cargo-v1-other-${{ matrix.os }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
         restore-keys: cargo-v1-other-${{ matrix.os }}-${{ runner.os }}-${{ runner.arch }}-
     - name: steps::media_sdk_cache_key
       id: sdk-cache-key

@@ -2294,7 +2294,7 @@ fn restore_cargo_cache_step(job_key: &str) -> String {
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-        key: cargo-v1-{job_key}-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-${{{{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/**') }}}}
+        key: cargo-v1-{job_key}-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-${{{{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}}}
         restore-keys: cargo-v1-{job_key}-${{{{ runner.os }}}}-${{{{ runner.arch }}}}-"
     )
 }
@@ -5374,6 +5374,14 @@ mod tests {
             assert!(
                 job.contains("github.event_name == 'push' && github.ref == 'refs/heads/master'"),
                 "cargo cache save must only run on master pushes in {job_name}"
+            );
+            assert!(
+                !job.contains("'vendor/gpui-ce/**'"),
+                "{job_name} must exclude symlinked vendor/gpui-ce/tooling paths from hashFiles"
+            );
+            assert!(
+                job.contains("'vendor/gpui-ce/crates/**'"),
+                "{job_name} must hash vendor/gpui-ce/crates/**"
             );
         }
     }
