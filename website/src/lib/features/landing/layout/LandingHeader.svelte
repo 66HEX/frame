@@ -32,14 +32,18 @@
 	let popupState = $state<'closed' | 'open' | 'closing'>('closed');
 	let popupEntered = $state(false);
 	let popupHeight = $state<number | null>(null);
+	let cardHeight = $state<number | null>(null);
 	let popupTransitionsEnabled = $state(false);
 	let scrollY = $state(0);
 
 	let headerEl = $state<HTMLElement | null>(null);
 	let popupEl = $state<HTMLDivElement | null>(null);
-	let activePanelEl = $state<HTMLDivElement | null>(null);
+	let trayEl = $state<HTMLDivElement | null>(null);
+	let cardEl = $state<HTMLDivElement | null>(null);
+	let activeItemsEl = $state<HTMLDivElement | null>(null);
+	let activeFooterEl = $state<HTMLDivElement | null>(null);
 	let triggerEls: Partial<Record<MenuId, HTMLButtonElement>> = {};
-	const cachedHeights: Partial<Record<MenuId, number>> = {};
+	const cachedHeights: Partial<Record<MenuId, { popup: number; card: number }>> = {};
 
 	let closeDelayTimer: ReturnType<typeof setTimeout> | undefined;
 	let switchAnimTimer: ReturnType<typeof setTimeout> | undefined;
@@ -68,18 +72,41 @@
 		closeDelayTimer = undefined;
 	}
 
+	function getTransformScaleY(el: HTMLElement): number {
+		const { transform } = getComputedStyle(el);
+		if (!transform || transform === 'none' || typeof DOMMatrixReadOnly === 'undefined') return 1;
+		return new DOMMatrixReadOnly(transform).d || 1;
+	}
+
+	function sumVerticalStyle(el: HTMLElement, propA: 'borderTopWidth' | 'paddingTop', propB: 'borderBottomWidth' | 'paddingBottom'): number {
+		const style = getComputedStyle(el);
+		return (Number.parseFloat(style[propA]) || 0) + (Number.parseFloat(style[propB]) || 0);
+	}
+
 	$effect(() => {
 		const menu = activeMenu;
 		const state = popupState;
-		const panel = activePanelEl;
-		if (!menu || state === 'closed' || !panel) return;
+		const itemsEl = activeItemsEl;
+		const card = cardEl;
+		const tray = trayEl;
+		const footerEl = activeFooterEl;
+		if (!menu || state === 'closed' || !itemsEl || !card || !tray || !popupEl) return;
 
-		const nextHeight = panel.offsetHeight;
-		cachedHeights[menu] = nextHeight;
+		// Normalize by popup's active scale() (e.g. 0.98 before entrance) so cached layout heights stay exact.
+		const scaleY = getTransformScaleY(popupEl);
+		const cardBorderY = sumVerticalStyle(card, 'borderTopWidth', 'borderBottomWidth');
+		const trayPaddingY = sumVerticalStyle(tray, 'paddingTop', 'paddingBottom');
+		const nextCardHeight = itemsEl.getBoundingClientRect().height / scaleY + cardBorderY;
+		const footerHeight = footerEl ? footerEl.getBoundingClientRect().height / scaleY : 0;
+		const nextPopupHeight = trayPaddingY + nextCardHeight + footerHeight;
+		cachedHeights[menu] = { popup: nextPopupHeight, card: nextCardHeight };
 
-		const wasUnmeasured = untrack(() => popupHeight === null);
-		if (untrack(() => popupHeight) !== nextHeight) {
-			popupHeight = nextHeight;
+		const wasUnmeasured = untrack(() => popupHeight === null || cardHeight === null);
+		if (untrack(() => cardHeight) !== nextCardHeight) {
+			cardHeight = nextCardHeight;
+		}
+		if (untrack(() => popupHeight) !== nextPopupHeight) {
+			popupHeight = nextPopupHeight;
 		}
 
 		if (wasUnmeasured || !untrack(() => popupEntered)) {
@@ -93,9 +120,10 @@
 				} else if (typeof requestAnimationFrame !== 'undefined') {
 					if (enterRaf !== undefined) cancelAnimationFrame(enterRaf);
 					enterRaf = requestAnimationFrame(() => {
+						enterRaf = undefined;
+						if (!popupEl || popupState !== 'open') return;
 						popupTransitionsEnabled = true;
 						popupEntered = true;
-						enterRaf = undefined;
 					});
 				}
 			});
@@ -134,7 +162,8 @@
 
 		const cached = cachedHeights[value];
 		if (cached !== undefined) {
-			popupHeight = cached;
+			popupHeight = cached.popup;
+			cardHeight = cached.card;
 		}
 
 		activeMenu = value;
@@ -153,6 +182,7 @@
 		popupState = 'closed';
 		popupEntered = false;
 		popupHeight = null;
+		cardHeight = null;
 		popupTransitionsEnabled = false;
 	}
 
@@ -166,6 +196,11 @@
 			closeMenuImmediately();
 			if (options?.restoreFocus) closingTrigger?.focus();
 			return;
+		}
+
+		if (enterRaf !== undefined && typeof cancelAnimationFrame !== 'undefined') {
+			cancelAnimationFrame(enterRaf);
+			enterRaf = undefined;
 		}
 
 		popupState = 'closing';
@@ -355,31 +390,74 @@
 							if (event.pointerType === 'mouse') scheduleClose();
 						}}
 					>
-						<div class="relative w-full">
-							{#if exitingMenu}
-								{#key `exit-${exitingMenu}`}
+						<div bind:this={trayEl} class="w-full p-1">
+							<!-- Keep one persistent card surface across menu switches so crossfading panels do not expose bg-muted. -->
+							<div
+								bind:this={cardEl}
+								class={cn(
+									'relative overflow-hidden rounded-lg border border-border bg-card',
+									popupTransitionsEnabled && 'linear-nav-card-transitions'
+								)}
+								style:height={cardHeight !== null ? `${cardHeight}px` : undefined}
+							>
+								{#if exitingMenu}
+									{#key `exit-${exitingMenu}`}
+										<div
+											aria-hidden="true"
+											inert
+											data-ending-style=""
+											data-activation-direction={switchDirection ?? undefined}
+											class="linear-nav-content pointer-events-none absolute inset-x-0 top-0"
+											onanimationend={handleExitingAnimationEnd}
+										>
+											<HeaderMenuContent menu={exitingMenu} part="items" />
+										</div>
+									{/key}
+								{/if}
+								{#key `active-${activeMenu}`}
+									<div
+										bind:this={activeItemsEl}
+										data-open=""
+										data-activation-direction={switchDirection ?? undefined}
+										class="linear-nav-content relative"
+									>
+										<HeaderMenuContent
+											menu={activeMenu}
+											part="items"
+											onNavigate={closeMenuImmediately}
+										/>
+									</div>
+								{/key}
+							</div>
+							{#if exitingMenu === 'product'}
+								{#key `exit-footer-${exitingMenu}`}
 									<div
 										aria-hidden="true"
 										inert
 										data-ending-style=""
 										data-activation-direction={switchDirection ?? undefined}
-										class="linear-nav-content pointer-events-none absolute inset-x-0 top-0"
-										onanimationend={handleExitingAnimationEnd}
+										class="linear-nav-content pointer-events-none pt-1"
 									>
-										<HeaderMenuContent menu={exitingMenu} />
+										<HeaderMenuContent menu="product" part="footer" />
 									</div>
 								{/key}
 							{/if}
-							{#key `active-${activeMenu}`}
-								<div
-									bind:this={activePanelEl}
-									data-open=""
-									data-activation-direction={switchDirection ?? undefined}
-									class="linear-nav-content relative"
-								>
-									<HeaderMenuContent menu={activeMenu} onNavigate={closeMenuImmediately} />
-								</div>
-							{/key}
+							{#if activeMenu === 'product'}
+								{#key `active-footer-${activeMenu}`}
+									<div
+										bind:this={activeFooterEl}
+										data-open=""
+										data-activation-direction={switchDirection ?? undefined}
+										class="linear-nav-content pt-1"
+									>
+										<HeaderMenuContent
+											menu="product"
+											part="footer"
+											onNavigate={closeMenuImmediately}
+										/>
+									</div>
+								{/key}
+							{/if}
 						</div>
 					</div>
 				</div>
@@ -426,11 +504,17 @@
 			height 220ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
 	}
 
+	.linear-nav-card-transitions {
+		transition: height 220ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
 		.linear-nav-content[data-activation-direction] {
 			--duration: 180ms;
 			--anim-amount: 48px;
+			--blur-amount: 6px;
 			animation: var(--duration) cubic-bezier(0.455, 0.03, 0.515, 0.955) both;
+			will-change: opacity, filter;
 		}
 
 		.linear-nav-content[data-activation-direction]
@@ -477,7 +561,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.linear-nav-popup-transitions {
+		.linear-nav-popup-transitions,
+		.linear-nav-card-transitions {
 			transition: none;
 		}
 	}
@@ -485,18 +570,22 @@
 	@keyframes linear-fade-in {
 		0% {
 			opacity: 0;
+			filter: blur(var(--blur-amount));
 		}
 		to {
 			opacity: 1;
+			filter: blur(0px);
 		}
 	}
 
 	@keyframes linear-fade-out {
 		0% {
 			opacity: 1;
+			filter: blur(0px);
 		}
 		to {
 			opacity: 0;
+			filter: blur(var(--blur-amount));
 		}
 	}
 

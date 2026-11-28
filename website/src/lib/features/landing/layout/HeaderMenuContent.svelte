@@ -13,10 +13,12 @@
 	let {
 		menu,
 		mobile = false,
+		part = 'all',
 		onNavigate
 	}: {
 		menu: 'product' | 'resources';
 		mobile?: boolean;
+		part?: 'all' | 'items' | 'footer';
 		onNavigate?: () => void;
 	} = $props();
 
@@ -108,6 +110,66 @@
 	</li>
 {/snippet}
 
+{#snippet desktopItems()}
+	<div
+		class="linear-sub-items grid gap-x-6 p-4"
+		style:grid-template-columns="244px 244px 192px"
+	>
+		{#if menu === 'product'}
+			<ul aria-label="Media" class="linear-nav-column relative flex flex-col gap-0.5">
+				{#each mediaLinks as item (item.href)}
+					{@render desktopRichLink(item)}
+				{/each}
+			</ul>
+			<ul aria-label="Tools" class="linear-nav-column relative flex flex-col gap-0.5">
+				{#each toolLinks as item (item.href)}
+					{@render desktopRichLink(item)}
+				{/each}
+			</ul>
+			<ul aria-label="More features" class="linear-nav-column relative flex flex-col gap-0.5 pt-1">
+				{#each productSecondaryLinks as item (item.href)}
+					{@render desktopCompactLink(item)}
+				{/each}
+			</ul>
+		{:else}
+			<ul aria-label="Get started" class="linear-nav-column relative flex flex-col gap-0.5">
+				{#each resourceLeftLinks as item (item.href)}
+					{@render desktopRichLink(item)}
+				{/each}
+			</ul>
+			<ul aria-label="Documentation" class="linear-nav-column relative flex flex-col gap-0.5">
+				{#each resourceMiddleLinks as item (item.href)}
+					{@render desktopRichLink(item)}
+				{/each}
+			</ul>
+			<ul aria-label="Project" class="linear-nav-column relative flex flex-col gap-0.5 pt-1">
+				{#each projectLinks as item (item.href)}
+					{@render desktopCompactLink(item)}
+				{/each}
+			</ul>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet desktopFooter()}
+	<div class="linear-content-footer flex overflow-hidden rounded-lg">
+		<a
+			href={releaseUrl}
+			class={`flex min-w-0 flex-1 items-center justify-between gap-6 rounded-lg px-8 py-4 text-mini transition-[background-color] duration-120 ease-out hover:bg-foreground/[0.04] ${focusClass}`}
+			onclick={() => onNavigate?.()}
+		>
+			<span class="flex min-w-0 items-center gap-2">
+				<span class="font-medium text-foreground">New</span>
+				<span class="truncate text-muted-foreground">What’s new in Frame</span>
+			</span>
+			<span class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+				<span>Read release notes</span>
+				<ArrowRightIcon class="size-3.5 text-muted-foreground/75" aria-hidden="true" />
+			</span>
+		</a>
+	</div>
+{/snippet}
+
 {#if mobile}
 	<div class="pb-3">
 		<ul aria-label={menu === 'product' ? 'Media' : 'Get started'}>
@@ -124,64 +186,20 @@
 			</ul>
 		{/if}
 	</div>
+{:else if part === 'items'}
+	{@render desktopItems()}
+{:else if part === 'footer'}
+	{#if menu === 'product'}
+		{@render desktopFooter()}
+	{/if}
 {:else}
 	<div class="p-1">
 		<div class="rounded-lg border border-border bg-card">
-			<div
-				class="linear-sub-items grid gap-x-6 p-4"
-				style:grid-template-columns="244px 244px 192px"
-			>
-				{#if menu === 'product'}
-					<ul aria-label="Media" class="linear-nav-column relative flex flex-col gap-0.5">
-						{#each mediaLinks as item (item.href)}
-							{@render desktopRichLink(item)}
-						{/each}
-					</ul>
-					<ul aria-label="Tools" class="linear-nav-column relative flex flex-col gap-0.5">
-						{#each toolLinks as item (item.href)}
-							{@render desktopRichLink(item)}
-						{/each}
-					</ul>
-					<ul aria-label="More features" class="linear-nav-column relative flex flex-col gap-0.5 pt-1">
-						{#each productSecondaryLinks as item (item.href)}
-							{@render desktopCompactLink(item)}
-						{/each}
-					</ul>
-				{:else}
-					<ul aria-label="Get started" class="linear-nav-column relative flex flex-col gap-0.5">
-						{#each resourceLeftLinks as item (item.href)}
-							{@render desktopRichLink(item)}
-						{/each}
-					</ul>
-					<ul aria-label="Documentation" class="linear-nav-column relative flex flex-col gap-0.5">
-						{#each resourceMiddleLinks as item (item.href)}
-							{@render desktopRichLink(item)}
-						{/each}
-					</ul>
-					<ul aria-label="Project" class="linear-nav-column relative flex flex-col gap-0.5 pt-1">
-						{#each projectLinks as item (item.href)}
-							{@render desktopCompactLink(item)}
-						{/each}
-					</ul>
-				{/if}
-			</div>
+			{@render desktopItems()}
 		</div>
 		{#if menu === 'product'}
-			<div class="linear-content-footer mt-1 flex overflow-hidden rounded-lg">
-				<a
-					href={releaseUrl}
-					class={`flex min-w-0 flex-1 items-center justify-between gap-6 rounded-lg px-8 py-4 text-mini transition-[background-color] duration-120 ease-out hover:bg-foreground/[0.04] ${focusClass}`}
-					onclick={() => onNavigate?.()}
-				>
-					<span class="flex min-w-0 items-center gap-2">
-						<span class="font-medium text-foreground">New</span>
-						<span class="truncate text-muted-foreground">What’s new in Frame</span>
-					</span>
-					<span class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-						<span>Read release notes</span>
-						<ArrowRightIcon class="size-3.5 text-muted-foreground/75" aria-hidden="true" />
-					</span>
-				</a>
+			<div class="pt-1">
+				{@render desktopFooter()}
 			</div>
 		{/if}
 	</div>
