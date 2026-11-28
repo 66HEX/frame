@@ -2351,7 +2351,7 @@ fn ci_xtask_steps() -> String {
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \\
           --output target/tools/cargo-deny.tar.gz \\
-          https://github.com/EmbarkStudios/cargo-deny/releases/download/v__CARGO_DENY_VERSION__/cargo-deny-__CARGO_DENY_VERSION__-x86_64-unknown-linux-musl.tar.gz
+          https://github.com/EmbarkStudios/cargo-deny/releases/download/__CARGO_DENY_VERSION__/cargo-deny-__CARGO_DENY_VERSION__-x86_64-unknown-linux-musl.tar.gz
         echo '__CARGO_DENY_LINUX_X86_64_SHA256__  target/tools/cargo-deny.tar.gz' | sha256sum --check --strict
         tar --extract --gzip --file target/tools/cargo-deny.tar.gz --directory target/tools \\
           --strip-components=1 cargo-deny-__CARGO_DENY_VERSION__-x86_64-unknown-linux-musl/cargo-deny
@@ -5327,6 +5327,9 @@ mod tests {
         let ci = ci_workflow();
         assert!(!ci.contains("cargo install cargo-deny"));
         assert!(!ci.contains("cargo install cargo-audit"));
+        assert!(ci.contains(&format!(
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/{CARGO_DENY_VERSION}/cargo-deny-{CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+        )));
         assert!(ci.contains(CARGO_DENY_LINUX_X86_64_SHA256));
         assert!(ci.contains(CARGO_AUDIT_LINUX_X86_64_SHA256));
 

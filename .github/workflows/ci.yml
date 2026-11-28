@@ -136,7 +136,7 @@ jobs:
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
           --output target/tools/cargo-deny.tar.gz \
-          https://github.com/EmbarkStudios/cargo-deny/releases/download/v0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz
+          https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz
         echo '9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f  target/tools/cargo-deny.tar.gz' | sha256sum --check --strict
         tar --extract --gzip --file target/tools/cargo-deny.tar.gz --directory target/tools \
           --strip-components=1 cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny
