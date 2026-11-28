@@ -149,10 +149,10 @@ jobs:
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
           --output target/tools/cargo-audit.tgz \
-          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-gnu-v0.22.2.tgz
-        echo 'ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39  target/tools/cargo-audit.tgz' | sha256sum --check --strict
+          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-musl-v0.22.2.tgz
+        echo '7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428  target/tools/cargo-audit.tgz' | sha256sum --check --strict
         tar --extract --gzip --file target/tools/cargo-audit.tgz --directory target/tools \
-          --strip-components=1 cargo-audit-x86_64-unknown-linux-gnu-v0.22.2/cargo-audit
+          --strip-components=1 cargo-audit-x86_64-unknown-linux-musl-v0.22.2/cargo-audit
     - name: security::cargo_audit
       if: needs.changes.outputs.native == 'true'
       run: |

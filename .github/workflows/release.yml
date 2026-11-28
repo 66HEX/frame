@@ -593,10 +593,10 @@ jobs:
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
           --output target/tools/cargo-cyclonedx.tar.xz \
-          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz
-        echo 'fb8dbee9f182173e062a64a387b21a0badc6fab8b2abf9294973f012972bf6d8  target/tools/cargo-cyclonedx.tar.xz' | sha256sum --check --strict
+          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz
+        echo '9bd3e599314f50810c9d98b8b68a617ff9d3cc20873968d90b29d121f6b226ff  target/tools/cargo-cyclonedx.tar.xz' | sha256sum --check --strict
         tar --extract --xz --file target/tools/cargo-cyclonedx.tar.xz --directory target/tools \
-          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-gnu/cargo-cyclonedx
+          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-musl/cargo-cyclonedx
         PATH="$PWD/target/tools:$PATH" cargo cyclonedx \
           --manifest-path frame-app/Cargo.toml \
           --format json \

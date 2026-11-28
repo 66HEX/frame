@@ -38,10 +38,10 @@ const CARGO_DENY_LINUX_X86_64_SHA256: &str =
     "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f";
 const CARGO_AUDIT_VERSION: &str = "0.22.2";
 const CARGO_AUDIT_LINUX_X86_64_SHA256: &str =
-    "ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39";
+    "7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428";
 const CARGO_CYCLONEDX_VERSION: &str = "0.5.9";
 const CARGO_CYCLONEDX_LINUX_X86_64_SHA256: &str =
-    "fb8dbee9f182173e062a64a387b21a0badc6fab8b2abf9294973f012972bf6d8";
+    "9bd3e599314f50810c9d98b8b68a617ff9d3cc20873968d90b29d121f6b226ff";
 const INNO_SETUP_VERSION: &str = "6.7.1";
 const NIX_VERSION: &str = "2.35.6";
 const APPIMAGETOOL_VERSION: &str = "1.9.1";
@@ -2362,10 +2362,10 @@ fn ci_xtask_steps() -> String {
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \\
           --output target/tools/cargo-audit.tgz \\
-          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v__CARGO_AUDIT_VERSION__/cargo-audit-x86_64-unknown-linux-gnu-v__CARGO_AUDIT_VERSION__.tgz
+          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v__CARGO_AUDIT_VERSION__/cargo-audit-x86_64-unknown-linux-musl-v__CARGO_AUDIT_VERSION__.tgz
         echo '__CARGO_AUDIT_LINUX_X86_64_SHA256__  target/tools/cargo-audit.tgz' | sha256sum --check --strict
         tar --extract --gzip --file target/tools/cargo-audit.tgz --directory target/tools \\
-          --strip-components=1 cargo-audit-x86_64-unknown-linux-gnu-v__CARGO_AUDIT_VERSION__/cargo-audit
+          --strip-components=1 cargo-audit-x86_64-unknown-linux-musl-v__CARGO_AUDIT_VERSION__/cargo-audit
     - name: security::cargo_audit
       run: |
         PATH=\"$PWD/target/tools:$PATH\" cargo audit --deny unmaintained --deny unsound --no-yanked \\
@@ -3593,10 +3593,10 @@ __RESTORE_MEDIA_SDK_CACHE__
         mkdir -p target/tools
         curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
           --output target/tools/cargo-cyclonedx.tar.xz \
-          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-__CARGO_CYCLONEDX_VERSION__/cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz
+          https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-__CARGO_CYCLONEDX_VERSION__/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz
         echo '__CARGO_CYCLONEDX_LINUX_X86_64_SHA256__  target/tools/cargo-cyclonedx.tar.xz' | sha256sum --check --strict
         tar --extract --xz --file target/tools/cargo-cyclonedx.tar.xz --directory target/tools \
-          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-gnu/cargo-cyclonedx
+          --strip-components=1 cargo-cyclonedx-x86_64-unknown-linux-musl/cargo-cyclonedx
         PATH="$PWD/target/tools:$PATH" cargo cyclonedx \
           --manifest-path frame-app/Cargo.toml \
           --format json \
@@ -5330,11 +5330,15 @@ mod tests {
         assert!(ci.contains(&format!(
             "https://github.com/EmbarkStudios/cargo-deny/releases/download/{CARGO_DENY_VERSION}/cargo-deny-{CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
         )));
+        assert!(ci.contains(&format!(
+            "cargo-audit-x86_64-unknown-linux-musl-v{CARGO_AUDIT_VERSION}.tgz"
+        )));
         assert!(ci.contains(CARGO_DENY_LINUX_X86_64_SHA256));
         assert!(ci.contains(CARGO_AUDIT_LINUX_X86_64_SHA256));
 
         let release = release_workflow();
         assert!(!release.contains("cargo install cargo-cyclonedx"));
+        assert!(release.contains("cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz"));
         assert!(release.contains(CARGO_CYCLONEDX_LINUX_X86_64_SHA256));
     }
 
