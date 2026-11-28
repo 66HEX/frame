@@ -4,8 +4,8 @@ use crate::{
     error::ConversionError,
     media_rules::{container_supports_audio, is_image_container},
     types::{
-        AudioFiltersConfig, ConversionConfig, DeinterlaceMode, FilterStrength, FilterValue,
-        VideoFiltersConfig,
+        AudioFiltersConfig, ConversionConfig, DeinterlaceMode, DenoiseMode, FilterStrength,
+        FilterValue, SharpenMode, VideoFiltersConfig,
     },
 };
 
@@ -17,7 +17,7 @@ pub fn format_filter_float(value: f64) -> String {
 
 /// Returns true when any video/image effect is active.
 #[must_use]
-pub fn has_active_video_filters(filters: &VideoFiltersConfig) -> bool {
+pub const fn has_active_video_filters(filters: &VideoFiltersConfig) -> bool {
     let color = filters.color;
     color.brightness.enabled
         || color.contrast.enabled
@@ -30,9 +30,21 @@ pub fn has_active_video_filters(filters: &VideoFiltersConfig) -> bool {
         || filters.stabilization_enabled
         || filters.denoise_enabled
         || filters.deband.enabled
+        || filters.deblock.enabled
         || filters.vignette.enabled
         || filters.grayscale
-        || filters.deinterlace != DeinterlaceMode::Off
+        || !matches!(filters.deinterlace, DeinterlaceMode::Off)
+        || filters.detelecine_enabled
+        || filters.lens_correction.enabled
+        || filters.delogo.enabled
+        || filters.fade_in_tenths.enabled
+        || filters.fade_out_tenths.enabled
+}
+
+/// Returns true when an external 3D LUT is enabled.
+#[must_use]
+pub fn has_active_lut3d(config: &ConversionConfig) -> bool {
+    config.lut3d.as_ref().is_some_and(|lut| lut.enabled)
 }
 
 /// Returns true when any audio effect beyond legacy volume/normalize is active.
@@ -57,9 +69,88 @@ pub fn has_active_audio_filters(config: &ConversionConfig) -> bool {
         || has_active_audio_effect_filters(&config.audio_filters)
 }
 
+/// Builds radial lens distortion correction when enabled and non-neutral.
+#[must_use]
+pub fn build_lens_correction_filter(config: &VideoFiltersConfig) -> Option<String> {
+    let lens = config.lens_correction;
+    if !lens.enabled || (lens.k1 == 0 && lens.k2 == 0) {
+        return None;
+    }
+    Some(format!(
+        "lenscorrection=cx={}:cy={}:k1={}:k2={}:i=bilinear",
+        format_filter_float(0.5),
+        format_filter_float(0.5),
+        format_filter_float(f64::from(lens.k1) / 100.0),
+        format_filter_float(f64::from(lens.k2) / 100.0),
+    ))
+}
+
+/// Builds a clamped `delogo` filter string within `frame_dimensions` (post-crop).
+#[must_use]
+pub fn build_delogo_filter(
+    config: &ConversionConfig,
+    frame_dimensions: Option<(u32, u32)>,
+) -> Option<String> {
+    let delogo = config.video_filters.delogo;
+    if !delogo.enabled || delogo.width == 0 || delogo.height == 0 {
+        return None;
+    }
+    let (x, y, w, h) = match frame_dimensions {
+        Some((fw, fh)) => {
+            if fw < 3 || fh < 3 {
+                return None;
+            }
+            let x = delogo.x.clamp(1, fw - 2);
+            let y = delogo.y.clamp(1, fh - 2);
+            let w = delogo.width.clamp(1, fw - 1 - x);
+            let h = delogo.height.clamp(1, fh - 1 - y);
+            (x, y, w, h)
+        }
+        None => (
+            delogo.x.max(1),
+            delogo.y.max(1),
+            delogo.width.max(1),
+            delogo.height.max(1),
+        ),
+    };
+    Some(format!("delogo=x={x}:y={y}:w={w}:h={h}"))
+}
+
+/// Builds a `lut3d` filter for an enabled external `.cube` LUT file.
+#[must_use]
+pub fn build_lut3d_filter(config: &ConversionConfig) -> Option<String> {
+    let lut = config.lut3d.as_ref().filter(|lut| lut.enabled)?;
+    let path = lut.path.trim();
+    if path.is_empty() {
+        return None;
+    }
+    let escaped = crate::filters::escape_filter_option_value(path);
+    Some(format!(
+        "lut3d=file={escaped}:interp={}",
+        lut.interpolation.as_ffmpeg_str()
+    ))
+}
+
 /// Builds filters that must run before resolution scaling.
 #[must_use]
 pub fn build_video_pre_scale_filters(config: &VideoFiltersConfig, is_image: bool) -> Vec<String> {
+    build_video_pre_scale_filters_inner(config, None, is_image)
+}
+
+/// Builds pre-scale filters including any configured external 3D LUT.
+#[must_use]
+pub fn build_video_pre_scale_filters_for_config(
+    config: &ConversionConfig,
+    is_image: bool,
+) -> Vec<String> {
+    build_video_pre_scale_filters_inner(&config.video_filters, build_lut3d_filter(config), is_image)
+}
+
+fn build_video_pre_scale_filters_inner(
+    config: &VideoFiltersConfig,
+    lut3d_filter: Option<String>,
+    is_image: bool,
+) -> Vec<String> {
     let mut filters = Vec::new();
 
     if let Some(lut) = build_color_lut_filter(config) {
@@ -76,8 +167,18 @@ pub fn build_video_pre_scale_filters(config: &VideoFiltersConfig, is_image: bool
             format_filter_float(1.0)
         ));
     }
-    if config.denoise_enabled {
-        filters.push(build_denoise_filter(config.denoise_strength, is_image));
+    if let Some(lut3d) = lut3d_filter {
+        filters.push(lut3d);
+    }
+    if config.denoise_enabled
+        && let Some(denoise) =
+            build_denoise_filter(config.denoise_mode, config.denoise_strength, is_image)
+    {
+        filters.push(denoise);
+    }
+    if config.detelecine_enabled && !is_image {
+        filters.push("fieldmatch".to_string());
+        filters.push("decimate".to_string());
     }
     if matches!(
         config.deinterlace,
@@ -95,6 +196,9 @@ pub fn build_video_pre_scale_filters(config: &VideoFiltersConfig, is_image: bool
     if config.stabilization_enabled && !is_image {
         filters.push("deshake=rx=16:ry=16:edge=mirror".to_string());
     }
+    if config.deblock.enabled {
+        filters.push(build_deblock_filter(config.deblock.value));
+    }
 
     filters
 }
@@ -105,11 +209,21 @@ pub fn build_video_post_scale_filters(config: &VideoFiltersConfig) -> Vec<String
     let mut filters = Vec::new();
 
     if config.sharpen.enabled {
-        filters.push(format!(
-            "unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={}:chroma_amount={}",
-            format_filter_float(f64::from(config.sharpen.value) / 40.0),
-            format_filter_float(0.0)
-        ));
+        match config.sharpen_mode {
+            SharpenMode::Standard => {
+                filters.push(format!(
+                    "unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={}:chroma_amount={}",
+                    format_filter_float(f64::from(config.sharpen.value) / 40.0),
+                    format_filter_float(0.0)
+                ));
+            }
+            SharpenMode::Adaptive => {
+                filters.push(format!(
+                    "cas=strength={}",
+                    format_filter_float(f64::from(config.sharpen.value) / 100.0)
+                ));
+            }
+        }
     }
     if config.gaussian_blur.enabled {
         filters.push(format!(
@@ -235,14 +349,16 @@ pub fn validate_media_filters(config: &ConversionConfig) -> Result<(), Conversio
     let is_image = is_image_container(&config.container);
     let supports_audio = container_supports_audio(&config.container);
 
-    if (config.copies_video() && has_active_video_filters(&config.video_filters))
+    let has_visual_filters =
+        has_active_video_filters(&config.video_filters) || has_active_lut3d(config);
+    if (config.copies_video() && has_visual_filters)
         || (config.copies_audio() && has_active_audio_filters(config))
     {
         return Err(ConversionError::InvalidInput(
             "Media filters require re-encode mode; disable filters before stream copy".to_string(),
         ));
     }
-    if is_audio_only && has_active_video_filters(&config.video_filters) {
+    if is_audio_only && has_visual_filters {
         return Err(ConversionError::InvalidInput(
             "Video filters cannot be used with audio-only output".to_string(),
         ));
@@ -257,10 +373,38 @@ pub fn validate_media_filters(config: &ConversionConfig) -> Result<(), Conversio
             "Deinterlace cannot be used for image output".to_string(),
         ));
     }
+    if is_image && config.video_filters.detelecine_enabled {
+        return Err(ConversionError::InvalidInput(
+            "Detelecine requires video output".to_string(),
+        ));
+    }
+    if config.video_filters.detelecine_enabled
+        && config.video_filters.deinterlace == DeinterlaceMode::On
+    {
+        return Err(ConversionError::InvalidInput(
+            "Detelecine cannot be combined with forced Deinterlace On".to_string(),
+        ));
+    }
+    if is_image
+        && config.video_filters.denoise_enabled
+        && config.video_filters.denoise_mode == DenoiseMode::Temporal
+    {
+        return Err(ConversionError::InvalidInput(
+            "Temporal denoise requires video output".to_string(),
+        ));
+    }
 
     if is_image && config.video_filters.stabilization_enabled {
         return Err(ConversionError::InvalidInput(
             "Stabilization requires video output".to_string(),
+        ));
+    }
+    if let Some(lut) = &config.lut3d
+        && lut.enabled
+        && lut.path.trim().is_empty()
+    {
+        return Err(ConversionError::InvalidInput(
+            "3D LUT file path cannot be empty".to_string(),
         ));
     }
 
@@ -321,7 +465,19 @@ fn build_color_lut_filter(config: &VideoFiltersConfig) -> Option<String> {
     Some(format!("lutyuv=y='{y}':u='{chroma}':v='{chroma}':a=val"))
 }
 
-fn build_denoise_filter(strength: FilterStrength, is_image: bool) -> String {
+fn build_denoise_filter(
+    mode: DenoiseMode,
+    strength: FilterStrength,
+    is_image: bool,
+) -> Option<String> {
+    match mode {
+        DenoiseMode::Standard => Some(build_hqdn3d_filter(strength, is_image)),
+        DenoiseMode::Temporal => (!is_image).then(|| build_atadenoise_filter(strength).to_string()),
+        DenoiseMode::HighQuality => Some(build_nlmeans_filter(strength)),
+    }
+}
+
+fn build_hqdn3d_filter(strength: FilterStrength, is_image: bool) -> String {
     let (luma_spatial, chroma_spatial, luma_tmp, chroma_tmp) = match strength {
         FilterStrength::Low => (1.5, 1.0, 3.0, 2.0),
         FilterStrength::Medium => (3.0, 2.25, 6.0, 4.5),
@@ -339,6 +495,39 @@ fn build_denoise_filter(strength: FilterStrength, is_image: bool) -> String {
         format_filter_float(chroma_spatial),
         format_filter_float(luma_tmp),
         format_filter_float(chroma_tmp)
+    )
+}
+
+const fn build_atadenoise_filter(strength: FilterStrength) -> &'static str {
+    match strength {
+        FilterStrength::Low => {
+            "atadenoise=0a=0.010:0b=0.020:1a=0.010:1b=0.020:2a=0.010:2b=0.020:s=5"
+        }
+        FilterStrength::Medium => {
+            "atadenoise=0a=0.020:0b=0.040:1a=0.020:1b=0.040:2a=0.020:2b=0.040:s=9"
+        }
+        FilterStrength::High => {
+            "atadenoise=0a=0.040:0b=0.080:1a=0.040:1b=0.080:2a=0.040:2b=0.080:s=11"
+        }
+    }
+}
+
+fn build_nlmeans_filter(strength: FilterStrength) -> String {
+    let s = match strength {
+        FilterStrength::Low => 1.5,
+        FilterStrength::Medium => 3.0,
+        FilterStrength::High => 6.0,
+    };
+    format!("nlmeans=s={}:p=7:r=11", format_filter_float(s))
+}
+
+fn build_deblock_filter(strength: u32) -> String {
+    let filter_type = if strength <= 50 { "weak" } else { "strong" };
+    let ratio = f64::from(strength) / 100.0;
+    let alpha = format_filter_float(ratio.mul_add(0.160, 0.040));
+    let beta = format_filter_float(ratio.mul_add(0.080, 0.020));
+    format!(
+        "deblock=filter={filter_type}:block=8:alpha={alpha}:beta={beta}:gamma={beta}:delta={beta}"
     )
 }
 
@@ -371,7 +560,26 @@ fn validate_video_filters(filters: &VideoFiltersConfig) -> Result<(), Conversion
     validate_u32(filters.sharpen, 0, 100, "Sharpen")?;
     validate_u32(filters.gaussian_blur, 0, 100, "Gaussian blur")?;
     validate_u32(filters.deband, 0, 100, "Deband")?;
-    validate_u32(filters.vignette, 0, 100, "Vignette")
+    validate_u32(filters.deblock, 0, 100, "Deblock")?;
+    validate_u32(filters.vignette, 0, 100, "Vignette")?;
+    if filters.lens_correction.enabled {
+        if !(-100..=100).contains(&filters.lens_correction.k1) {
+            return Err(ConversionError::InvalidInput(
+                "Lens correction k1 must be between -100 and 100".to_string(),
+            ));
+        }
+        if !(-100..=100).contains(&filters.lens_correction.k2) {
+            return Err(ConversionError::InvalidInput(
+                "Lens correction k2 must be between -100 and 100".to_string(),
+            ));
+        }
+    }
+    if filters.delogo.enabled && (filters.delogo.width == 0 || filters.delogo.height == 0) {
+        return Err(ConversionError::InvalidInput(
+            "Delogo width and height must be at least 1".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn validate_audio_filters(filters: &AudioFiltersConfig) -> Result<(), ConversionError> {
@@ -590,6 +798,246 @@ mod tests {
             ..test_config()
         };
 
+        assert!(validate_media_filters(&config).is_err());
+    }
+
+    #[test]
+    fn adaptive_sharpen_emits_cas_and_standard_keeps_unsharp() {
+        let mut config = VideoFiltersConfig {
+            sharpen: FilterValue {
+                enabled: true,
+                value: 65,
+            },
+            sharpen_mode: SharpenMode::Standard,
+            ..VideoFiltersConfig::default()
+        };
+        assert_eq!(
+            build_video_post_scale_filters(&config),
+            vec!["unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount=1.625:chroma_amount=0.000"]
+        );
+
+        config.sharpen_mode = SharpenMode::Adaptive;
+        assert_eq!(
+            build_video_post_scale_filters(&config),
+            vec!["cas=strength=0.650"]
+        );
+    }
+
+    #[test]
+    fn denoise_modes_emit_expected_filters_and_validate_temporal_on_images() {
+        for (strength, ata, nlm) in [
+            (
+                FilterStrength::Low,
+                "atadenoise=0a=0.010:0b=0.020:1a=0.010:1b=0.020:2a=0.010:2b=0.020:s=5",
+                "nlmeans=s=1.500:p=7:r=11",
+            ),
+            (
+                FilterStrength::Medium,
+                "atadenoise=0a=0.020:0b=0.040:1a=0.020:1b=0.040:2a=0.020:2b=0.040:s=9",
+                "nlmeans=s=3.000:p=7:r=11",
+            ),
+            (
+                FilterStrength::High,
+                "atadenoise=0a=0.040:0b=0.080:1a=0.040:1b=0.080:2a=0.040:2b=0.080:s=11",
+                "nlmeans=s=6.000:p=7:r=11",
+            ),
+        ] {
+            let temporal = VideoFiltersConfig {
+                denoise_enabled: true,
+                denoise_mode: DenoiseMode::Temporal,
+                denoise_strength: strength,
+                ..VideoFiltersConfig::default()
+            };
+            assert_eq!(build_video_pre_scale_filters(&temporal, false), vec![ata]);
+            assert!(build_video_pre_scale_filters(&temporal, true).is_empty());
+
+            let hq = VideoFiltersConfig {
+                denoise_enabled: true,
+                denoise_mode: DenoiseMode::HighQuality,
+                denoise_strength: strength,
+                ..VideoFiltersConfig::default()
+            };
+            assert_eq!(build_video_pre_scale_filters(&hq, false), vec![nlm]);
+            assert_eq!(build_video_pre_scale_filters(&hq, true), vec![nlm]);
+        }
+
+        let mut config = test_config();
+        config.container = "png".to_string();
+        config.video_codec = "png".to_string();
+        config.video_filters.denoise_enabled = true;
+        config.video_filters.denoise_mode = DenoiseMode::Temporal;
+        assert!(validate_media_filters(&config).is_err());
+
+        config.video_filters.denoise_enabled = false;
+        assert!(validate_media_filters(&config).is_ok());
+
+        config.video_filters.denoise_enabled = true;
+        config.video_filters.denoise_mode = DenoiseMode::HighQuality;
+        assert!(validate_media_filters(&config).is_ok());
+    }
+
+    #[test]
+    fn deblock_emits_weak_and_strong_thresholds_and_validates_bounds() {
+        let mut config = VideoFiltersConfig {
+            deblock: FilterValue {
+                enabled: true,
+                value: 25,
+            },
+            ..VideoFiltersConfig::default()
+        };
+        assert_eq!(
+            build_video_pre_scale_filters(&config, false),
+            vec!["deblock=filter=weak:block=8:alpha=0.080:beta=0.040:gamma=0.040:delta=0.040"]
+        );
+
+        config.deblock.value = 50;
+        assert_eq!(
+            build_video_pre_scale_filters(&config, false),
+            vec!["deblock=filter=weak:block=8:alpha=0.120:beta=0.060:gamma=0.060:delta=0.060"]
+        );
+
+        config.deblock.value = 51;
+        assert!(
+            build_video_pre_scale_filters(&config, false)[0]
+                .starts_with("deblock=filter=strong:block=8:")
+        );
+
+        config.deblock.value = 100;
+        assert_eq!(
+            build_video_pre_scale_filters(&config, true),
+            vec!["deblock=filter=strong:block=8:alpha=0.200:beta=0.100:gamma=0.100:delta=0.100"]
+        );
+
+        let mut task = test_config();
+        task.video_filters.deblock = FilterValue {
+            enabled: true,
+            value: 101,
+        };
+        assert!(validate_media_filters(&task).is_err());
+    }
+
+    #[test]
+    fn detelecine_emits_before_bwdif_and_rejects_forced_deinterlace_and_images() {
+        let filters = VideoFiltersConfig {
+            detelecine_enabled: true,
+            deinterlace: DeinterlaceMode::Auto,
+            ..VideoFiltersConfig::default()
+        };
+        assert_eq!(
+            build_video_pre_scale_filters(&filters, false),
+            vec![
+                "fieldmatch",
+                "decimate",
+                "bwdif=mode=send_frame:parity=auto:deint=interlaced"
+            ]
+        );
+        assert!(build_video_pre_scale_filters(&filters, true).is_empty());
+
+        let mut config = test_config();
+        config.video_filters = filters;
+        assert!(validate_media_filters(&config).is_ok());
+
+        config.video_filters.deinterlace = DeinterlaceMode::On;
+        assert!(validate_media_filters(&config).is_err());
+
+        config.video_filters.deinterlace = DeinterlaceMode::Off;
+        config.container = "jpg".to_string();
+        config.video_codec = "mjpeg".to_string();
+        assert!(validate_media_filters(&config).is_err());
+    }
+
+    #[test]
+    fn lens_correction_bypasses_neutral_zero_and_validates_bounds() {
+        let mut filters = VideoFiltersConfig::default();
+        filters.lens_correction.enabled = true;
+        assert_eq!(build_lens_correction_filter(&filters), None);
+
+        filters.lens_correction.k1 = -25;
+        filters.lens_correction.k2 = 50;
+        assert_eq!(
+            build_lens_correction_filter(&filters),
+            Some("lenscorrection=cx=0.500:cy=0.500:k1=-0.250:k2=0.500:i=bilinear".to_string())
+        );
+
+        for (k1, k2) in [(-101, 0), (101, 0), (0, -101), (0, 101)] {
+            let mut config = test_config();
+            config.video_filters.lens_correction = crate::types::LensCorrectionConfig {
+                enabled: true,
+                k1,
+                k2,
+            };
+            assert!(validate_media_filters(&config).is_err());
+        }
+    }
+
+    #[test]
+    fn delogo_clamps_within_frame_dimensions_and_validates_nonzero_size() {
+        let mut config = test_config();
+        config.video_filters.delogo = crate::types::DelogoConfig {
+            enabled: true,
+            x: 0,
+            y: 0,
+            width: 500,
+            height: 400,
+        };
+        assert_eq!(
+            build_delogo_filter(&config, Some((100, 80))),
+            Some("delogo=x=1:y=1:w=98:h=78".to_string())
+        );
+
+        config.video_filters.delogo.x = 200;
+        config.video_filters.delogo.y = 200;
+        assert_eq!(
+            build_delogo_filter(&config, Some((100, 80))),
+            Some("delogo=x=98:y=78:w=1:h=1".to_string())
+        );
+        assert_eq!(
+            build_delogo_filter(&config, None),
+            Some("delogo=x=200:y=200:w=500:h=400".to_string())
+        );
+        assert_eq!(build_delogo_filter(&config, Some((2, 100))), None);
+        assert_eq!(build_delogo_filter(&config, Some((100, 2))), None);
+
+        config.video_filters.delogo.width = 0;
+        assert!(validate_media_filters(&config).is_err());
+
+        config.video_filters.delogo.width = 10;
+        config.processing_mode = "copy".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        config.processing_mode = "reencode".to_string();
+        config.container = "wav".to_string();
+        assert!(validate_media_filters(&config).is_err());
+    }
+
+    #[test]
+    fn lut3d_builds_escaped_filter_and_validates_path_and_modes() {
+        let mut config = test_config();
+        config.lut3d = Some(crate::types::Lut3dConfig {
+            enabled: true,
+            path: "C:\\LUTs\\John's [film],v1.cube".to_string(),
+            interpolation: crate::types::Lut3dInterpolation::Pyramid,
+        });
+        assert_eq!(
+            build_lut3d_filter(&config),
+            Some(
+                r"lut3d=file=C\\:\\\\LUTs\\\\John\\\'s\\\ \[film\]\,v1.cube:interp=pyramid"
+                    .to_string()
+            )
+        );
+        assert!(has_active_lut3d(&config));
+        assert!(validate_media_filters(&config).is_ok());
+
+        config.processing_mode = "copyVideo".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        config.processing_mode = "reencode".to_string();
+        config.container = "mp3".to_string();
+        assert!(validate_media_filters(&config).is_err());
+
+        config.container = "mp4".to_string();
+        config.lut3d.as_mut().unwrap().path = "   ".to_string();
+        assert_eq!(build_lut3d_filter(&config), None);
         assert!(validate_media_filters(&config).is_err());
     }
 

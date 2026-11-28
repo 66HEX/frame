@@ -1,7 +1,8 @@
 use crate::{
     dimensions::{FilterGeometry, filter_geometry, rotated_source_dimensions},
     media_filters::{
-        build_audio_effect_filters, build_video_post_scale_filters, build_video_pre_scale_filters,
+        build_audio_effect_filters, build_delogo_filter, build_lens_correction_filter,
+        build_video_post_scale_filters, build_video_pre_scale_filters_for_config,
     },
     media_rules::is_image_container,
     types::ConversionConfig,
@@ -170,6 +171,10 @@ fn build_video_filters_at_time(
         _ => {}
     }
 
+    if let Some(lens) = build_lens_correction_filter(&config.video_filters) {
+        filters.push(lens);
+    }
+
     if let Some(crop) = &config.crop
         && crop.enabled
     {
@@ -188,10 +193,13 @@ fn build_video_filters_at_time(
         ));
     }
 
-    filters.extend(build_video_pre_scale_filters(
-        &config.video_filters,
-        is_image,
-    ));
+    let delogo_dimensions =
+        filter_geometry(config, context.source_dimensions, false).map(|g| g.pre_scale);
+    if let Some(delogo) = build_delogo_filter(config, delogo_dimensions) {
+        filters.push(delogo);
+    }
+
+    filters.extend(build_video_pre_scale_filters_for_config(config, is_image));
 
     if include_scale && (config.resolution != "original" || config.resolution == "custom") {
         filters.push(build_resolution_scale_filter(config, context));
@@ -283,7 +291,7 @@ fn exact_crop_filter(width: i32, height: i32, x: i32, y: i32, source_width: Opti
 
 // Filter options pass through two parsers: the filtergraph, then AVOption.
 // Escape each layer separately; Command passes these arguments without a shell.
-fn escape_filter_option_value(value: &str) -> String {
+pub(crate) fn escape_filter_option_value(value: &str) -> String {
     let escape = |value: &str, separators: &[char]| {
         let mut escaped = String::with_capacity(value.len());
         for character in value.chars() {
@@ -1485,5 +1493,91 @@ mod tests {
             filters,
             vec!["subtitles=filename=/tmp/sub.srt:force_style=Fontsize=28"]
         );
+    }
+
+    #[test]
+    fn lens_delogo_lut3d_and_restoration_filters_keep_expected_pipeline_order() {
+        let mut config = default_config();
+        config.rotation = "90".to_string();
+        config.crop = Some(CropConfig {
+            enabled: true,
+            x: 10.0,
+            y: 20.0,
+            width: 100.0,
+            height: 80.0,
+            source_width: None,
+            source_height: None,
+            aspect_ratio: None,
+        });
+        config.resolution = "480p".to_string();
+        config.video_filters = crate::types::VideoFiltersConfig {
+            temperature: crate::types::FilterValue {
+                enabled: true,
+                value: 5200,
+            },
+            denoise_enabled: true,
+            denoise_mode: crate::types::DenoiseMode::HighQuality,
+            denoise_strength: crate::types::FilterStrength::Low,
+            detelecine_enabled: true,
+            deinterlace: crate::types::DeinterlaceMode::Auto,
+            stabilization_enabled: true,
+            deblock: crate::types::FilterValue {
+                enabled: true,
+                value: 40,
+            },
+            sharpen: crate::types::FilterValue {
+                enabled: true,
+                value: 50,
+            },
+            sharpen_mode: crate::types::SharpenMode::Adaptive,
+            lens_correction: crate::types::LensCorrectionConfig {
+                enabled: true,
+                k1: -20,
+                k2: 10,
+            },
+            delogo: crate::types::DelogoConfig {
+                enabled: true,
+                x: 90,
+                y: 70,
+                width: 50,
+                height: 40,
+            },
+            ..crate::types::VideoFiltersConfig::default()
+        };
+        config.lut3d = Some(crate::types::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/look.cube".to_string(),
+            interpolation: crate::types::Lut3dInterpolation::Tetrahedral,
+        });
+
+        let context = VisualFilterContext::new(Some(320), Some(240));
+        let chain = build_visual_filter_chain_with_context(
+            &config,
+            VisualFilterProfile::ExportVideo,
+            context,
+        );
+
+        let pos = |prefix: &str| {
+            chain
+                .iter()
+                .position(|item| item.starts_with(prefix))
+                .unwrap_or_else(|| panic!("missing filter {prefix} in {chain:?}"))
+        };
+
+        // Delogo uses post-crop dimensions (100x80): x=90 => max w=9, y=70 => max h=9.
+        assert!(chain.contains(&"delogo=x=90:y=70:w=9:h=9".to_string()));
+        assert!(pos("transpose=1") < pos("lenscorrection="));
+        assert!(pos("lenscorrection=") < pos("split[frame_crop_exact_src]"));
+        assert!(pos("split[frame_crop_exact_src]") < pos("delogo="));
+        assert!(pos("delogo=") < pos("colortemperature="));
+        assert!(pos("colortemperature=") < pos("lut3d="));
+        assert!(pos("lut3d=") < pos("nlmeans="));
+        assert!(pos("nlmeans=") < pos("fieldmatch"));
+        assert!(pos("fieldmatch") < pos("decimate"));
+        assert!(pos("decimate") < pos("bwdif="));
+        assert!(pos("bwdif=") < pos("deshake="));
+        assert!(pos("deshake=") < pos("deblock="));
+        assert!(pos("deblock=") < pos("scale="));
+        assert!(pos("scale=") < pos("cas="));
     }
 }

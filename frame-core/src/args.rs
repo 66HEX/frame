@@ -25,7 +25,7 @@ use crate::filters::{
     build_visual_filter_chain_with_context, build_visual_filter_complex_with_context, has_overlay,
 };
 use crate::input_map::{embedded_subtitle_action, resolve_main_input_map};
-use crate::media_filters::validate_media_filters;
+use crate::media_filters::{has_active_lut3d, validate_media_filters};
 use crate::media_rules::{
     SubtitleStreamAction as SubtitleAction, all_containers, container_supports_audio,
     container_supports_subtitles, is_audio_codec_allowed, is_image_container,
@@ -1555,6 +1555,35 @@ pub fn validate_task_input(
     }
 
     if !config.copies_video()
+        && !is_audio_only
+        && let Some(lut) = config.lut3d.as_ref().filter(|lut| lut.enabled)
+    {
+        let lut_path = Path::new(lut.path.trim());
+        if !lut_path.exists() {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT file does not exist: {}",
+                lut.path
+            )));
+        }
+        if !lut_path.is_file() {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT path is not a file: {}",
+                lut.path
+            )));
+        }
+        let is_cube = lut_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cube"));
+        if !is_cube {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT file must have a .cube extension: {}",
+                lut.path
+            )));
+        }
+    }
+
+    if !config.copies_video()
         && has_custom_pixel_format(config)
         && !is_video_pixel_format_allowed(
             &config.container,
@@ -1594,6 +1623,12 @@ pub fn validate_task_input(
         if has_overlay(config) {
             return Err(ConversionError::InvalidInput(
                 "Overlay requires re-encoding".to_string(),
+            ));
+        }
+
+        if has_active_lut3d(config) {
+            return Err(ConversionError::InvalidInput(
+                "3D LUT requires re-encoding".to_string(),
             ));
         }
 
@@ -3893,6 +3928,43 @@ mod tests {
 
         let _ = fs::remove_file(path);
         assert!(error.to_string().contains("WebP compression effort"));
+    }
+
+    #[test]
+    fn validate_task_input_checks_lut3d_cube_existence_extension_and_copy_mode() {
+        let input = temporary_input_file("lut3d-input");
+        let cube = temporary_input_file_with_extension("lut3d-look", "cube");
+        let wrong_ext = temporary_input_file_with_extension("lut3d-wrong", "txt");
+
+        let mut config = sample_config("mp4", "libx264");
+        config.lut3d = Some(crate::types::Lut3dConfig {
+            enabled: true,
+            path: cube.to_string_lossy().to_string(),
+            interpolation: crate::types::Lut3dInterpolation::Tetrahedral,
+        });
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_ok());
+
+        config.processing_mode = "copyVideo".to_string();
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_err());
+
+        config.processing_mode = "reencode".to_string();
+        config.container = "mp3".to_string();
+        config.audio_codec = "mp3".to_string();
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_err());
+
+        config.container = "mp4".to_string();
+        config.audio_codec = "aac".to_string();
+        config.lut3d.as_mut().unwrap().path = wrong_ext.to_string_lossy().to_string();
+        let err = validate_task_input(&input.to_string_lossy(), &config).unwrap_err();
+        assert!(err.to_string().contains(".cube"), "{err}");
+
+        config.lut3d.as_mut().unwrap().path = "/nonexistent/missing.cube".to_string();
+        let err = validate_task_input(&input.to_string_lossy(), &config).unwrap_err();
+        assert!(err.to_string().contains("does not exist"), "{err}");
+
+        let _ = fs::remove_file(input);
+        let _ = fs::remove_file(cube);
+        let _ = fs::remove_file(wrong_ext);
     }
 
     fn args_contains_pair(args: &[String], key: &str, value: &str) -> bool {
