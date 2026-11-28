@@ -231,7 +231,12 @@ fn every_view_has_named_visible_tab_stops_and_reversible_traversal() {
                     "Move crop selection",
                     "Resize crop top left corner",
                 ],
-                VisualFixture::AppSettings => &["Close settings", "Theme", "Check now"],
+                VisualFixture::AppSettings => &[
+                    "Close settings",
+                    "Theme",
+                    "Enable source audio",
+                    "Check now",
+                ],
                 VisualFixture::UpdateAvailable => &["Close update dialog", "Later", "Download"],
                 _ => &[],
             };

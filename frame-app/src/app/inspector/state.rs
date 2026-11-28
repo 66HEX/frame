@@ -25,6 +25,7 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) max_concurrency_draft: String,
     pub(in crate::app) max_concurrency_error: Option<String>,
     pub(in crate::app) output_directory_error: Option<String>,
+    pub(in crate::app) preset_audio_error: Option<String>,
     pub(in crate::app) appearance_error: Option<String>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
@@ -34,7 +35,6 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) audio_editor: Option<(String, u32)>,
     pub(in crate::app) custom_audio_rate: bool,
     pub(in crate::app) preset_name_draft: String,
-    pub(in crate::app) preset_audio_draft: Option<bool>,
     pub(in crate::app) next_custom_preset_sequence: u64,
     pub(in crate::app) applied_presets: std::collections::HashMap<String, AppliedPreset>,
 }
@@ -49,6 +49,7 @@ impl Default for SettingsUiState {
             max_concurrency_draft: DEFAULT_MAX_CONCURRENCY.to_string(),
             max_concurrency_error: None,
             output_directory_error: None,
+            preset_audio_error: None,
             appearance_error: None,
             theme_popover: PopoverState::Hidden,
             ui_scale_popover: PopoverState::Hidden,
@@ -58,19 +59,10 @@ impl Default for SettingsUiState {
             audio_editor: None,
             custom_audio_rate: false,
             preset_name_draft: String::new(),
-            preset_audio_draft: None,
             next_custom_preset_sequence: 0,
             applied_presets: std::collections::HashMap::new(),
         }
     }
-}
-
-pub(in crate::app) fn preset_draft_enables_audio(
-    draft: Option<bool>,
-    config: &ConversionConfig,
-) -> bool {
-    crate::settings::container_supports_audio(&config.container)
-        && draft.unwrap_or(!config.selected_audio_tracks.is_empty())
 }
 
 #[derive(Clone, Copy)]
@@ -109,7 +101,6 @@ pub(in crate::app) struct SettingsRenderState<'a> {
     pub(in crate::app) subtitle_font_color_hsv_draft: SettingsSubtitleHsv,
     pub(in crate::app) subtitle_outline_color_hsv_draft: SettingsSubtitleHsv,
     pub(in crate::app) preset_name: &'a str,
-    pub(in crate::app) preset_audio_draft: Option<bool>,
     pub(in crate::app) preset_name_focus: Option<&'a FocusHandle>,
     pub(in crate::app) presets: &'a [PresetDefinition],
     pub(in crate::app) applied_preset_id: Option<&'a str>,

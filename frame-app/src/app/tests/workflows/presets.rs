@@ -48,6 +48,22 @@ fn save_preset_from_draft_persists_custom_preset_with_unique_id() {
 }
 
 #[test]
+fn new_preset_audio_preference_persists_without_selecting_a_file() {
+    let persistence = AppPersistence::from_settings_path(test_settings_path());
+    let mut root = FrameRoot::new_with_persistence(persistence.clone());
+    assert!(root.new_presets_enable_source_audio);
+    root.toggle_new_preset_audio();
+    let mut restored = FrameRoot::new_with_persistence(persistence);
+    assert!(!restored.new_presets_enable_source_audio);
+    restored
+        .file_queue
+        .add_file(FileItem::from_path("first", "/tmp/one.mp4", 1));
+    restored.settings_ui.preset_name_draft = "Keep selection".into();
+    assert!(restored.save_preset_from_draft());
+    assert!(!restored.presets.last().unwrap().enable_source_audio);
+}
+
+#[test]
 fn delete_preset_persists_removed_custom_preset() {
     let persistence = AppPersistence::from_settings_path(test_settings_path());
     persistence
@@ -105,6 +121,10 @@ fn opus_presets_save_reload_and_apply_explicit_vbr_values() {
             "next",
             crate::settings::SourceMetadata {
                 media_kind: Some(crate::settings::SourceKind::Audio),
+                audio_tracks: vec![crate::settings::AudioTrack {
+                    codec: "flac".into(),
+                    ..Default::default()
+                }],
                 ..crate::settings::SourceMetadata::default()
             },
         );

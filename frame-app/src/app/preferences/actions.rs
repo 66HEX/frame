@@ -14,6 +14,7 @@ impl FrameRoot {
         self.settings_ui.max_concurrency_draft = self.max_concurrency.to_string();
         self.settings_ui.max_concurrency_error = None;
         self.settings_ui.output_directory_error = None;
+        self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
         self.settings_ui.theme_popover = PopoverState::Hidden;
         self.settings_ui.ui_scale_popover = PopoverState::Hidden;
@@ -23,6 +24,7 @@ impl FrameRoot {
         self.settings_ui.is_open = false;
         self.settings_ui.max_concurrency_error = None;
         self.settings_ui.output_directory_error = None;
+        self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
         self.close_app_settings_appearance_popover(AppearancePopover::Theme);
         self.close_app_settings_appearance_popover(AppearancePopover::UiScale);
@@ -143,6 +145,17 @@ impl FrameRoot {
             }
         }
     }
+    pub(in crate::app) fn toggle_new_preset_audio(&mut self) {
+        if self.update_installation_in_progress() {
+            return;
+        }
+        self.new_presets_enable_source_audio = !self.new_presets_enable_source_audio;
+        self.settings_ui.preset_audio_error = self.persist_app_settings().err().map(|error| {
+            self.new_presets_enable_source_audio = !self.new_presets_enable_source_audio;
+            format!("Failed to save settings: {error}")
+        });
+    }
+
     pub(in crate::app) fn parsed_max_concurrency_draft(&self) -> Option<usize> {
         let trimmed = self.settings_ui.max_concurrency_draft.trim();
         let value = trimmed.parse::<usize>().ok()?;

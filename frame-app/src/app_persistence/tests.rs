@@ -159,6 +159,7 @@ fn save_round_trips_max_concurrency_and_custom_presets() {
                 ..ConversionConfig::default()
             },
         )],
+        new_presets_enable_source_audio: false,
         auto_update_check: false,
         update_channel: UpdateChannel::Stable,
         skipped_update_version: Some("0.2.0".to_string()),
@@ -431,6 +432,7 @@ fn load_falls_back_to_legacy_tauri_store_files_when_new_settings_are_missing() {
         .expect("legacy settings should load");
 
     assert_eq!(settings.max_concurrency, 5);
+    assert!(settings.new_presets_enable_source_audio);
     assert!(settings.auto_update_check);
     assert_eq!(settings.custom_presets[0].id, "custom-preset-8");
     assert_eq!(settings.custom_presets[0].config.container, "mkv");
@@ -450,6 +452,7 @@ fn from_runtime_persists_only_custom_presets() {
                 ConversionConfig::default(),
             ),
         ],
+        false,
         true,
         UpdateChannel::Stable,
         None,
