@@ -239,9 +239,13 @@ pub fn build_video_post_scale_filters(config: &VideoFiltersConfig) -> Vec<String
                 ));
             }
             SharpenMode::Adaptive => {
+                // FFmpeg's `cas` interpolates its weight divisor linearly toward the pole at 4.01
+                // (`1 / (1 - 4 / 4.01)` ~= 401x gain at strength=1.0), amplifying minor 8-bit
+                // compression differences into rainbow contours. Scaling 0..=100% into 0.0..=0.75
+                // keeps peak adaptive gain well below the distortion threshold.
                 filters.push(format!(
                     "cas=strength={}",
-                    format_filter_float(f64::from(config.sharpen.value) / 100.0)
+                    format_filter_float(f64::from(config.sharpen.value) * 0.0075)
                 ));
             }
         }
@@ -1008,7 +1012,13 @@ mod tests {
         config.sharpen_mode = SharpenMode::Adaptive;
         assert_eq!(
             build_video_post_scale_filters(&config),
-            vec!["cas=strength=0.650"]
+            vec!["cas=strength=0.487"]
+        );
+
+        config.sharpen.value = 100;
+        assert_eq!(
+            build_video_post_scale_filters(&config),
+            vec!["cas=strength=0.750"]
         );
     }
 
