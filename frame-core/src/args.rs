@@ -21,8 +21,9 @@ use crate::container::{
 use crate::dimensions::output_dimensions;
 use crate::error::ConversionError;
 use crate::filters::{
-    FrameRateEofAction, VisualFilterContext, VisualFilterProfile, build_audio_filters_with_duration,
-    build_visual_filter_chain_with_context, build_visual_filter_complex_with_context, has_overlay,
+    FrameRateEofAction, VisualFilterContext, VisualFilterProfile,
+    build_audio_filters_with_duration, build_visual_filter_chain_with_context,
+    build_visual_filter_complex_with_context, has_overlay,
 };
 use crate::input_map::{embedded_subtitle_action, resolve_main_input_map};
 use crate::media_filters::{
@@ -593,7 +594,10 @@ pub fn pin_loudnorm_two_pass(args: &mut Vec<String>) {
         .windows(2)
         .any(|pair| pair[0] == "-frame_loudnorm_two_pass")
     {
-        args.splice(0..0, ["-frame_loudnorm_two_pass".to_owned(), "1".to_owned()]);
+        args.splice(
+            0..0,
+            ["-frame_loudnorm_two_pass".to_owned(), "1".to_owned()],
+        );
     }
 }
 

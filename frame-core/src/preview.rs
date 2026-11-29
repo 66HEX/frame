@@ -183,8 +183,7 @@ fn build_preview_args_with_frame_policy(
     } else {
         active_speed_factor(config)
     };
-    let output_duration_seconds =
-        preview_duration(options).map(|duration| duration / speed_factor);
+    let output_duration_seconds = preview_duration(options).map(|duration| duration / speed_factor);
     let graph = build_preview_visual_graph(
         config,
         options,
