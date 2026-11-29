@@ -1,16 +1,18 @@
 use crate::app::components::{
     FRAME_ICON_BUTTON_SM_SIZE, FRAME_ICON_SM_SIZE, FrameIconButtonSize, FrameIconButtonVariant,
-    frame_checkbox_row, frame_icon_button, frame_text_button,
+    FrameOption, frame_checkbox_row, frame_icon_button, frame_option_field, frame_text_button,
 };
-use crate::app::components::{FrameOption, frame_option_field};
 use crate::app::inspector::audio_filters::range::AudioFilterRangeTarget;
 use crate::app::inspector::audio_filters::spec::{
-    apply_audio_filter_range, audio_target_id, filter_strength_id,
+    apply_audio_filter_range, audio_target_id, filter_strength_id, loudnorm_preset_id,
 };
+use crate::app::inspector::shared::settings_field_label;
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
 use crate::settings::{
-    FilterStrength, apply_audio_compressor, apply_audio_normalize, reset_audio_filters,
+    ConversionConfig, FilterStrength, LoudnormPreset, apply_audio_compressor,
+    apply_audio_dynamic_normalize, apply_audio_loudnorm_preset, apply_audio_normalize,
+    reset_audio_filters,
 };
 use crate::{assets, theme};
 use gpui::prelude::*;
@@ -52,68 +54,198 @@ pub(super) fn settings_audio_filter_reset(
 
 pub(super) fn settings_audio_normalize_control(
     checked: bool,
-    disabled: bool,
+    preset: LoudnormPreset,
+    available: bool,
+    controls_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
-) -> gpui::Stateful<gpui::Div> {
-    frame_checkbox_row(
-        "settings-audio-normalize-row",
-        "Normalize audio",
-        "",
-        checked,
-        disabled,
-        palette,
-        window,
-        cx,
-        move |root, _event, _window, cx| {
-            if disabled {
-                return;
-            }
-            if root.update_selected_config(|config| apply_audio_normalize(config, !checked)) {
-                cx.notify();
-            }
-        },
-    )
+) -> gpui::Div {
+    let toggle_disabled = controls_disabled || (!available && !checked);
+    let preset_disabled = controls_disabled || !available || !checked;
+
+    let mut choices = Vec::new();
+    for (candidate, label) in [
+        (LoudnormPreset::Web14, "-14 Web"),
+        (LoudnormPreset::Standard16, "-16 Standard"),
+        (LoudnormPreset::Broadcast23, "-23 EBU R128"),
+    ] {
+        choices.push(FrameOption::new(
+            format!("settings-audio-loudnorm-{}", loudnorm_preset_id(candidate)),
+            label,
+            preset == candidate,
+            !preset_disabled,
+            move |root, _window, cx| {
+                if preset_disabled {
+                    return;
+                }
+                if root
+                    .update_selected_config(|config| apply_audio_loudnorm_preset(config, candidate))
+                {
+                    cx.notify();
+                }
+            },
+        ));
+    }
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(frame_checkbox_row(
+            "settings-audio-normalize-row",
+            "Normalize audio",
+            if available {
+                ""
+            } else {
+                "This FFmpeg runtime does not provide the loudnorm filter."
+            },
+            checked,
+            toggle_disabled,
+            palette,
+            window,
+            cx,
+            move |root, _event, _window, cx| {
+                if toggle_disabled {
+                    return;
+                }
+                if root.update_selected_config(|config| apply_audio_normalize(config, !checked)) {
+                    cx.notify();
+                }
+            },
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(settings_field_label("Loudness target", palette))
+                .child(frame_option_field(
+                    "audio-loudnorm-preset-select",
+                    "Loudness target",
+                    choices,
+                    palette,
+                    window,
+                    cx,
+                )),
+        )
 }
 
 pub(super) fn settings_audio_compressor_control(
     enabled: bool,
     strength: FilterStrength,
-    disabled: bool,
+    available: bool,
+    controls_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    settings_audio_strength_control(
+        AudioStrengthControlSpec {
+            toggle_id: "settings-audio-compressor-toggle",
+            toggle_label: "Compressor",
+            unavailable_hint: "This FFmpeg runtime does not provide the acompressor filter.",
+            select_id: "audio-compressor-control-select",
+            select_aria_label: "Audio compressor control",
+            option_id_prefix: "settings-audio-compressor",
+            option_labels: ["Gentle", "Balanced", "Strong"],
+            enabled,
+            strength,
+            available,
+            controls_disabled,
+        },
+        apply_audio_compressor,
+        palette,
+        window,
+        cx,
+    )
+}
+
+pub(super) fn settings_audio_dynamic_normalize_control(
+    enabled: bool,
+    strength: FilterStrength,
+    available: bool,
+    controls_disabled: bool,
+    palette: &'static theme::ThemePalette,
+    window: &mut Window,
+    cx: &mut Context<FrameRoot>,
+) -> gpui::Div {
+    settings_audio_strength_control(
+        AudioStrengthControlSpec {
+            toggle_id: "settings-audio-dynaudnorm-toggle",
+            toggle_label: "Speech / Podcast Leveler",
+            unavailable_hint: "This FFmpeg runtime does not provide the dynaudnorm filter.",
+            select_id: "audio-dynaudnorm-control-select",
+            select_aria_label: "Speech leveler strength",
+            option_id_prefix: "settings-audio-dynaudnorm",
+            option_labels: ["Low", "Medium", "High"],
+            enabled,
+            strength,
+            available,
+            controls_disabled,
+        },
+        apply_audio_dynamic_normalize,
+        palette,
+        window,
+        cx,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct AudioStrengthControlSpec {
+    toggle_id: &'static str,
+    toggle_label: &'static str,
+    unavailable_hint: &'static str,
+    select_id: &'static str,
+    select_aria_label: &'static str,
+    option_id_prefix: &'static str,
+    option_labels: [&'static str; 3],
+    enabled: bool,
+    strength: FilterStrength,
+    available: bool,
+    controls_disabled: bool,
+}
+
+fn settings_audio_strength_control(
+    spec: AudioStrengthControlSpec,
+    apply: fn(&mut ConversionConfig, bool, FilterStrength) -> bool,
+    palette: &'static theme::ThemePalette,
+    window: &mut Window,
+    cx: &mut Context<FrameRoot>,
+) -> gpui::Div {
+    let toggle_disabled = spec.controls_disabled || (!spec.available && !spec.enabled);
+    let options_disabled = spec.controls_disabled || !spec.available;
+    let enabled = spec.enabled;
+    let strength = spec.strength;
+
     let mut grid = Vec::new();
     for (candidate, label) in [
-        (FilterStrength::Low, "Gentle"),
-        (FilterStrength::Medium, "Balanced"),
-        (FilterStrength::High, "Strong"),
+        (FilterStrength::Low, spec.option_labels[0]),
+        (FilterStrength::Medium, spec.option_labels[1]),
+        (FilterStrength::High, spec.option_labels[2]),
     ] {
         grid.push(FrameOption::new(
             format!(
-                "settings-audio-compressor-{}",
+                "{}-{}",
+                spec.option_id_prefix,
                 filter_strength_id(candidate)
             ),
             label,
             strength == candidate,
-            !disabled,
+            !options_disabled,
             move |root, _window, cx| {
-                if disabled {
+                if options_disabled {
                     return;
                 }
-                if root.update_selected_config(|config| {
-                    apply_audio_compressor(config, true, candidate)
-                }) {
+                if root.update_selected_config(|config| apply(config, true, candidate)) {
                     cx.notify();
                 }
             },
         ));
     }
     let grid = frame_option_field(
-        "audio-compressor-control-select",
-        "Audio compressor control",
+        spec.select_id,
+        spec.select_aria_label,
         grid,
         palette,
         window,
@@ -125,21 +257,23 @@ pub(super) fn settings_audio_compressor_control(
         .flex_col()
         .gap_2()
         .child(frame_checkbox_row(
-            "settings-audio-compressor-toggle",
-            "Compressor",
-            "",
+            spec.toggle_id,
+            spec.toggle_label,
+            if spec.available {
+                ""
+            } else {
+                spec.unavailable_hint
+            },
             enabled,
-            disabled,
+            toggle_disabled,
             palette,
             window,
             cx,
             move |root, _event, _window, cx| {
-                if disabled {
+                if toggle_disabled {
                     return;
                 }
-                if root.update_selected_config(|config| {
-                    apply_audio_compressor(config, !enabled, strength)
-                }) {
+                if root.update_selected_config(|config| apply(config, !enabled, strength)) {
                     cx.notify();
                 }
             },

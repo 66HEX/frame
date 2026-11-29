@@ -30,9 +30,9 @@ pub use presets::{
     preset_is_compatible, preset_options,
 };
 pub use subtitles::{
-    normalized_hex_color, subtitle_burn_file_label, subtitle_color_value, subtitle_font_options,
-    subtitle_font_size_options, subtitle_position, subtitle_position_options,
-    subtitle_track_options,
+    lut3d_file_label, normalized_hex_color, subtitle_burn_file_label, subtitle_color_value,
+    subtitle_font_options, subtitle_font_size_options, subtitle_position,
+    subtitle_position_options, subtitle_track_options,
 };
 pub use video::{
     first_allowed_video_codec, first_allowed_video_pixel_format, first_allowed_video_preset,

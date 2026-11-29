@@ -1,34 +1,91 @@
 use crate::app::inspector::panel::settings_field;
+use crate::app::inspector::shared::settings_hint_text;
+use crate::app::inspector::state::SettingsDelogoInputs;
 use crate::app::inspector::video_filters::controls::{
-    settings_video_deinterlace_control, settings_video_denoise_control,
+    settings_video_deinterlace_control, settings_video_delogo_control,
+    settings_video_denoise_control, settings_video_detelecine_control,
     settings_video_filters_reset_all, settings_video_grayscale_control,
-    settings_video_stabilization_control,
+    settings_video_lens_correction_control, settings_video_lut3d_control,
+    settings_video_sharpen_mode_control, settings_video_stabilization_control,
 };
 use crate::app::inspector::video_filters::range::{
     VideoFilterRangeTarget, settings_video_filter_range_field,
 };
-use crate::app::inspector::video_filters::spec::video_filter_spec;
+use crate::app::inspector::video_filters::spec::{video_filter_spec, video_sharpen_spec};
 use crate::app::root::FrameRoot;
-use crate::settings::ConversionConfig;
+use crate::settings::{ConversionConfig, SourceKind, SourceMetadata, source_kind_for};
 use crate::theme;
 use frame_core::capabilities::AvailableFilters;
 use gpui::prelude::*;
 use gpui::{Context, Window, div};
 
 #[expect(
+    clippy::too_many_arguments,
     clippy::too_many_lines,
     reason = "The tab render function keeps the approved filter section order visible."
 )]
 pub(in crate::app) fn settings_video_filters_tab(
     config: &ConversionConfig,
+    metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
-    is_image_source: bool,
     available_filters: &AvailableFilters,
+    delogo_inputs: SettingsDelogoInputs<'_>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let filters = config.video_filters;
+    let is_image_source = source_kind_for(metadata) == SourceKind::Image;
+    let has_audio = metadata.is_some_and(|meta| !meta.audio_tracks.is_empty());
+
+    let mut noise_and_restoration = settings_field("Noise & Restoration", palette)
+        .child(settings_video_denoise_control(
+            filters.denoise_enabled,
+            filters.denoise_mode,
+            filters.denoise_strength,
+            is_image_source,
+            available_filters,
+            settings_disabled,
+            palette,
+            window,
+            cx,
+        ))
+        .child(settings_video_filter_range_field(
+            video_filter_spec(
+                VideoFilterRangeTarget::Deblock,
+                filters.deblock.enabled,
+                i32::try_from(filters.deblock.value).unwrap_or(25),
+                available_filters,
+            ),
+            settings_disabled,
+            palette,
+            window,
+            cx,
+        ))
+        .child(settings_video_filter_range_field(
+            video_filter_spec(
+                VideoFilterRangeTarget::Deband,
+                filters.deband.enabled,
+                i32::try_from(filters.deband.value).unwrap_or(25),
+                available_filters,
+            ),
+            settings_disabled,
+            palette,
+            window,
+            cx,
+        ));
+    if !is_image_source {
+        noise_and_restoration = noise_and_restoration.child(settings_video_detelecine_control(
+            filters.detelecine_enabled,
+            filters.deinterlace,
+            available_filters,
+            settings_disabled,
+            palette,
+            window,
+            cx,
+        ));
+    }
+
     let mut content = div()
         .flex()
         .flex_col()
@@ -118,14 +175,32 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )),
         )
         .child(
+            settings_field("3D LUT", palette).child(settings_video_lut3d_control(
+                config,
+                available_filters,
+                settings_disabled,
+                palette,
+                window,
+                cx,
+            )),
+        )
+        .child(
             settings_field("Detail", palette)
                 .child(settings_video_filter_range_field(
-                    video_filter_spec(
-                        VideoFilterRangeTarget::Sharpen,
+                    video_sharpen_spec(
                         filters.sharpen.enabled,
                         i32::try_from(filters.sharpen.value).unwrap_or(25),
+                        filters.sharpen_mode,
                         available_filters,
                     ),
+                    settings_disabled,
+                    palette,
+                    window,
+                    cx,
+                ))
+                .child(settings_video_sharpen_mode_control(
+                    filters.sharpen_mode,
+                    available_filters,
                     settings_disabled,
                     palette,
                     window,
@@ -144,29 +219,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                     cx,
                 )),
         )
-        .child(
-            settings_field("Cleanup", palette)
-                .child(settings_video_denoise_control(
-                    filters.denoise_enabled,
-                    filters.denoise_strength,
-                    settings_disabled || !available_filters.hqdn3d,
-                    palette,
-                    window,
-                    cx,
-                ))
-                .child(settings_video_filter_range_field(
-                    video_filter_spec(
-                        VideoFilterRangeTarget::Deband,
-                        filters.deband.enabled,
-                        i32::try_from(filters.deband.value).unwrap_or(25),
-                        available_filters,
-                    ),
-                    settings_disabled,
-                    palette,
-                    window,
-                    cx,
-                )),
-        )
+        .child(noise_and_restoration)
         .child(
             settings_field("Style", palette)
                 .child(settings_video_filter_range_field(
@@ -188,6 +241,26 @@ pub(in crate::app) fn settings_video_filters_tab(
                     window,
                     cx,
                 )),
+        )
+        .child(
+            settings_field("Lens & Watermark", palette)
+                .child(settings_video_lens_correction_control(
+                    filters.lens_correction,
+                    available_filters,
+                    settings_disabled,
+                    palette,
+                    window,
+                    cx,
+                ))
+                .child(settings_video_delogo_control(
+                    filters.delogo,
+                    delogo_inputs,
+                    available_filters,
+                    settings_disabled,
+                    palette,
+                    window,
+                    cx,
+                )),
         );
 
     if !is_image_source {
@@ -204,12 +277,64 @@ pub(in crate::app) fn settings_video_filters_tab(
         content = content.child(settings_field("Interlace", palette).child(
             settings_video_deinterlace_control(
                 filters.deinterlace,
+                filters.detelecine_enabled,
                 settings_disabled || !available_filters.bwdif,
                 palette,
                 window,
                 cx,
             ),
         ));
+
+        let mut time_and_transitions =
+            settings_field("Time & Transitions", palette).child(settings_video_filter_range_field(
+                video_filter_spec(
+                    VideoFilterRangeTarget::Speed,
+                    config.speed.enabled,
+                    i32::try_from(config.speed.value).unwrap_or(100),
+                    available_filters,
+                ),
+                settings_disabled,
+                palette,
+                window,
+                cx,
+            ));
+        if has_audio {
+            let speed_note = if config.processing_mode.copies_audio() {
+                "Copied audio tracks are not speed-scaled; re-encode audio to keep sync."
+            } else if !available_filters.atempo {
+                "Audio tempo scaling requires the FFmpeg atempo filter."
+            } else {
+                "Audio tempo scales automatically with video speed."
+            };
+            time_and_transitions =
+                time_and_transitions.child(settings_hint_text(speed_note, palette));
+        }
+        time_and_transitions = time_and_transitions
+            .child(settings_video_filter_range_field(
+                video_filter_spec(
+                    VideoFilterRangeTarget::FadeIn,
+                    filters.fade_in_tenths.enabled,
+                    i32::try_from(filters.fade_in_tenths.value).unwrap_or(10),
+                    available_filters,
+                ),
+                settings_disabled,
+                palette,
+                window,
+                cx,
+            ))
+            .child(settings_video_filter_range_field(
+                video_filter_spec(
+                    VideoFilterRangeTarget::FadeOut,
+                    filters.fade_out_tenths.enabled,
+                    i32::try_from(filters.fade_out_tenths.value).unwrap_or(10),
+                    available_filters,
+                ),
+                settings_disabled,
+                palette,
+                window,
+                cx,
+            ));
+        content = content.child(time_and_transitions);
     }
 
     content

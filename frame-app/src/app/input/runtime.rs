@@ -31,6 +31,10 @@ pub(in crate::app) enum FrameTextInputKind {
     VideoCustomWidth,
     VideoCustomHeight,
     VideoBitrate,
+    DelogoX,
+    DelogoY,
+    DelogoWidth,
+    DelogoHeight,
     GifLoop,
     PreviewStartTime,
     PreviewEndTime,
@@ -52,7 +56,7 @@ pub(in crate::app) enum FrameTextInputKind {
 }
 
 impl FrameTextInputKind {
-    pub(in crate::app) const ALL: [Self; 27] = [
+    pub(in crate::app) const ALL: [Self; 31] = [
         Self::MaxConcurrency,
         Self::OutputName,
         Self::AudioSampleRate,
@@ -62,6 +66,10 @@ impl FrameTextInputKind {
         Self::VideoCustomWidth,
         Self::VideoCustomHeight,
         Self::VideoBitrate,
+        Self::DelogoX,
+        Self::DelogoY,
+        Self::DelogoWidth,
+        Self::DelogoHeight,
         Self::GifLoop,
         Self::PreviewStartTime,
         Self::PreviewEndTime,
@@ -93,6 +101,10 @@ impl FrameTextInputKind {
             Self::VideoCustomWidth => "Video width",
             Self::VideoCustomHeight => "Video height",
             Self::VideoBitrate => "Video bitrate",
+            Self::DelogoX => "Remove logo X",
+            Self::DelogoY => "Remove logo Y",
+            Self::DelogoWidth => "Remove logo width",
+            Self::DelogoHeight => "Remove logo height",
             Self::GifLoop => "GIF loop count",
             Self::PreviewStartTime => "Preview start time",
             Self::PreviewEndTime => "Preview end time",
@@ -117,6 +129,13 @@ impl FrameTextInputKind {
     pub(in crate::app) const fn is_preview_timecode(self) -> bool {
         matches!(self, Self::PreviewStartTime | Self::PreviewEndTime)
     }
+
+    pub(in crate::app) const fn is_delogo(self) -> bool {
+        matches!(
+            self,
+            Self::DelogoX | Self::DelogoY | Self::DelogoWidth | Self::DelogoHeight
+        )
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -134,6 +153,7 @@ pub(in crate::app) struct FrameTextInputRuntime {
     pub(in crate::app) scroll_x: Pixels,
     pub(in crate::app) is_selecting: bool,
     pub(in crate::app) timecode_draft: Option<FrameTimecodeInputDraft>,
+    pub(in crate::app) numeric_draft: Option<FrameTimecodeInputDraft>,
 }
 
 impl Default for FrameTextInputRuntime {
@@ -147,6 +167,7 @@ impl Default for FrameTextInputRuntime {
             scroll_x: Pixels::ZERO,
             is_selecting: false,
             timecode_draft: None,
+            numeric_draft: None,
         }
     }
 }
@@ -220,6 +241,10 @@ pub(in crate::app) struct FrameTextInputStore {
     video_width: FrameTextInputRuntime,
     video_height: FrameTextInputRuntime,
     video_bitrate: FrameTextInputRuntime,
+    delogo_x: FrameTextInputRuntime,
+    delogo_y: FrameTextInputRuntime,
+    delogo_width: FrameTextInputRuntime,
+    delogo_height: FrameTextInputRuntime,
     gif_loop: FrameTextInputRuntime,
     preview_start_time: FrameTextInputRuntime,
     preview_end_time: FrameTextInputRuntime,
@@ -252,6 +277,10 @@ impl FrameTextInputStore {
             FrameTextInputKind::VideoCustomWidth => &self.video_width,
             FrameTextInputKind::VideoCustomHeight => &self.video_height,
             FrameTextInputKind::VideoBitrate => &self.video_bitrate,
+            FrameTextInputKind::DelogoX => &self.delogo_x,
+            FrameTextInputKind::DelogoY => &self.delogo_y,
+            FrameTextInputKind::DelogoWidth => &self.delogo_width,
+            FrameTextInputKind::DelogoHeight => &self.delogo_height,
             FrameTextInputKind::GifLoop => &self.gif_loop,
             FrameTextInputKind::PreviewStartTime => &self.preview_start_time,
             FrameTextInputKind::PreviewEndTime => &self.preview_end_time,
@@ -287,6 +316,10 @@ impl FrameTextInputStore {
             FrameTextInputKind::VideoCustomWidth => &mut self.video_width,
             FrameTextInputKind::VideoCustomHeight => &mut self.video_height,
             FrameTextInputKind::VideoBitrate => &mut self.video_bitrate,
+            FrameTextInputKind::DelogoX => &mut self.delogo_x,
+            FrameTextInputKind::DelogoY => &mut self.delogo_y,
+            FrameTextInputKind::DelogoWidth => &mut self.delogo_width,
+            FrameTextInputKind::DelogoHeight => &mut self.delogo_height,
             FrameTextInputKind::GifLoop => &mut self.gif_loop,
             FrameTextInputKind::PreviewStartTime => &mut self.preview_start_time,
             FrameTextInputKind::PreviewEndTime => &mut self.preview_end_time,
@@ -320,6 +353,10 @@ pub(in crate::app) struct FrameTextInputFocusStore {
     video_width: Option<FocusHandle>,
     video_height: Option<FocusHandle>,
     video_bitrate: Option<FocusHandle>,
+    delogo_x: Option<FocusHandle>,
+    delogo_y: Option<FocusHandle>,
+    delogo_width: Option<FocusHandle>,
+    delogo_height: Option<FocusHandle>,
     gif_loop: Option<FocusHandle>,
     preview_start_time: Option<FocusHandle>,
     preview_end_time: Option<FocusHandle>,
@@ -352,6 +389,10 @@ impl FrameTextInputFocusStore {
             FrameTextInputKind::VideoCustomWidth => self.video_width.as_ref(),
             FrameTextInputKind::VideoCustomHeight => self.video_height.as_ref(),
             FrameTextInputKind::VideoBitrate => self.video_bitrate.as_ref(),
+            FrameTextInputKind::DelogoX => self.delogo_x.as_ref(),
+            FrameTextInputKind::DelogoY => self.delogo_y.as_ref(),
+            FrameTextInputKind::DelogoWidth => self.delogo_width.as_ref(),
+            FrameTextInputKind::DelogoHeight => self.delogo_height.as_ref(),
             FrameTextInputKind::GifLoop => self.gif_loop.as_ref(),
             FrameTextInputKind::PreviewStartTime => self.preview_start_time.as_ref(),
             FrameTextInputKind::PreviewEndTime => self.preview_end_time.as_ref(),
@@ -389,6 +430,10 @@ impl FrameTextInputFocusStore {
             FrameTextInputKind::VideoCustomWidth => &mut self.video_width,
             FrameTextInputKind::VideoCustomHeight => &mut self.video_height,
             FrameTextInputKind::VideoBitrate => &mut self.video_bitrate,
+            FrameTextInputKind::DelogoX => &mut self.delogo_x,
+            FrameTextInputKind::DelogoY => &mut self.delogo_y,
+            FrameTextInputKind::DelogoWidth => &mut self.delogo_width,
+            FrameTextInputKind::DelogoHeight => &mut self.delogo_height,
             FrameTextInputKind::GifLoop => &mut self.gif_loop,
             FrameTextInputKind::PreviewStartTime => &mut self.preview_start_time,
             FrameTextInputKind::PreviewEndTime => &mut self.preview_end_time,

@@ -5,10 +5,10 @@ use crate::app::root::FrameRoot;
 use crate::file_queue::FileQueue;
 use crate::preview::format_time;
 use crate::settings::{
-    MetadataField, apply_audio_bitrate, apply_custom_height, apply_custom_width,
+    DelogoConfig, MetadataField, apply_audio_bitrate, apply_custom_height, apply_custom_width,
     apply_external_subtitle_language, apply_external_subtitle_title, apply_gif_loop,
-    apply_metadata_field, apply_video_bitrate, metadata_field_value, normalized_hex_color,
-    sanitize_output_name,
+    apply_metadata_field, apply_video_bitrate, apply_video_delogo, metadata_field_value,
+    normalized_hex_color, sanitize_output_name,
 };
 
 impl FrameRoot {
@@ -40,6 +40,10 @@ impl FrameRoot {
                 .file_queue
                 .selected_file()
                 .map_or_else(String::new, |file| file.config.video_bitrate.clone()),
+            FrameTextInputKind::DelogoX
+            | FrameTextInputKind::DelogoY
+            | FrameTextInputKind::DelogoWidth
+            | FrameTextInputKind::DelogoHeight => self.selected_delogo_input_value(kind),
             FrameTextInputKind::GifLoop => self
                 .file_queue
                 .selected_file()
@@ -190,6 +194,30 @@ impl FrameRoot {
                 })?;
                 Some(next)
             }
+            FrameTextInputKind::DelogoX
+            | FrameTextInputKind::DelogoY
+            | FrameTextInputKind::DelogoWidth
+            | FrameTextInputKind::DelogoHeight => {
+                if self.text_input_disabled(kind) {
+                    return None;
+                }
+                let file_id = self.file_queue.selected_file_id()?.to_string();
+                let next = sanitize_number_input(candidate);
+                self.text_input_runtime_mut(kind).numeric_draft = Some(FrameTimecodeInputDraft {
+                    file_id,
+                    value: next.clone(),
+                });
+                if let Ok(parsed) = next.parse::<u32>()
+                    && parsed >= 1
+                {
+                    self.update_selected_config_with_metadata(|config, metadata| {
+                        let mut delogo = config.video_filters.delogo;
+                        set_delogo_field(&mut delogo, kind, parsed);
+                        apply_video_delogo(config, delogo, metadata)
+                    });
+                }
+                Some(next)
+            }
             FrameTextInputKind::GifLoop => {
                 if self.file_queue.selected_file_locked() {
                     return None;
@@ -278,6 +306,22 @@ impl FrameRoot {
     }
 }
 
+impl FrameRoot {
+    fn selected_delogo_input_value(&self, kind: FrameTextInputKind) -> String {
+        self.text_input_runtime(kind)
+            .numeric_draft
+            .as_ref()
+            .filter(|draft| self.file_queue.selected_file_id() == Some(draft.file_id.as_str()))
+            .map(|draft| draft.value.clone())
+            .or_else(|| {
+                self.file_queue.selected_file().map(|file| {
+                    delogo_field_value(&file.config.video_filters.delogo, kind).to_string()
+                })
+            })
+            .unwrap_or_default()
+    }
+}
+
 pub(super) fn file_gif_loop_value(file_queue: &FileQueue) -> String {
     file_queue
         .selected_file()
@@ -297,5 +341,29 @@ pub(super) const fn metadata_field_for_text_input(
         FrameTextInputKind::MetadataServiceName => Some(MetadataField::ServiceName),
         FrameTextInputKind::MetadataServiceProvider => Some(MetadataField::ServiceProvider),
         _ => None,
+    }
+}
+
+pub(super) const fn delogo_field_value(delogo: &DelogoConfig, kind: FrameTextInputKind) -> u32 {
+    match kind {
+        FrameTextInputKind::DelogoX => delogo.x,
+        FrameTextInputKind::DelogoY => delogo.y,
+        FrameTextInputKind::DelogoWidth => delogo.width,
+        FrameTextInputKind::DelogoHeight => delogo.height,
+        _ => 1,
+    }
+}
+
+pub(super) const fn set_delogo_field(
+    delogo: &mut DelogoConfig,
+    kind: FrameTextInputKind,
+    value: u32,
+) {
+    match kind {
+        FrameTextInputKind::DelogoX => delogo.x = value,
+        FrameTextInputKind::DelogoY => delogo.y = value,
+        FrameTextInputKind::DelogoWidth => delogo.width = value,
+        FrameTextInputKind::DelogoHeight => delogo.height = value,
+        _ => {}
     }
 }

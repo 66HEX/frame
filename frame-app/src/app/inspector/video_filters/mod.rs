@@ -1,6 +1,7 @@
 //! Video filter inspector and its range controls.
 
 mod controls;
+mod import;
 mod range;
 mod spec;
 mod view;

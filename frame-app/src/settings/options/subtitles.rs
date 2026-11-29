@@ -112,17 +112,30 @@ pub fn subtitle_position(config: &ConversionConfig) -> SubtitlePosition {
         .unwrap_or(crate::settings::model::DEFAULT_SUBTITLE_POSITION)
 }
 
+fn path_file_name_label(path: Option<&str>, fallback: &str) -> String {
+    path.and_then(|path| path.rsplit(['/', '\\']).next())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| fallback.to_string(), ToString::to_string)
+}
+
 #[must_use]
 pub fn subtitle_burn_file_label(config: &ConversionConfig) -> String {
-    config
-        .subtitle_burn_path
-        .as_deref()
-        .and_then(|path| path.rsplit(['/', '\\']).next())
-        .filter(|name| !name.is_empty())
-        .map_or_else(
-            || "Select .srt or .ass file".to_string(),
-            ToString::to_string,
-        )
+    path_file_name_label(
+        config.subtitle_burn_path.as_deref(),
+        "Select .srt or .ass file",
+    )
+}
+
+#[must_use]
+pub fn lut3d_file_label(config: &ConversionConfig) -> String {
+    path_file_name_label(
+        config
+            .lut3d
+            .as_ref()
+            .map(|lut| lut.path.trim())
+            .filter(|path| !path.is_empty()),
+        "Select .cube file",
+    )
 }
 
 #[must_use]

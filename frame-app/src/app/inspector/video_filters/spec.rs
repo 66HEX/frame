@@ -1,6 +1,9 @@
+use crate::app::inspector::shared::{format_lens_coefficient, format_tenths_seconds};
 use crate::app::inspector::video_filters::range::VideoFilterRangeTarget;
 use crate::settings::{
-    ConversionConfig, DeinterlaceMode, FilterStrength, VideoScalarFilter, apply_video_scalar_filter,
+    ConversionConfig, DeinterlaceMode, DenoiseMode, FilterStrength, Lut3dInterpolation,
+    SharpenMode, VideoScalarFilter, apply_speed, apply_video_lens_correction,
+    apply_video_scalar_filter,
 };
 use frame_core::capabilities::AvailableFilters;
 
@@ -83,9 +86,101 @@ pub(super) fn video_filter_spec(
         VideoFilterRangeTarget::Deband => {
             video_spec(target, "Deband", enabled, available, value, 25, 0, 100, "%")
         }
+        VideoFilterRangeTarget::Deblock => video_spec(
+            target, "Deblock", enabled, available, value, 25, 0, 100, "%",
+        ),
         VideoFilterRangeTarget::Vignette => video_spec(
             target, "Vignette", enabled, available, value, 35, 0, 100, "%",
         ),
+        VideoFilterRangeTarget::LensK1 => lens_axis_spec(target, "k1", enabled, available, value),
+        VideoFilterRangeTarget::LensK2 => lens_axis_spec(target, "k2", enabled, available, value),
+        VideoFilterRangeTarget::Speed => video_spec(
+            target, "Speed", enabled, available, value, 100, 25, 400, "%",
+        ),
+        VideoFilterRangeTarget::FadeIn => {
+            tenths_range_spec(target, "Fade in", enabled, available, value)
+        }
+        VideoFilterRangeTarget::FadeOut => {
+            tenths_range_spec(target, "Fade out", enabled, available, value)
+        }
+    }
+}
+
+fn lens_axis_spec(
+    target: VideoFilterRangeTarget,
+    label: &'static str,
+    enabled: bool,
+    available: bool,
+    value: i32,
+) -> VideoFilterRangeSpec {
+    VideoFilterRangeSpec {
+        target,
+        label,
+        value_label: format_lens_coefficient(value),
+        enabled,
+        available,
+        value,
+        default_value: 0,
+        min: -100,
+        max: 100,
+    }
+}
+
+fn tenths_range_spec(
+    target: VideoFilterRangeTarget,
+    label: &'static str,
+    enabled: bool,
+    available: bool,
+    value: i32,
+) -> VideoFilterRangeSpec {
+    VideoFilterRangeSpec {
+        target,
+        label,
+        value_label: format_tenths_seconds(value),
+        enabled,
+        available,
+        value,
+        default_value: 10,
+        min: 1,
+        max: 300,
+    }
+}
+
+pub(super) fn video_sharpen_spec(
+    enabled: bool,
+    value: i32,
+    sharpen_mode: SharpenMode,
+    available_filters: &AvailableFilters,
+) -> VideoFilterRangeSpec {
+    let mut spec = video_filter_spec(
+        VideoFilterRangeTarget::Sharpen,
+        enabled,
+        value,
+        available_filters,
+    );
+    spec.available = sharpen_mode_available(sharpen_mode, available_filters);
+    spec
+}
+
+pub(super) const fn sharpen_mode_available(
+    mode: SharpenMode,
+    available_filters: &AvailableFilters,
+) -> bool {
+    match mode {
+        SharpenMode::Standard => available_filters.unsharp,
+        SharpenMode::Adaptive => available_filters.cas,
+    }
+}
+
+pub(super) const fn denoise_mode_available(
+    mode: DenoiseMode,
+    is_image_source: bool,
+    available_filters: &AvailableFilters,
+) -> bool {
+    match mode {
+        DenoiseMode::Standard => available_filters.hqdn3d,
+        DenoiseMode::Temporal => !is_image_source && available_filters.atadenoise,
+        DenoiseMode::HighQuality => available_filters.nlmeans,
     }
 }
 
@@ -103,7 +198,13 @@ pub(super) const fn video_filter_available(
         VideoFilterRangeTarget::Sharpen => available_filters.unsharp,
         VideoFilterRangeTarget::GaussianBlur => available_filters.gblur,
         VideoFilterRangeTarget::Deband => available_filters.deband,
+        VideoFilterRangeTarget::Deblock => available_filters.deblock,
         VideoFilterRangeTarget::Vignette => available_filters.vignette,
+        VideoFilterRangeTarget::LensK1 | VideoFilterRangeTarget::LensK2 => {
+            available_filters.lenscorrection
+        }
+        VideoFilterRangeTarget::Speed => available_filters.setpts,
+        VideoFilterRangeTarget::FadeIn | VideoFilterRangeTarget::FadeOut => available_filters.fade,
     }
 }
 
@@ -151,7 +252,30 @@ pub(super) fn apply_video_filter_range(
         VideoFilterRangeTarget::Sharpen => VideoScalarFilter::Sharpen,
         VideoFilterRangeTarget::GaussianBlur => VideoScalarFilter::GaussianBlur,
         VideoFilterRangeTarget::Deband => VideoScalarFilter::Deband,
+        VideoFilterRangeTarget::Deblock => VideoScalarFilter::Deblock,
         VideoFilterRangeTarget::Vignette => VideoScalarFilter::Vignette,
+        VideoFilterRangeTarget::LensK1 => {
+            return apply_video_lens_correction(
+                config,
+                enabled,
+                value,
+                config.video_filters.lens_correction.k2,
+            );
+        }
+        VideoFilterRangeTarget::LensK2 => {
+            return apply_video_lens_correction(
+                config,
+                enabled,
+                config.video_filters.lens_correction.k1,
+                value,
+            );
+        }
+        VideoFilterRangeTarget::Speed => {
+            let speed = u32::try_from(value.max(25)).unwrap_or(25);
+            return apply_speed(config, enabled, speed);
+        }
+        VideoFilterRangeTarget::FadeIn => VideoScalarFilter::FadeInTenths,
+        VideoFilterRangeTarget::FadeOut => VideoScalarFilter::FadeOutTenths,
     };
     apply_video_scalar_filter(config, filter, enabled, value)
 }
@@ -167,7 +291,13 @@ pub(super) const fn video_target_id(target: VideoFilterRangeTarget) -> &'static 
         VideoFilterRangeTarget::Sharpen => "sharpen",
         VideoFilterRangeTarget::GaussianBlur => "gaussian-blur",
         VideoFilterRangeTarget::Deband => "deband",
+        VideoFilterRangeTarget::Deblock => "deblock",
         VideoFilterRangeTarget::Vignette => "vignette",
+        VideoFilterRangeTarget::LensK1 => "lens-k1",
+        VideoFilterRangeTarget::LensK2 => "lens-k2",
+        VideoFilterRangeTarget::Speed => "speed",
+        VideoFilterRangeTarget::FadeIn => "fade-in",
+        VideoFilterRangeTarget::FadeOut => "fade-out",
     }
 }
 
@@ -182,7 +312,13 @@ pub(super) const fn video_slider_id(target: VideoFilterRangeTarget) -> &'static 
         VideoFilterRangeTarget::Sharpen => "settings-video-filter-sharpen-slider",
         VideoFilterRangeTarget::GaussianBlur => "settings-video-filter-gaussian-blur-slider",
         VideoFilterRangeTarget::Deband => "settings-video-filter-deband-slider",
+        VideoFilterRangeTarget::Deblock => "settings-video-filter-deblock-slider",
         VideoFilterRangeTarget::Vignette => "settings-video-filter-vignette-slider",
+        VideoFilterRangeTarget::LensK1 => "settings-video-filter-lens-k1-slider",
+        VideoFilterRangeTarget::LensK2 => "settings-video-filter-lens-k2-slider",
+        VideoFilterRangeTarget::Speed => "settings-video-filter-speed-slider",
+        VideoFilterRangeTarget::FadeIn => "settings-video-filter-fade-in-slider",
+        VideoFilterRangeTarget::FadeOut => "settings-video-filter-fade-out-slider",
     }
 }
 
@@ -197,7 +333,13 @@ pub(super) const fn video_handle_id(target: VideoFilterRangeTarget) -> &'static 
         VideoFilterRangeTarget::Sharpen => "settings-video-filter-sharpen-handle",
         VideoFilterRangeTarget::GaussianBlur => "settings-video-filter-gaussian-blur-handle",
         VideoFilterRangeTarget::Deband => "settings-video-filter-deband-handle",
+        VideoFilterRangeTarget::Deblock => "settings-video-filter-deblock-handle",
         VideoFilterRangeTarget::Vignette => "settings-video-filter-vignette-handle",
+        VideoFilterRangeTarget::LensK1 => "settings-video-filter-lens-k1-handle",
+        VideoFilterRangeTarget::LensK2 => "settings-video-filter-lens-k2-handle",
+        VideoFilterRangeTarget::Speed => "settings-video-filter-speed-handle",
+        VideoFilterRangeTarget::FadeIn => "settings-video-filter-fade-in-handle",
+        VideoFilterRangeTarget::FadeOut => "settings-video-filter-fade-out-handle",
     }
 }
 
@@ -212,7 +354,13 @@ pub(super) const fn video_slider_label(target: VideoFilterRangeTarget) -> &'stat
         VideoFilterRangeTarget::Sharpen => "Sharpen",
         VideoFilterRangeTarget::GaussianBlur => "Gaussian blur",
         VideoFilterRangeTarget::Deband => "Deband",
+        VideoFilterRangeTarget::Deblock => "Deblock",
         VideoFilterRangeTarget::Vignette => "Vignette",
+        VideoFilterRangeTarget::LensK1 => "Lens distortion k1",
+        VideoFilterRangeTarget::LensK2 => "Lens distortion k2",
+        VideoFilterRangeTarget::Speed => "Speed",
+        VideoFilterRangeTarget::FadeIn => "Fade in",
+        VideoFilterRangeTarget::FadeOut => "Fade out",
     }
 }
 
@@ -221,6 +369,31 @@ pub(super) const fn filter_strength_id(strength: FilterStrength) -> &'static str
         FilterStrength::Low => "low",
         FilterStrength::Medium => "medium",
         FilterStrength::High => "high",
+    }
+}
+
+pub(super) const fn sharpen_mode_id(mode: SharpenMode) -> &'static str {
+    match mode {
+        SharpenMode::Standard => "standard",
+        SharpenMode::Adaptive => "adaptive",
+    }
+}
+
+pub(super) const fn denoise_mode_id(mode: DenoiseMode) -> &'static str {
+    match mode {
+        DenoiseMode::Standard => "standard",
+        DenoiseMode::Temporal => "temporal",
+        DenoiseMode::HighQuality => "high-quality",
+    }
+}
+
+pub(super) const fn lut3d_interpolation_id(interpolation: Lut3dInterpolation) -> &'static str {
+    match interpolation {
+        Lut3dInterpolation::Nearest => "nearest",
+        Lut3dInterpolation::Trilinear => "trilinear",
+        Lut3dInterpolation::Tetrahedral => "tetrahedral",
+        Lut3dInterpolation::Pyramid => "pyramid",
+        Lut3dInterpolation::Prism => "prism",
     }
 }
 

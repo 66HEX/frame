@@ -57,6 +57,15 @@ pub(in crate::app) const fn settings_tab_icon(tab: SettingsTab) -> &'static str 
     }
 }
 
+pub(in crate::app::inspector) fn format_tenths_seconds(tenths: i32) -> String {
+    let clamped = tenths.clamp(1, 300);
+    format!("{}.{} s", clamped / 10, clamped % 10)
+}
+
+pub(in crate::app::inspector) fn format_lens_coefficient(percent: i32) -> String {
+    format!("{:.2}", f64::from(percent.clamp(-100, 100)) / 100.0)
+}
+
 pub(in crate::app) fn is_lossless_audio_codec(codec: &str) -> bool {
     matches!(codec, "flac" | "alac" | "pcm_s16le" | "pcm_bluray")
 }

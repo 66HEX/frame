@@ -18,10 +18,7 @@ use crate::app::inspector::{
 use crate::app::layout::{PANEL_HEADER_HEIGHT, SETTINGS_PANEL_PADDING, SETTINGS_TAB_ICON_SIZE};
 use crate::app::primitives::{FrameSurface, button_mouse_down, color, panel_bottom_separator};
 use crate::app::root::FrameRoot;
-use crate::settings::{
-    ALL_SETTINGS_TABS, OutputSection, SettingsTab, SourceKind, source_kind_for,
-    visible_output_sections,
-};
+use crate::settings::{ALL_SETTINGS_TABS, OutputSection, SettingsTab, visible_output_sections};
 use crate::theme;
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
 use gpui::{ClickEvent, Context, InteractiveElement, StatefulInteractiveElement, Window, div};
@@ -311,9 +308,10 @@ fn settings_output_section(
         )),
         OutputSection::VideoFilters => content.child(settings_video_filters_tab(
             settings.config,
+            settings.metadata,
             settings.settings_disabled,
-            source_kind_for(settings.metadata) == SourceKind::Image,
             settings.available_filters,
+            settings.delogo_inputs,
             palette,
             window,
             cx,

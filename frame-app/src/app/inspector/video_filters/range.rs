@@ -23,7 +23,13 @@ pub(super) enum VideoFilterRangeTarget {
     Sharpen,
     GaussianBlur,
     Deband,
+    Deblock,
     Vignette,
+    LensK1,
+    LensK2,
+    Speed,
+    FadeIn,
+    FadeOut,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,8 +59,8 @@ pub(super) fn settings_video_filter_range_field(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let unavailable = !spec.available;
-    let control_disabled = settings_disabled || unavailable;
-    let slider_disabled = control_disabled || !spec.enabled;
+    let toggle_disabled = settings_disabled || (unavailable && !spec.enabled);
+    let slider_disabled = settings_disabled || unavailable || !spec.enabled;
 
     div()
         .flex()
@@ -79,12 +85,12 @@ pub(super) fn settings_video_filter_range_field(
                             ""
                         },
                         spec.enabled,
-                        control_disabled,
+                        toggle_disabled,
                         palette,
                         window,
                         cx,
                         move |root, _event, _window, cx| {
-                            if control_disabled {
+                            if toggle_disabled {
                                 return;
                             }
                             if root.update_selected_config(|config| {
@@ -110,7 +116,8 @@ pub(super) fn settings_video_filter_range_field(
                         .child(settings_video_filter_reset(
                             spec.target,
                             spec.default_value,
-                            control_disabled,
+                            false,
+                            toggle_disabled,
                             palette,
                             window,
                             cx,

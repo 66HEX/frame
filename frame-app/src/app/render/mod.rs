@@ -1,7 +1,9 @@
 use crate::app::accessibility::{APP_ROOT_FOCUS_ID, FrameFocusKey, handle_tab_navigation};
 use crate::app::chrome::titlebar;
 use crate::app::input::FrameTextInputKind;
-use crate::app::inspector::state::{SettingsMetadataInputFocuses, SettingsRenderState};
+use crate::app::inspector::state::{
+    SettingsDelogoInputs, SettingsMetadataInputFocuses, SettingsRenderState,
+};
 use crate::app::inspector::subtitles::state::{
     SettingsSubtitleColorInputFocuses, SettingsSubtitleColorPopoverFocuses,
     SettingsSubtitleFocuses, SettingsSubtitleSelectFocuses,
@@ -188,6 +190,18 @@ impl Render for FrameRoot {
                     self.ensure_text_input_focus(FrameTextInputKind::VideoCustomHeight, cx);
                 let video_bitrate_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::VideoBitrate, cx);
+                let delogo_left_focus =
+                    self.ensure_text_input_focus(FrameTextInputKind::DelogoX, cx);
+                let delogo_top_focus =
+                    self.ensure_text_input_focus(FrameTextInputKind::DelogoY, cx);
+                let delogo_width_focus =
+                    self.ensure_text_input_focus(FrameTextInputKind::DelogoWidth, cx);
+                let delogo_height_focus =
+                    self.ensure_text_input_focus(FrameTextInputKind::DelogoHeight, cx);
+                let delogo_left_value = self.text_input_value(FrameTextInputKind::DelogoX);
+                let delogo_top_value = self.text_input_value(FrameTextInputKind::DelogoY);
+                let delogo_width_value = self.text_input_value(FrameTextInputKind::DelogoWidth);
+                let delogo_height_value = self.text_input_value(FrameTextInputKind::DelogoHeight);
                 let gif_loop_focus = self.ensure_text_input_focus(FrameTextInputKind::GifLoop, cx);
                 let preview_start_time_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::PreviewStartTime, cx);
@@ -292,6 +306,16 @@ impl Render for FrameRoot {
                     video_height_focus: (!self.preview_ui.crop_mode).then_some(&video_height_focus),
                     video_bitrate_focus: Some(&video_bitrate_focus),
                     gif_loop_focus: Some(&gif_loop_focus),
+                    delogo_inputs: SettingsDelogoInputs {
+                        x_value: &delogo_left_value,
+                        y_value: &delogo_top_value,
+                        width_value: &delogo_width_value,
+                        height_value: &delogo_height_value,
+                        x_focus: Some(&delogo_left_focus),
+                        y_focus: Some(&delogo_top_focus),
+                        width_focus: Some(&delogo_width_focus),
+                        height_focus: Some(&delogo_height_focus),
+                    },
                     metadata_focuses: SettingsMetadataInputFocuses {
                         title: Some(&metadata_title_focus),
                         artist: Some(&metadata_artist_focus),

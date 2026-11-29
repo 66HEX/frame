@@ -85,6 +85,7 @@ pub(in crate::app) struct SettingsRenderState<'a> {
     pub(in crate::app) video_height_focus: Option<&'a FocusHandle>,
     pub(in crate::app) video_bitrate_focus: Option<&'a FocusHandle>,
     pub(in crate::app) gif_loop_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) delogo_inputs: SettingsDelogoInputs<'a>,
     pub(in crate::app) metadata_focuses: SettingsMetadataInputFocuses<'a>,
     pub(in crate::app) subtitle_focuses: SettingsSubtitleFocuses<'a>,
     pub(in crate::app) external_subtitle_language_focus: Option<&'a FocusHandle>,
@@ -118,6 +119,18 @@ pub(in crate::app) struct SettingsVideoInputFocuses<'a> {
     pub(in crate::app) height: Option<&'a FocusHandle>,
     pub(in crate::app) bitrate: Option<&'a FocusHandle>,
     pub(in crate::app) gif_loop: Option<&'a FocusHandle>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(in crate::app) struct SettingsDelogoInputs<'a> {
+    pub(in crate::app) x_value: &'a str,
+    pub(in crate::app) y_value: &'a str,
+    pub(in crate::app) width_value: &'a str,
+    pub(in crate::app) height_value: &'a str,
+    pub(in crate::app) x_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) y_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) width_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) height_focus: Option<&'a FocusHandle>,
 }
 
 #[derive(Clone, Copy)]
