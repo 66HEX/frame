@@ -229,6 +229,15 @@ pub(super) fn preview_visual_hash(
         hash_filter_value(&config.speed, &mut state);
     }
     hash_video_filters(&config.video_filters, &mut state);
+    if !config.processing_mode.copies_video()
+        && !frame_core::media_rules::is_image_container(&config.container)
+        && has_active_fade(
+            config.video_filters.fade_in_tenths,
+            config.video_filters.fade_out_tenths,
+        )
+    {
+        hash_trim_bounds(config, &mut state);
+    }
     config.gif_colors.hash(&mut state);
     config.gif_dither.hash(&mut state);
     state.finish()
@@ -247,9 +256,38 @@ pub(super) fn preview_audio_hash(
     }
     if selected_audio_track.is_some() && !config.processing_mode.copies_audio() {
         hash_filter_value(&config.speed, &mut state);
+        if has_active_fade(
+            config.audio_filters.fade_in_tenths,
+            config.audio_filters.fade_out_tenths,
+        ) {
+            hash_trim_bounds(config, &mut state);
+        }
     }
     hash_audio_filters(&config.audio_filters, &mut state);
     state.finish()
+}
+
+const fn has_active_fade(
+    fade_in_tenths: FilterValue<u32>,
+    fade_out_tenths: FilterValue<u32>,
+) -> bool {
+    (fade_in_tenths.enabled && fade_in_tenths.value > 0)
+        || (fade_out_tenths.enabled && fade_out_tenths.value > 0)
+}
+
+fn hash_trim_bounds(config: &ConversionConfig, state: &mut DefaultHasher) {
+    config
+        .start_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .hash(state);
+    config
+        .end_time
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .hash(state);
 }
 
 pub(super) const fn preview_runtime_hash_changed(
@@ -633,5 +671,93 @@ mod stabilization_tests {
             preview_audio_hash(&fast, Some(0)),
             preview_audio_hash(&copy_base, Some(0))
         );
+    }
+
+    #[test]
+    fn trim_bounds_invalidate_preview_hashes_only_when_corresponding_fades_are_active() {
+        let baseline = ConversionConfig::default();
+        let mut trimmed = baseline.clone();
+        trimmed.start_time = Some("00:00:02.000".into());
+        trimmed.end_time = Some("00:00:08.000".into());
+        assert_eq!(visual_hash(&trimmed), visual_hash(&baseline));
+        assert_eq!(
+            preview_audio_hash(&trimmed, Some(0)),
+            preview_audio_hash(&baseline, Some(0))
+        );
+
+        let mut zero_video_fade = baseline.clone();
+        zero_video_fade.video_filters.fade_out_tenths = FilterValue {
+            enabled: true,
+            value: 0,
+        };
+        let mut zero_video_fade_trimmed = zero_video_fade.clone();
+        zero_video_fade_trimmed.end_time = Some("00:00:06.000".into());
+        assert_eq!(
+            visual_hash(&zero_video_fade_trimmed),
+            visual_hash(&zero_video_fade)
+        );
+
+        for assign_fade in [
+            |c: &mut ConversionConfig| {
+                c.video_filters.fade_in_tenths = FilterValue {
+                    enabled: true,
+                    value: 15,
+                };
+            },
+            |c: &mut ConversionConfig| {
+                c.video_filters.fade_out_tenths = FilterValue {
+                    enabled: true,
+                    value: 15,
+                };
+            },
+        ] {
+            let mut fade_base = baseline.clone();
+            assign_fade(&mut fade_base);
+            let mut start_changed = fade_base.clone();
+            start_changed.start_time = Some("00:00:01.000".into());
+            let mut end_changed = fade_base.clone();
+            end_changed.end_time = Some("00:00:07.000".into());
+            assert_ne!(visual_hash(&start_changed), visual_hash(&fade_base));
+            assert_ne!(visual_hash(&end_changed), visual_hash(&fade_base));
+            assert_eq!(
+                preview_audio_hash(&start_changed, Some(0)),
+                preview_audio_hash(&fade_base, Some(0))
+            );
+        }
+
+        for assign_fade in [
+            |c: &mut ConversionConfig| {
+                c.audio_filters.fade_in_tenths = FilterValue {
+                    enabled: true,
+                    value: 15,
+                };
+            },
+            |c: &mut ConversionConfig| {
+                c.audio_filters.fade_out_tenths = FilterValue {
+                    enabled: true,
+                    value: 15,
+                };
+            },
+        ] {
+            let mut fade_base = baseline.clone();
+            assign_fade(&mut fade_base);
+            let mut start_changed = fade_base.clone();
+            start_changed.start_time = Some("00:00:01.000".into());
+            let mut end_changed = fade_base.clone();
+            end_changed.end_time = Some("00:00:07.000".into());
+            assert_ne!(
+                preview_audio_hash(&start_changed, Some(0)),
+                preview_audio_hash(&fade_base, Some(0))
+            );
+            assert_ne!(
+                preview_audio_hash(&end_changed, Some(0)),
+                preview_audio_hash(&fade_base, Some(0))
+            );
+            assert_eq!(visual_hash(&start_changed), visual_hash(&fade_base));
+            assert_eq!(
+                preview_audio_hash(&start_changed, None),
+                preview_audio_hash(&fade_base, None)
+            );
+        }
     }
 }

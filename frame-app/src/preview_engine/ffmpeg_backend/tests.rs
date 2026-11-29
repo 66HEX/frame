@@ -237,6 +237,55 @@ fn preview_audio_plan_streams_selected_track_as_device_pcm() {
 }
 
 #[test]
+fn preview_plans_wire_source_duration_seconds_for_fade_out_without_trim_end() {
+    let mut gpui_config = ConversionConfig::default();
+    gpui_config.video_filters.fade_out_tenths = crate::settings::FilterValue {
+        enabled: true,
+        value: 20,
+    };
+    gpui_config.audio_filters.fade_out_tenths = crate::settings::FilterValue {
+        enabled: true,
+        value: 20,
+    };
+
+    let mut config = preview_config();
+    config.duration_seconds = 10.0;
+    config.selected_audio_track = Some(1);
+    config.conversion_config = core_config_from_gpui(&gpui_config);
+
+    let video_plan = preview_plan(&config, 2.0, false, true).expect("video fade plan");
+    let video_graph_idx = video_plan
+        .args
+        .iter()
+        .position(|arg| arg == "-filter_complex")
+        .unwrap()
+        + 1;
+    assert!(
+        video_plan.args[video_graph_idx].contains("fade=t=out:st=8.000:d=2.000"),
+        "expected full-duration fade-out in video graph, got {}",
+        video_plan.args[video_graph_idx]
+    );
+
+    let audio_plan = preview_audio_plan(
+        &config,
+        2.0,
+        true,
+        true,
+        AudioOutputSpec {
+            sample_rate: 44_100,
+            channels: 2,
+        },
+    )
+    .expect("audio fade plan");
+    let af_idx = audio_plan.args.iter().position(|arg| arg == "-af").unwrap() + 1;
+    assert!(
+        audio_plan.args[af_idx].contains("afade=t=out:st=8.000:d=2.000"),
+        "expected full-duration fade-out in audio graph, got {}",
+        audio_plan.args[af_idx]
+    );
+}
+
+#[test]
 fn preview_audio_plan_rejects_missing_explicit_track_selection() {
     let error = preview_audio_plan(
         &preview_config(),

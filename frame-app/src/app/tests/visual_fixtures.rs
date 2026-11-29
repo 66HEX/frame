@@ -600,6 +600,7 @@ fn rounded_overlay_test_root(path: &std::path::Path) -> FrameRoot {
         &frame_core::preview::PreviewFfmpegOptions {
             start_seconds: 0.0,
             end_seconds: None,
+            source_duration_seconds: None,
             source_width: Some(400),
             source_height: Some(4),
             source_is_palette: false,
