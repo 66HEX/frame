@@ -216,6 +216,10 @@ fn candidate_for(
     });
     (indices_exist
         && audio_settings_error(&candidate, Some(metadata)).is_none()
+        && frame_core::media_filters::validate_speed_constraints(
+            &crate::conversion_runner::core_config_from_gpui(&candidate),
+        )
+        .is_ok()
         && is_container_compatible_for_stream_copy(
             &candidate,
             Some(metadata),

@@ -12,8 +12,8 @@ use crate::preview_engine::{
     PreviewSessionConfig, PreviewSourceKind as EnginePreviewSourceKind,
 };
 use crate::settings::{
-    AudioFiltersConfig, ConversionConfig, CropSettings, FilterValue, OverlaySettings, SourceKind,
-    SourceMetadata, VideoFiltersConfig,
+    AudioFiltersConfig, ConversionConfig, CropSettings, FilterValue, Lut3dConfig, OverlaySettings,
+    SourceKind, SourceMetadata, VideoFiltersConfig,
 };
 use crate::source_metadata::{MetadataStatus, SourceMetadataEntry};
 use gpui::{Bounds, Pixels};
@@ -217,6 +217,12 @@ pub(super) fn preview_visual_hash(
     config.subtitle_outline_color.hash(&mut state);
     config.subtitle_position.hash(&mut state);
     hash_overlay(config.overlay.as_ref(), &mut state);
+    hash_lut3d(config.lut3d.as_ref(), &mut state);
+    if !config.processing_mode.copies_video()
+        && !frame_core::media_rules::is_image_container(&config.container)
+    {
+        hash_filter_value(&config.speed, &mut state);
+    }
     hash_video_filters(&config.video_filters, &mut state);
     config.gif_colors.hash(&mut state);
     config.gif_dither.hash(&mut state);
@@ -231,6 +237,12 @@ pub(super) fn preview_audio_hash(
     selected_audio_track.hash(&mut state);
     config.audio_volume.hash(&mut state);
     config.audio_normalize.hash(&mut state);
+    if config.audio_normalize {
+        config.audio_filters.loudnorm_preset.hash(&mut state);
+    }
+    if selected_audio_track.is_some() && !config.processing_mode.copies_audio() {
+        hash_filter_value(&config.speed, &mut state);
+    }
     hash_audio_filters(&config.audio_filters, &mut state);
     state.finish()
 }
@@ -250,16 +262,36 @@ pub(super) fn hash_video_filters(filters: &VideoFiltersConfig, state: &mut Defau
     hash_filter_value(&filters.hue, state);
     hash_filter_value(&filters.temperature, state);
     hash_filter_value(&filters.sharpen, state);
+    if filters.sharpen.enabled {
+        filters.sharpen_mode.hash(state);
+    }
     hash_filter_value(&filters.gaussian_blur, state);
     filters.stabilization_enabled.hash(state);
     filters.denoise_enabled.hash(state);
     if filters.denoise_enabled {
         filters.denoise_strength.hash(state);
+        filters.denoise_mode.hash(state);
     }
     hash_filter_value(&filters.deband, state);
+    hash_filter_value(&filters.deblock, state);
     hash_filter_value(&filters.vignette, state);
     filters.grayscale.hash(state);
     filters.deinterlace.hash(state);
+    filters.detelecine_enabled.hash(state);
+    filters.lens_correction.enabled.hash(state);
+    if filters.lens_correction.enabled {
+        filters.lens_correction.k1.hash(state);
+        filters.lens_correction.k2.hash(state);
+    }
+    filters.delogo.enabled.hash(state);
+    if filters.delogo.enabled {
+        filters.delogo.x.hash(state);
+        filters.delogo.y.hash(state);
+        filters.delogo.width.hash(state);
+        filters.delogo.height.hash(state);
+    }
+    hash_filter_value(&filters.fade_in_tenths, state);
+    hash_filter_value(&filters.fade_out_tenths, state);
 }
 
 pub(super) fn hash_audio_filters(filters: &AudioFiltersConfig, state: &mut DefaultHasher) {
@@ -267,6 +299,14 @@ pub(super) fn hash_audio_filters(filters: &AudioFiltersConfig, state: &mut Defau
     if filters.compressor_enabled {
         filters.compressor_strength.hash(state);
     }
+    filters.dynamic_normalize_enabled.hash(state);
+    if filters.dynamic_normalize_enabled {
+        filters.dynamic_normalize_strength.hash(state);
+    }
+    hash_filter_value(&filters.silence_remove, state);
+    hash_filter_value(&filters.de_click, state);
+    hash_filter_value(&filters.fade_in_tenths, state);
+    hash_filter_value(&filters.fade_out_tenths, state);
     hash_filter_value(&filters.limiter, state);
     hash_filter_value(&filters.bass, state);
     hash_filter_value(&filters.treble, state);
@@ -275,6 +315,19 @@ pub(super) fn hash_audio_filters(filters: &AudioFiltersConfig, state: &mut Defau
     hash_filter_value(&filters.noise_reduction, state);
     hash_filter_value(&filters.de_esser, state);
     hash_filter_value(&filters.stereo_width, state);
+}
+
+pub(super) fn hash_lut3d(lut3d: Option<&Lut3dConfig>, state: &mut DefaultHasher) {
+    let Some(lut) = lut3d else {
+        false.hash(state);
+        return;
+    };
+
+    lut.enabled.hash(state);
+    if lut.enabled {
+        lut.path.hash(state);
+        lut.interpolation.hash(state);
+    }
 }
 
 pub(super) fn hash_filter_value<T: Hash>(filter: &FilterValue<T>, state: &mut DefaultHasher) {
@@ -338,6 +391,17 @@ pub(super) fn preview_selected_audio_track(
 #[cfg(test)]
 mod stabilization_tests {
     use super::*;
+    use crate::settings::{
+        DelogoConfig, DenoiseMode, FilterStrength, LensCorrectionConfig, LoudnormPreset,
+        Lut3dInterpolation, ProcessingMode, SharpenMode,
+    };
+    use frame_core::source_timing::ResolvedSourceClock;
+
+    type ConfigMutation = (&'static str, fn(&mut ConversionConfig));
+
+    fn visual_hash(config: &ConversionConfig) -> u64 {
+        preview_visual_hash(config, false, ResolvedSourceClock::Unknown)
+    }
 
     #[test]
     fn stabilization_changes_preview_visual_identity() {
@@ -348,5 +412,221 @@ mod stabilization_tests {
         let mut after = DefaultHasher::new();
         hash_video_filters(&filters, &mut after);
         assert_ne!(before.finish(), after.finish());
+    }
+
+    #[test]
+    fn new_video_filters_lut3d_and_speed_change_preview_visual_identity() {
+        let baseline = ConversionConfig::default();
+        let baseline_hash = visual_hash(&baseline);
+
+        let visual_mutations: [ConfigMutation; 11] = [
+            ("lut3d", |c| {
+                c.lut3d = Some(Lut3dConfig {
+                    enabled: true,
+                    path: "/tmp/film.cube".into(),
+                    interpolation: Lut3dInterpolation::Tetrahedral,
+                });
+            }),
+            ("speed", |c| {
+                c.speed = FilterValue {
+                    enabled: true,
+                    value: 150,
+                };
+            }),
+            ("sharpen_mode", |c| {
+                c.video_filters.sharpen.enabled = true;
+                c.video_filters.sharpen_mode = SharpenMode::Adaptive;
+            }),
+            ("denoise_mode", |c| {
+                c.video_filters.denoise_enabled = true;
+                c.video_filters.denoise_mode = DenoiseMode::HighQuality;
+            }),
+            ("deblock", |c| {
+                c.video_filters.deblock = FilterValue {
+                    enabled: true,
+                    value: 40,
+                };
+            }),
+            ("detelecine", |c| {
+                c.video_filters.detelecine_enabled = true;
+            }),
+            ("lens_correction", |c| {
+                c.video_filters.lens_correction = LensCorrectionConfig {
+                    enabled: true,
+                    k1: -25,
+                    k2: 10,
+                };
+            }),
+            ("delogo_enabled", |c| {
+                c.video_filters.delogo.enabled = true;
+            }),
+            ("delogo_geometry", |c| {
+                c.video_filters.delogo = DelogoConfig {
+                    enabled: true,
+                    x: 40,
+                    y: 20,
+                    width: 80,
+                    height: 40,
+                };
+            }),
+            ("video_fade_in", |c| {
+                c.video_filters.fade_in_tenths = FilterValue {
+                    enabled: true,
+                    value: 15,
+                };
+            }),
+            ("video_fade_out", |c| {
+                c.video_filters.fade_out_tenths = FilterValue {
+                    enabled: true,
+                    value: 20,
+                };
+            }),
+        ];
+
+        for (label, mutate) in visual_mutations {
+            let mut mutated = baseline.clone();
+            mutate(&mut mutated);
+            assert_ne!(
+                visual_hash(&mutated),
+                baseline_hash,
+                "{label} must change preview visual hash"
+            );
+        }
+    }
+
+    #[test]
+    fn mode_and_geometry_parameter_edits_change_preview_visual_identity() {
+        let baseline = ConversionConfig::default();
+
+        let mut lut_a = baseline.clone();
+        lut_a.lut3d = Some(Lut3dConfig {
+            enabled: true,
+            path: "/tmp/film.cube".into(),
+            interpolation: Lut3dInterpolation::Tetrahedral,
+        });
+        let mut lut_b = lut_a.clone();
+        lut_b.lut3d.as_mut().unwrap().interpolation = Lut3dInterpolation::Trilinear;
+        assert_ne!(visual_hash(&lut_a), visual_hash(&lut_b));
+
+        let mut sharpen_std = baseline.clone();
+        sharpen_std.video_filters.sharpen.enabled = true;
+        let mut sharpen_cas = sharpen_std.clone();
+        sharpen_cas.video_filters.sharpen_mode = SharpenMode::Adaptive;
+        assert_ne!(visual_hash(&sharpen_std), visual_hash(&sharpen_cas));
+
+        let mut denoise_std = baseline.clone();
+        denoise_std.video_filters.denoise_enabled = true;
+        let mut denoise_hq = denoise_std.clone();
+        denoise_hq.video_filters.denoise_mode = DenoiseMode::HighQuality;
+        assert_ne!(visual_hash(&denoise_std), visual_hash(&denoise_hq));
+
+        let mut delogo_a = baseline.clone();
+        delogo_a.video_filters.delogo.enabled = true;
+        let mut delogo_b = delogo_a.clone();
+        delogo_b.video_filters.delogo.x = 32;
+        assert_ne!(visual_hash(&delogo_a), visual_hash(&delogo_b));
+
+        let mut lens_a = baseline;
+        lens_a.video_filters.lens_correction.enabled = true;
+        let mut lens_b = lens_a.clone();
+        lens_b.video_filters.lens_correction.k2 = -15;
+        assert_ne!(visual_hash(&lens_a), visual_hash(&lens_b));
+    }
+
+    #[test]
+    fn new_audio_filters_loudnorm_preset_and_speed_change_preview_audio_identity() {
+        let baseline = ConversionConfig::default();
+        let baseline_hash = preview_audio_hash(&baseline, Some(0));
+
+        let audio_mutations: [ConfigMutation; 7] = [
+            ("speed", |c| {
+                c.speed = FilterValue {
+                    enabled: true,
+                    value: 125,
+                };
+            }),
+            ("loudnorm_preset_when_normalized", |c| {
+                c.audio_normalize = true;
+                c.audio_filters.loudnorm_preset = LoudnormPreset::Broadcast23;
+            }),
+            ("dynamic_normalize", |c| {
+                c.audio_filters.dynamic_normalize_enabled = true;
+            }),
+            ("silence_remove", |c| {
+                c.audio_filters.silence_remove = FilterValue {
+                    enabled: true,
+                    value: -45,
+                };
+            }),
+            ("de_click", |c| {
+                c.audio_filters.de_click = FilterValue {
+                    enabled: true,
+                    value: 60,
+                };
+            }),
+            ("audio_fade_in", |c| {
+                c.audio_filters.fade_in_tenths = FilterValue {
+                    enabled: true,
+                    value: 12,
+                };
+            }),
+            ("audio_fade_out", |c| {
+                c.audio_filters.fade_out_tenths = FilterValue {
+                    enabled: true,
+                    value: 25,
+                };
+            }),
+        ];
+
+        for (label, mutate) in audio_mutations {
+            let mut mutated = baseline.clone();
+            mutate(&mut mutated);
+            assert_ne!(
+                preview_audio_hash(&mutated, Some(0)),
+                baseline_hash,
+                "{label} must change preview audio hash"
+            );
+        }
+
+        let mut norm_default = baseline.clone();
+        norm_default.audio_normalize = true;
+        let mut norm_web = norm_default.clone();
+        norm_web.audio_filters.loudnorm_preset = LoudnormPreset::Web14;
+        assert_ne!(
+            preview_audio_hash(&norm_default, Some(0)),
+            preview_audio_hash(&norm_web, Some(0))
+        );
+
+        let mut dyna_med = baseline.clone();
+        dyna_med.audio_filters.dynamic_normalize_enabled = true;
+        let mut dyna_high = dyna_med.clone();
+        dyna_high.audio_filters.dynamic_normalize_strength = FilterStrength::High;
+        assert_ne!(
+            preview_audio_hash(&dyna_med, Some(0)),
+            preview_audio_hash(&dyna_high, Some(0))
+        );
+
+        // Loudnorm preset change is ignored when normalize is disabled.
+        let mut norm_off_web = baseline.clone();
+        norm_off_web.audio_filters.loudnorm_preset = LoudnormPreset::Web14;
+        assert_eq!(preview_audio_hash(&norm_off_web, Some(0)), baseline_hash);
+
+        // Speed only affects preview audio hash when audio is active and re-encoded.
+        let mut fast = baseline.clone();
+        fast.speed = FilterValue {
+            enabled: true,
+            value: 150,
+        };
+        assert_eq!(
+            preview_audio_hash(&fast, None),
+            preview_audio_hash(&baseline, None)
+        );
+        fast.processing_mode = ProcessingMode::CopyAudio;
+        let mut copy_base = baseline;
+        copy_base.processing_mode = ProcessingMode::CopyAudio;
+        assert_eq!(
+            preview_audio_hash(&fast, Some(0)),
+            preview_audio_hash(&copy_base, Some(0))
+        );
     }
 }

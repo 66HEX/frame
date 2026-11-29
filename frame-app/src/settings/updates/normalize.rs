@@ -3,11 +3,11 @@ use crate::settings::model::{
     ConversionConfig, DEFAULT_AUDIO_BITRATE_MODE, DEFAULT_AUDIO_CHANNELS, DEFAULT_AUDIO_VOLUME,
     DEFAULT_FPS, DEFAULT_GIF_DITHER, DEFAULT_IMAGE_JPEG_HUFFMAN, DEFAULT_IMAGE_PNG_PREDICTION,
     DEFAULT_IMAGE_TIFF_COMPRESSION, DEFAULT_IMAGE_WEBP_PRESET, DEFAULT_PIXEL_FORMAT,
-    DEFAULT_RESOLUTION, DEFAULT_VIDEO_BITRATE_MODE, GIF_DITHER_OPTIONS, IMAGE_JPEG_HUFFMAN_OPTIONS,
-    IMAGE_PNG_PREDICTION_OPTIONS, IMAGE_TIFF_COMPRESSION_OPTIONS, IMAGE_WEBP_PRESET_OPTIONS,
-    MAX_AUDIO_VOLUME, MAX_GIF_COLORS, MAX_IMAGE_JPEG_QUALITY, MAX_IMAGE_PNG_COMPRESSION,
-    MAX_IMAGE_WEBP_COMPRESSION, MAX_IMAGE_WEBP_QUALITY, MetadataMode, ProcessingMode, SourceKind,
-    SourceMetadata,
+    DEFAULT_RESOLUTION, DEFAULT_VIDEO_BITRATE_MODE, DeinterlaceMode, DelogoConfig, DenoiseMode,
+    GIF_DITHER_OPTIONS, IMAGE_JPEG_HUFFMAN_OPTIONS, IMAGE_PNG_PREDICTION_OPTIONS,
+    IMAGE_TIFF_COMPRESSION_OPTIONS, IMAGE_WEBP_PRESET_OPTIONS, MAX_AUDIO_VOLUME, MAX_GIF_COLORS,
+    MAX_IMAGE_JPEG_QUALITY, MAX_IMAGE_PNG_COMPRESSION, MAX_IMAGE_WEBP_COMPRESSION,
+    MAX_IMAGE_WEBP_QUALITY, MetadataMode, ProcessingMode, SourceKind, SourceMetadata,
 };
 use crate::settings::options::{
     first_allowed_video_codec, first_allowed_video_pixel_format, first_allowed_video_preset,
@@ -184,8 +184,6 @@ fn normalize_video_config_values(config: &mut ConversionConfig, metadata: Option
         config.processing_mode = ProcessingMode::Reencode;
         config.selected_audio_tracks.clear();
         config.selected_subtitle_tracks.clear();
-        config.video_filters.deinterlace = crate::settings::model::DeinterlaceMode::Off;
-        config.video_filters.stabilization_enabled = false;
         reset_subtitle_settings(config);
     }
 
@@ -201,6 +199,8 @@ fn normalize_video_config_values(config: &mut ConversionConfig, metadata: Option
         reset_video_filter_settings(config);
         reset_subtitle_settings(config);
     }
+
+    normalize_video_filter_values(config, metadata, source_kind, is_audio_container);
 
     if is_gif_output {
         config.pixel_format = DEFAULT_PIXEL_FORMAT.to_string();
@@ -261,6 +261,65 @@ fn normalize_video_config_values(config: &mut ConversionConfig, metadata: Option
     }
 }
 
+fn normalize_video_filter_values(
+    config: &mut ConversionConfig,
+    metadata: Option<&SourceMetadata>,
+    source_kind: SourceKind,
+    is_audio_container: bool,
+) {
+    let is_audio_source = source_kind == SourceKind::Audio;
+    let is_still_image = source_kind == SourceKind::Image || is_image_container(&config.container);
+
+    if is_still_image {
+        config.video_filters.deinterlace = DeinterlaceMode::Off;
+        config.video_filters.stabilization_enabled = false;
+        config.video_filters.detelecine_enabled = false;
+        if config.video_filters.denoise_mode == DenoiseMode::Temporal {
+            config.video_filters.denoise_mode = DenoiseMode::Standard;
+        }
+        config.video_filters.fade_in_tenths.enabled = false;
+        config.video_filters.fade_out_tenths.enabled = false;
+        config.speed.enabled = false;
+    }
+
+    if config.video_filters.deinterlace == DeinterlaceMode::On {
+        config.video_filters.detelecine_enabled = false;
+    }
+    config.video_filters.deblock.value = config.video_filters.deblock.value.min(100);
+    config.video_filters.lens_correction.k1 =
+        config.video_filters.lens_correction.k1.clamp(-100, 100);
+    config.video_filters.lens_correction.k2 =
+        config.video_filters.lens_correction.k2.clamp(-100, 100);
+    config.video_filters.fade_in_tenths.value =
+        config.video_filters.fade_in_tenths.value.clamp(1, 300);
+    config.video_filters.fade_out_tenths.value =
+        config.video_filters.fade_out_tenths.value.clamp(1, 300);
+    let delogo_bounds = post_crop_frame_dimensions(config, metadata);
+    normalize_delogo_config(&mut config.video_filters.delogo, delogo_bounds);
+
+    config.speed.value = config.speed.value.clamp(25, 400);
+    if (!is_audio_container && !is_audio_source && config.processing_mode.copies_video())
+        || (config.processing_mode.copies_audio()
+            && (is_audio_container || is_audio_source || !config.selected_audio_tracks.is_empty()))
+    {
+        config.speed.enabled = false;
+    }
+
+    if let Some(lut) = config.lut3d.as_mut() {
+        let trimmed = lut.path.trim();
+        if trimmed.len() != lut.path.len() {
+            lut.path = trimmed.to_string();
+        }
+        if lut.path.is_empty()
+            || is_audio_container
+            || is_audio_source
+            || config.processing_mode.copies_video()
+        {
+            lut.enabled = false;
+        }
+    }
+}
+
 pub(super) fn normalize_audio_encoding_settings(config: &mut ConversionConfig) {
     if !matches!(config.audio_bitrate_mode.as_str(), "bitrate" | "vbr") {
         config.audio_bitrate_mode = DEFAULT_AUDIO_BITRATE_MODE.to_string();
@@ -282,6 +341,13 @@ pub(super) fn normalize_audio_encoding_settings(config: &mut ConversionConfig) {
         config.audio_bitrate = "192".to_string();
     }
     config.audio_volume = config.audio_volume.min(MAX_AUDIO_VOLUME);
+    config.audio_filters.silence_remove.value =
+        config.audio_filters.silence_remove.value.clamp(-80, -10);
+    config.audio_filters.de_click.value = config.audio_filters.de_click.value.min(100);
+    config.audio_filters.fade_in_tenths.value =
+        config.audio_filters.fade_in_tenths.value.clamp(1, 300);
+    config.audio_filters.fade_out_tenths.value =
+        config.audio_filters.fade_out_tenths.value.clamp(1, 300);
 }
 
 pub(super) fn normalize_image_encoding_settings(config: &mut ConversionConfig) {
@@ -343,4 +409,52 @@ pub(super) fn reset_video_filter_settings(config: &mut ConversionConfig) {
     config.nvenc_temporal_aq = false;
     config.videotoolbox_allow_sw = false;
     config.video_filters = crate::settings::model::VideoFiltersConfig::default();
+}
+
+pub(in crate::settings) fn post_crop_frame_dimensions(
+    config: &ConversionConfig,
+    metadata: Option<&SourceMetadata>,
+) -> Option<(u32, u32)> {
+    let mut dimensions = metadata
+        .and_then(|source| source.width.zip(source.height))
+        .filter(|&(w, h)| w > 0 && h > 0)
+        .map(|(w, h)| {
+            if matches!(config.rotation.as_str(), "90" | "270") {
+                (h, w)
+            } else {
+                (w, h)
+            }
+        });
+    if let Some(crop) = config.crop.as_ref().filter(|crop| crop.enabled)
+        && crop.width > 0
+        && crop.height > 0
+    {
+        dimensions = Some(dimensions.map_or((crop.width, crop.height), |(sw, sh)| {
+            (crop.width.min(sw), crop.height.min(sh))
+        }));
+    }
+    dimensions
+}
+
+pub(in crate::settings) fn normalize_delogo_config(
+    delogo: &mut DelogoConfig,
+    bounds: Option<(u32, u32)>,
+) {
+    delogo.x = delogo.x.max(1);
+    delogo.y = delogo.y.max(1);
+    delogo.width = delogo.width.max(1);
+    delogo.height = delogo.height.max(1);
+    let Some((fw, fh)) = bounds else {
+        return;
+    };
+    if delogo.enabled {
+        if fw < 3 || fh < 3 {
+            delogo.enabled = false;
+            return;
+        }
+        delogo.x = delogo.x.clamp(1, fw - 2);
+        delogo.y = delogo.y.clamp(1, fh - 2);
+        delogo.width = delogo.width.clamp(1, fw - 1 - delogo.x);
+        delogo.height = delogo.height.clamp(1, fh - 1 - delogo.y);
+    }
 }

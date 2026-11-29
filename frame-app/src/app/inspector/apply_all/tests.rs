@@ -943,3 +943,71 @@ fn named_audio_preset_qualifies_targets_with_the_tracks_it_will_actually_copy() 
         [0]
     );
 }
+
+#[test]
+fn apply_all_normalizes_lut3d_delogo_and_skips_speed_with_selectable_subtitles() {
+    let mut root = batch_root();
+    add_target(&mut root, "plain", FileStatus::Idle, SourceKind::Video);
+    {
+        let plain = root.file_queue.file_by_id_mut("plain").unwrap();
+        plain.config.selected_subtitle_tracks.clear();
+        plain.config.external_subtitle_tracks.clear();
+    }
+    let mut small_meta = metadata(SourceKind::Video, "h264", "aac");
+    small_meta.width = Some(320);
+    small_meta.height = Some(180);
+    root.source_metadata.mark_ready("plain", small_meta);
+
+    add_target(&mut root, "subtitled", FileStatus::Idle, SourceKind::Video);
+
+    let donor = &mut root.file_queue.file_by_id_mut("donor").unwrap().config;
+    donor.lut3d = Some(crate::settings::Lut3dConfig {
+        enabled: true,
+        path: "/tmp/look.cube".into(),
+        interpolation: crate::settings::Lut3dInterpolation::Tetrahedral,
+    });
+    donor.video_filters.delogo = crate::settings::DelogoConfig {
+        enabled: true,
+        x: 500,
+        y: 400,
+        width: 100,
+        height: 80,
+    };
+    donor.speed = crate::settings::FilterValue {
+        enabled: true,
+        value: 150,
+    };
+
+    let snapshot = root.snapshot_apply_all().unwrap();
+    assert_eq!(
+        snapshot
+            .targets
+            .iter()
+            .map(|target| target.id.as_str())
+            .collect::<Vec<_>>(),
+        ["plain"]
+    );
+    assert!(root.apply_all_snapshot(&snapshot));
+
+    let plain_cfg = &root.file_queue.file_by_id("plain").unwrap().config;
+    assert_eq!(
+        plain_cfg.lut3d,
+        Some(crate::settings::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/look.cube".into(),
+            interpolation: crate::settings::Lut3dInterpolation::Tetrahedral,
+        })
+    );
+    assert_eq!(plain_cfg.speed.value, 150);
+    assert!(plain_cfg.speed.enabled);
+    assert_eq!(
+        plain_cfg.video_filters.delogo,
+        crate::settings::DelogoConfig {
+            enabled: true,
+            x: 318,
+            y: 178,
+            width: 1,
+            height: 1,
+        }
+    );
+}

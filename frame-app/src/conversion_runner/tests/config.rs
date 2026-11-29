@@ -55,6 +55,7 @@ fn core_config_from_gpui_preserves_active_conversion_fields() {
                 enabled: true,
                 value: 40,
             },
+            sharpen_mode: SharpenMode::Adaptive,
             gaussian_blur: FilterValue {
                 enabled: true,
                 value: 10,
@@ -62,9 +63,14 @@ fn core_config_from_gpui_preserves_active_conversion_fields() {
             stabilization_enabled: true,
             denoise_enabled: true,
             denoise_strength: FilterStrength::High,
+            denoise_mode: DenoiseMode::HighQuality,
             deband: FilterValue {
                 enabled: true,
                 value: 50,
+            },
+            deblock: FilterValue {
+                enabled: true,
+                value: 60,
             },
             vignette: FilterValue {
                 enabled: true,
@@ -72,10 +78,50 @@ fn core_config_from_gpui_preserves_active_conversion_fields() {
             },
             grayscale: true,
             deinterlace: DeinterlaceMode::Auto,
+            detelecine_enabled: true,
+            lens_correction: LensCorrectionConfig {
+                enabled: true,
+                k1: -20,
+                k2: 15,
+            },
+            delogo: DelogoConfig {
+                enabled: true,
+                x: 24,
+                y: 18,
+                width: 96,
+                height: 48,
+            },
+            fade_in_tenths: FilterValue {
+                enabled: true,
+                value: 15,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: true,
+                value: 20,
+            },
         },
         audio_filters: AudioFiltersConfig {
             compressor_enabled: true,
             compressor_strength: FilterStrength::Low,
+            loudnorm_preset: LoudnormPreset::Broadcast23,
+            dynamic_normalize_enabled: true,
+            dynamic_normalize_strength: FilterStrength::High,
+            silence_remove: FilterValue {
+                enabled: true,
+                value: -42,
+            },
+            de_click: FilterValue {
+                enabled: true,
+                value: 65,
+            },
+            fade_in_tenths: FilterValue {
+                enabled: true,
+                value: 12,
+            },
+            fade_out_tenths: FilterValue {
+                enabled: true,
+                value: 18,
+            },
             limiter: FilterValue {
                 enabled: true,
                 value: -3,
@@ -139,6 +185,15 @@ fn core_config_from_gpui_preserves_active_conversion_fields() {
             aspect_ratio: Some("16:9".to_string()),
         }),
         overlay: None,
+        lut3d: Some(Lut3dConfig {
+            enabled: true,
+            path: "/tmp/cinema.cube".to_string(),
+            interpolation: Lut3dInterpolation::Trilinear,
+        }),
+        speed: FilterValue {
+            enabled: true,
+            value: 150,
+        },
         audio_track_overrides: std::collections::BTreeMap::new(),
         selected_audio_tracks: vec![1, 2],
         selected_subtitle_tracks: vec![3],
@@ -240,6 +295,101 @@ fn core_config_from_gpui_preserves_active_conversion_fields() {
     assert_eq!(core.metadata.mode, frame_core::types::MetadataMode::Replace);
     assert_eq!(core.metadata.title.as_deref(), Some("Render Title"));
     assert_eq!(core.metadata.artist.as_deref(), Some("Frame"));
+    assert_eq!(
+        core.video_filters.sharpen_mode,
+        frame_core::types::SharpenMode::Adaptive
+    );
+    assert_eq!(
+        core.video_filters.denoise_mode,
+        frame_core::types::DenoiseMode::HighQuality
+    );
+    assert!(core.video_filters.deblock.enabled);
+    assert_eq!(core.video_filters.deblock.value, 60);
+    assert!(core.video_filters.detelecine_enabled);
+    assert_eq!(
+        core.video_filters.lens_correction,
+        frame_core::types::LensCorrectionConfig {
+            enabled: true,
+            k1: -20,
+            k2: 15,
+        }
+    );
+    assert_eq!(
+        core.video_filters.delogo,
+        frame_core::types::DelogoConfig {
+            enabled: true,
+            x: 24,
+            y: 18,
+            width: 96,
+            height: 48,
+        }
+    );
+    assert_eq!(
+        core.video_filters.fade_in_tenths,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 15,
+        }
+    );
+    assert_eq!(
+        core.video_filters.fade_out_tenths,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 20,
+        }
+    );
+    assert_eq!(
+        core.audio_filters.loudnorm_preset,
+        frame_core::types::LoudnormPreset::Broadcast23
+    );
+    assert!(core.audio_filters.dynamic_normalize_enabled);
+    assert_eq!(
+        core.audio_filters.dynamic_normalize_strength,
+        frame_core::types::FilterStrength::High
+    );
+    assert_eq!(
+        core.audio_filters.silence_remove,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: -42,
+        }
+    );
+    assert_eq!(
+        core.audio_filters.de_click,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 65,
+        }
+    );
+    assert_eq!(
+        core.audio_filters.fade_in_tenths,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 12,
+        }
+    );
+    assert_eq!(
+        core.audio_filters.fade_out_tenths,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 18,
+        }
+    );
+    assert_eq!(
+        core.lut3d,
+        Some(frame_core::types::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/cinema.cube".to_string(),
+            interpolation: frame_core::types::Lut3dInterpolation::Trilinear,
+        })
+    );
+    assert_eq!(
+        core.speed,
+        frame_core::types::FilterValue {
+            enabled: true,
+            value: 150,
+        }
+    );
 }
 
 #[test]

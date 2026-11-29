@@ -5,10 +5,12 @@ use crate::settings::model::defaults::{
     DEFAULT_IMAGE_PNG_COMPRESSION, DEFAULT_IMAGE_PNG_PREDICTION, DEFAULT_IMAGE_TIFF_COMPRESSION,
     DEFAULT_IMAGE_WEBP_COMPRESSION, DEFAULT_IMAGE_WEBP_PRESET, DEFAULT_IMAGE_WEBP_QUALITY,
     DEFAULT_PIXEL_FORMAT, DEFAULT_PRESET, DEFAULT_QUALITY, DEFAULT_RESOLUTION,
-    DEFAULT_SCALING_ALGORITHM, DEFAULT_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE_MODE,
+    DEFAULT_SCALING_ALGORITHM, DEFAULT_SPEED, DEFAULT_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE_MODE,
     DEFAULT_VIDEO_CODEC,
 };
-use crate::settings::model::filters::{AudioFiltersConfig, VideoFiltersConfig};
+use crate::settings::model::filters::{
+    AudioFiltersConfig, FilterValue, Lut3dConfig, VideoFiltersConfig,
+};
 use crate::settings::model::metadata::MetadataConfig;
 use crate::settings::model::processing::ProcessingMode;
 use crate::settings::model::subtitles::ExternalSubtitleTrack;
@@ -52,6 +54,8 @@ pub struct ConversionConfig {
     pub flip_vertical: bool,
     pub crop: Option<CropSettings>,
     pub overlay: Option<OverlaySettings>,
+    pub lut3d: Option<Lut3dConfig>,
+    pub speed: FilterValue<u32>,
     pub audio_track_overrides:
         std::collections::BTreeMap<u32, frame_core::types::AudioTrackOverride>,
     pub selected_audio_tracks: Vec<u32>,
@@ -132,6 +136,11 @@ impl Default for ConversionConfig {
             flip_vertical: false,
             crop: None,
             overlay: None,
+            lut3d: None,
+            speed: FilterValue {
+                enabled: false,
+                value: DEFAULT_SPEED,
+            },
             audio_track_overrides: std::collections::BTreeMap::new(),
             selected_audio_tracks: Vec::new(),
             selected_subtitle_tracks: Vec::new(),

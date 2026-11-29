@@ -199,6 +199,7 @@ fn run_prepared_conversion_task_with_control(
             emit,
         );
     }
+    maybe_pin_loudnorm_two_pass(&task.config, &mut ordinary_args);
     let opus_proof = if crate::runtime_environment::is_flatpak() {
         None
     } else {
@@ -237,6 +238,16 @@ fn run_prepared_conversion_task_with_control(
         controller,
         emit,
     )
+}
+
+fn maybe_pin_loudnorm_two_pass(config: &CoreConversionConfig, args: &mut Vec<String>) {
+    if !config.copies_audio()
+        && config.audio_normalize
+        && frame_core::media_rules::container_supports_audio(&config.container)
+        && !config.selected_audio_tracks.is_empty()
+    {
+        frame_core::args::pin_loudnorm_two_pass(args);
+    }
 }
 
 struct FinalOutcome {
@@ -951,5 +962,98 @@ pub(super) fn ffmpeg_progress_from_line(
 
 #[cfg(test)]
 mod completion_tests;
+#[cfg(test)]
+mod loudnorm_tests {
+    use super::*;
+    use crate::conversion_runner::core_config_from_gpui;
+    use crate::settings::{ConversionConfig as GpuiConversionConfig, ProcessingMode};
+
+    #[test]
+    fn maybe_pin_loudnorm_two_pass_requires_active_reencoded_audio() {
+        let mut config = core_config_from_gpui(&GpuiConversionConfig {
+            audio_normalize: true,
+            selected_audio_tracks: vec![0],
+            ..GpuiConversionConfig::default()
+        });
+        let mut args = vec!["-i".into(), "in.mp4".into(), "-n".into(), "out.mp4".into()];
+        maybe_pin_loudnorm_two_pass(&config, &mut args);
+        assert_eq!(
+            args,
+            [
+                "-frame_loudnorm_two_pass",
+                "1",
+                "-i",
+                "in.mp4",
+                "-n",
+                "out.mp4"
+            ]
+        );
+
+        let mut copy_config = core_config_from_gpui(&GpuiConversionConfig {
+            processing_mode: ProcessingMode::CopyAudio,
+            audio_normalize: true,
+            selected_audio_tracks: vec![0],
+            ..GpuiConversionConfig::default()
+        });
+        let mut copy_args = vec!["-n".into(), "out.mp4".into()];
+        maybe_pin_loudnorm_two_pass(&copy_config, &mut copy_args);
+        assert_eq!(copy_args, ["-n", "out.mp4"]);
+
+        copy_config.processing_mode = "reencode".into();
+        copy_config.container = "gif".into();
+        maybe_pin_loudnorm_two_pass(&copy_config, &mut copy_args);
+        assert_eq!(copy_args, ["-n", "out.mp4"]);
+
+        config.selected_audio_tracks.clear();
+        let mut silent_args = vec!["-n".into(), "out.mp4".into()];
+        maybe_pin_loudnorm_two_pass(&config, &mut silent_args);
+        assert_eq!(silent_args, ["-n", "out.mp4"]);
+
+        config.selected_audio_tracks = vec![0];
+        config.audio_normalize = false;
+        maybe_pin_loudnorm_two_pass(&config, &mut silent_args);
+        assert_eq!(silent_args, ["-n", "out.mp4"]);
+    }
+
+    #[test]
+    fn loudnorm_two_pass_preserves_video_two_pass_flag_and_pass_directory_detection() {
+        let config = core_config_from_gpui(&GpuiConversionConfig {
+            video_bitrate_mode: "bitrate".into(),
+            video_two_pass: true,
+            audio_normalize: true,
+            selected_audio_tracks: vec![1],
+            ..GpuiConversionConfig::default()
+        });
+        let probe = ProbeMetadata {
+            video_codec: Some("h264".into()),
+            video_stream_index: Some(0),
+            audio_tracks: vec![frame_core::types::AudioTrack {
+                index: 1,
+                codec: "aac".into(),
+                channels: "2".into(),
+                ..Default::default()
+            }],
+            ..ProbeMetadata::default()
+        };
+        let mut args = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap();
+        maybe_pin_loudnorm_two_pass(&config, &mut args);
+
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["-frame_loudnorm_two_pass", "1"])
+        );
+        assert!(args.windows(2).any(|pair| pair == ["-frame_two_pass", "1"]));
+        assert_eq!(args.last().map(String::as_str), Some("out.mp4"));
+
+        let worker_args = std::iter::once(std::ffi::OsStr::new("convert"))
+            .chain(args.iter().map(std::ffi::OsStr::new));
+        let pass_dir = crate::conversion_runner::pass_directory::for_worker(
+            std::path::Path::new("frame-media"),
+            worker_args,
+        )
+        .unwrap();
+        assert!(pass_dir.is_some());
+    }
+}
 #[cfg(all(test, unix))]
 mod probe_tests;

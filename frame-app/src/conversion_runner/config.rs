@@ -5,9 +5,12 @@ use crate::settings::{
     DEFAULT_AUDIO_QUALITY, DEFAULT_FPS, DEFAULT_GIF_COLORS, DEFAULT_GIF_DITHER,
     DEFAULT_PIXEL_FORMAT, DEFAULT_PRESET, DEFAULT_RESOLUTION, DEFAULT_SCALING_ALGORITHM,
     DEFAULT_VIDEO_BITRATE, DEFAULT_VIDEO_BITRATE_MODE, DEFAULT_VIDEO_CODEC,
-    DeinterlaceMode as GpuiDeinterlaceMode, FilterStrength as GpuiFilterStrength,
-    FilterValue as GpuiFilterValue, MetadataConfig as GpuiMetadataConfig,
-    MetadataMode as GpuiMetadataMode, OverlaySettings,
+    DeinterlaceMode as GpuiDeinterlaceMode, DelogoConfig as GpuiDelogoConfig,
+    DenoiseMode as GpuiDenoiseMode, FilterStrength as GpuiFilterStrength,
+    FilterValue as GpuiFilterValue, LensCorrectionConfig as GpuiLensCorrectionConfig,
+    LoudnormPreset as GpuiLoudnormPreset, Lut3dConfig as GpuiLut3dConfig,
+    Lut3dInterpolation as GpuiLut3dInterpolation, MetadataConfig as GpuiMetadataConfig,
+    MetadataMode as GpuiMetadataMode, OverlaySettings, SharpenMode as GpuiSharpenMode,
     VideoColorFiltersConfig as GpuiVideoColorFiltersConfig,
     VideoFiltersConfig as GpuiVideoFiltersConfig,
 };
@@ -15,9 +18,12 @@ use frame_core::media_rules;
 use frame_core::types::{
     AudioFiltersConfig as CoreAudioFiltersConfig, ConversionConfig as CoreConversionConfig,
     ConversionTask, CropConfig, DeinterlaceMode as CoreDeinterlaceMode,
+    DelogoConfig as CoreDelogoConfig, DenoiseMode as CoreDenoiseMode,
     FilterStrength as CoreFilterStrength, FilterValue as CoreFilterValue,
+    LensCorrectionConfig as CoreLensCorrectionConfig, LoudnormPreset as CoreLoudnormPreset,
+    Lut3dConfig as CoreLut3dConfig, Lut3dInterpolation as CoreLut3dInterpolation,
     MetadataConfig as CoreMetadataConfig, MetadataMode as CoreMetadataMode, OverlayConfig,
-    VideoColorFiltersConfig as CoreVideoColorFiltersConfig,
+    SharpenMode as CoreSharpenMode, VideoColorFiltersConfig as CoreVideoColorFiltersConfig,
     VideoFiltersConfig as CoreVideoFiltersConfig,
 };
 
@@ -93,6 +99,8 @@ pub fn core_config_from_gpui(config: &GpuiConversionConfig) -> CoreConversionCon
         flip_vertical: config.flip_vertical,
         crop: config.crop.as_ref().map(core_crop_from_gpui),
         overlay: config.overlay.as_ref().map(core_overlay_from_gpui),
+        lut3d: config.lut3d.as_ref().map(core_lut3d_from_gpui),
+        speed: core_filter_value_from_gpui(config.speed),
         nvenc_spatial_aq: config.nvenc_spatial_aq,
         nvenc_temporal_aq: config.nvenc_temporal_aq,
         videotoolbox_allow_sw: config.videotoolbox_allow_sw,
@@ -123,14 +131,22 @@ pub fn core_video_filters_from_gpui(filters: &GpuiVideoFiltersConfig) -> CoreVid
         hue: core_filter_value_from_gpui(filters.hue),
         temperature: core_filter_value_from_gpui(filters.temperature),
         sharpen: core_filter_value_from_gpui(filters.sharpen),
+        sharpen_mode: core_sharpen_mode_from_gpui(filters.sharpen_mode),
         gaussian_blur: core_filter_value_from_gpui(filters.gaussian_blur),
         stabilization_enabled: filters.stabilization_enabled,
         denoise_enabled: filters.denoise_enabled,
         denoise_strength: core_filter_strength_from_gpui(filters.denoise_strength),
+        denoise_mode: core_denoise_mode_from_gpui(filters.denoise_mode),
         deband: core_filter_value_from_gpui(filters.deband),
+        deblock: core_filter_value_from_gpui(filters.deblock),
         vignette: core_filter_value_from_gpui(filters.vignette),
         grayscale: filters.grayscale,
         deinterlace: core_deinterlace_mode_from_gpui(filters.deinterlace),
+        detelecine_enabled: filters.detelecine_enabled,
+        lens_correction: core_lens_correction_from_gpui(filters.lens_correction),
+        delogo: core_delogo_from_gpui(filters.delogo),
+        fade_in_tenths: core_filter_value_from_gpui(filters.fade_in_tenths),
+        fade_out_tenths: core_filter_value_from_gpui(filters.fade_out_tenths),
     }
 }
 
@@ -150,6 +166,15 @@ pub fn core_audio_filters_from_gpui(filters: &GpuiAudioFiltersConfig) -> CoreAud
     CoreAudioFiltersConfig {
         compressor_enabled: filters.compressor_enabled,
         compressor_strength: core_filter_strength_from_gpui(filters.compressor_strength),
+        loudnorm_preset: core_loudnorm_preset_from_gpui(filters.loudnorm_preset),
+        dynamic_normalize_enabled: filters.dynamic_normalize_enabled,
+        dynamic_normalize_strength: core_filter_strength_from_gpui(
+            filters.dynamic_normalize_strength,
+        ),
+        silence_remove: core_filter_value_from_gpui(filters.silence_remove),
+        de_click: core_filter_value_from_gpui(filters.de_click),
+        fade_in_tenths: core_filter_value_from_gpui(filters.fade_in_tenths),
+        fade_out_tenths: core_filter_value_from_gpui(filters.fade_out_tenths),
         limiter: core_filter_value_from_gpui(filters.limiter),
         bass: core_filter_value_from_gpui(filters.bass),
         treble: core_filter_value_from_gpui(filters.treble),
@@ -181,6 +206,69 @@ const fn core_deinterlace_mode_from_gpui(mode: GpuiDeinterlaceMode) -> CoreDeint
         GpuiDeinterlaceMode::Off => CoreDeinterlaceMode::Off,
         GpuiDeinterlaceMode::Auto => CoreDeinterlaceMode::Auto,
         GpuiDeinterlaceMode::On => CoreDeinterlaceMode::On,
+    }
+}
+
+const fn core_sharpen_mode_from_gpui(mode: GpuiSharpenMode) -> CoreSharpenMode {
+    match mode {
+        GpuiSharpenMode::Standard => CoreSharpenMode::Standard,
+        GpuiSharpenMode::Adaptive => CoreSharpenMode::Adaptive,
+    }
+}
+
+const fn core_denoise_mode_from_gpui(mode: GpuiDenoiseMode) -> CoreDenoiseMode {
+    match mode {
+        GpuiDenoiseMode::Standard => CoreDenoiseMode::Standard,
+        GpuiDenoiseMode::Temporal => CoreDenoiseMode::Temporal,
+        GpuiDenoiseMode::HighQuality => CoreDenoiseMode::HighQuality,
+    }
+}
+
+const fn core_loudnorm_preset_from_gpui(preset: GpuiLoudnormPreset) -> CoreLoudnormPreset {
+    match preset {
+        GpuiLoudnormPreset::Web14 => CoreLoudnormPreset::Web14,
+        GpuiLoudnormPreset::Standard16 => CoreLoudnormPreset::Standard16,
+        GpuiLoudnormPreset::Broadcast23 => CoreLoudnormPreset::Broadcast23,
+    }
+}
+
+const fn core_lens_correction_from_gpui(
+    lens: GpuiLensCorrectionConfig,
+) -> CoreLensCorrectionConfig {
+    CoreLensCorrectionConfig {
+        enabled: lens.enabled,
+        k1: lens.k1,
+        k2: lens.k2,
+    }
+}
+
+const fn core_delogo_from_gpui(delogo: GpuiDelogoConfig) -> CoreDelogoConfig {
+    CoreDelogoConfig {
+        enabled: delogo.enabled,
+        x: delogo.x,
+        y: delogo.y,
+        width: delogo.width,
+        height: delogo.height,
+    }
+}
+
+const fn core_lut3d_interpolation_from_gpui(
+    interpolation: GpuiLut3dInterpolation,
+) -> CoreLut3dInterpolation {
+    match interpolation {
+        GpuiLut3dInterpolation::Nearest => CoreLut3dInterpolation::Nearest,
+        GpuiLut3dInterpolation::Trilinear => CoreLut3dInterpolation::Trilinear,
+        GpuiLut3dInterpolation::Tetrahedral => CoreLut3dInterpolation::Tetrahedral,
+        GpuiLut3dInterpolation::Pyramid => CoreLut3dInterpolation::Pyramid,
+        GpuiLut3dInterpolation::Prism => CoreLut3dInterpolation::Prism,
+    }
+}
+
+fn core_lut3d_from_gpui(lut: &GpuiLut3dConfig) -> CoreLut3dConfig {
+    CoreLut3dConfig {
+        enabled: lut.enabled,
+        path: lut.path.clone(),
+        interpolation: core_lut3d_interpolation_from_gpui(lut.interpolation),
     }
 }
 

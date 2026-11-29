@@ -47,6 +47,22 @@ fn empty_filters() -> &'static AvailableFilters {
         volume: false,
         stereotools: false,
         alimiter: false,
+        lut3d: false,
+        cas: false,
+        atadenoise: false,
+        nlmeans: false,
+        deblock: false,
+        fieldmatch: false,
+        decimate: false,
+        lenscorrection: false,
+        delogo: false,
+        setpts: false,
+        fade: false,
+        atempo: false,
+        afade: false,
+        dynaudnorm: false,
+        silenceremove: false,
+        adeclick: false,
     };
     &FILTERS
 }

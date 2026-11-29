@@ -23,6 +23,7 @@ pub use images::{
 };
 pub use metadata::{apply_metadata_field, apply_metadata_mode};
 pub use normalize::{initialize_output_config, normalize_output_config, normalize_video_config};
+pub(in crate::settings) use normalize::{normalize_delogo_config, post_crop_frame_dimensions};
 pub use output::{
     apply_output_container, apply_processing_mode, apply_trim_times, sanitize_output_name,
 };

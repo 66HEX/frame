@@ -5,9 +5,10 @@
 
 use super::*;
 use crate::settings::{
-    AudioFiltersConfig, CropSettings, DeinterlaceMode, ExternalSubtitleTrack, FilterStrength,
-    FilterValue, MetadataConfig, MetadataMode, ProcessingMode, VideoColorFiltersConfig,
-    VideoFiltersConfig,
+    AudioFiltersConfig, CropSettings, DeinterlaceMode, DelogoConfig, DenoiseMode,
+    ExternalSubtitleTrack, FilterStrength, FilterValue, LensCorrectionConfig, LoudnormPreset,
+    Lut3dConfig, Lut3dInterpolation, MetadataConfig, MetadataMode, ProcessingMode, SharpenMode,
+    VideoColorFiltersConfig, VideoFiltersConfig,
 };
 use std::fs;
 use std::path::{Path, PathBuf};

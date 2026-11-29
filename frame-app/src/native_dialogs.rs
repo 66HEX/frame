@@ -2,8 +2,8 @@
 
 use crate::file_filters::{
     AUDIO_FILE_EXTENSIONS, BURN_SUBTITLE_FILE_EXTENSIONS, IMAGE_FILE_EXTENSIONS,
-    SELECTABLE_SUBTITLE_FILE_EXTENSIONS, SOURCE_FILE_EXTENSIONS, VIDEO_FILE_EXTENSIONS,
-    selectable_subtitle_extensions_for_container,
+    LUT_FILE_EXTENSIONS, SELECTABLE_SUBTITLE_FILE_EXTENSIONS, SOURCE_FILE_EXTENSIONS,
+    VIDEO_FILE_EXTENSIONS, selectable_subtitle_extensions_for_container,
 };
 use gpui::Window;
 use rfd::{AsyncFileDialog, FileHandle};
@@ -57,6 +57,11 @@ pub const OVERLAY_IMAGE_DIALOG_FILTERS: [NativeDialogFilterSpec; 1] = [NativeDia
     extensions: IMAGE_FILE_EXTENSIONS,
 }];
 
+pub const LUT_FILE_DIALOG_FILTERS: [NativeDialogFilterSpec; 1] = [NativeDialogFilterSpec {
+    label: "3D LUTs",
+    extensions: LUT_FILE_EXTENSIONS,
+}];
+
 pub const SOURCE_FILE_DIALOG_SPEC: NativeDialogSpec = NativeDialogSpec {
     title: "Add Source",
     filters: &SOURCE_FILE_DIALOG_FILTERS,
@@ -93,6 +98,12 @@ pub const OVERLAY_IMAGE_DIALOG_SPEC: NativeDialogSpec = NativeDialogSpec {
     allows_multiple: false,
 };
 
+pub const LUT_FILE_DIALOG_SPEC: NativeDialogSpec = NativeDialogSpec {
+    title: "Select 3D LUT file",
+    filters: &LUT_FILE_DIALOG_FILTERS,
+    allows_multiple: false,
+};
+
 pub async fn pick_source_files(dialog: AsyncFileDialog) -> Option<Vec<PathBuf>> {
     dialog
         .pick_files()
@@ -122,6 +133,10 @@ pub async fn pick_external_subtitle_files(dialog: AsyncFileDialog) -> Option<Vec
 }
 
 pub async fn pick_overlay_image_file(dialog: AsyncFileDialog) -> Option<PathBuf> {
+    dialog.pick_file().await.as_ref().map(file_handle_to_path)
+}
+
+pub async fn pick_lut_file(dialog: AsyncFileDialog) -> Option<PathBuf> {
     dialog.pick_file().await.as_ref().map(file_handle_to_path)
 }
 
@@ -159,6 +174,11 @@ pub fn external_subtitle_file_dialog(parent: &Window, container: &str) -> AsyncF
 #[must_use]
 pub fn overlay_image_dialog(parent: &Window) -> AsyncFileDialog {
     file_dialog_from_spec(OVERLAY_IMAGE_DIALOG_SPEC).set_parent(parent)
+}
+
+#[must_use]
+pub fn lut_file_dialog(parent: &Window) -> AsyncFileDialog {
+    file_dialog_from_spec(LUT_FILE_DIALOG_SPEC).set_parent(parent)
 }
 
 fn file_dialog_from_spec(spec: NativeDialogSpec) -> AsyncFileDialog {
@@ -260,6 +280,17 @@ mod tests {
     }
 
     #[test]
+    fn lut_file_dialog_spec_matches_cube_extension() {
+        assert_eq!(
+            LUT_FILE_DIALOG_SPEC.filters,
+            [NativeDialogFilterSpec {
+                label: "3D LUTs",
+                extensions: LUT_FILE_EXTENSIONS,
+            }]
+        );
+    }
+
+    #[test]
     fn dialog_specs_capture_selection_mode() {
         const {
             assert!(SOURCE_FILE_DIALOG_SPEC.allows_multiple);
@@ -267,6 +298,7 @@ mod tests {
             assert!(!SUBTITLE_FILE_DIALOG_SPEC.allows_multiple);
             assert!(EXTERNAL_SUBTITLE_FILE_DIALOG_SPEC.allows_multiple);
             assert!(!OVERLAY_IMAGE_DIALOG_SPEC.allows_multiple);
+            assert!(!LUT_FILE_DIALOG_SPEC.allows_multiple);
         }
     }
 
