@@ -363,7 +363,7 @@ fn append_audio_repair_filters(chain: &mut Vec<String>, filters: &AudioFiltersCo
     if filters.silence_remove.enabled {
         let db = filters.silence_remove.value;
         chain.push(format!(
-            "silenceremove=start_periods=1:start_duration=0.020:start_threshold={db}dB:stop_periods=-1:stop_duration=0.500:stop_threshold={db}dB:stop_silence=0.050:detection=rms"
+            "silenceremove=start_periods=1:start_duration=0.020:start_threshold={db}dB:stop_periods=-1:stop_duration=0.250:stop_threshold={db}dB:stop_silence=0.050:detection=rms"
         ));
     }
     if filters.de_click.enabled {
@@ -426,9 +426,15 @@ fn append_audio_spectral_filters(chain: &mut Vec<String>, filters: &AudioFilters
 
 const fn build_dynaudnorm_filter(strength: FilterStrength) -> &'static str {
     match strength {
-        FilterStrength::Low => "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950",
-        FilterStrength::Medium => "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950",
-        FilterStrength::High => "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950",
+        FilterStrength::Low => {
+            "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950:altboundary=1"
+        }
+        FilterStrength::Medium => {
+            "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950:altboundary=1"
+        }
+        FilterStrength::High => {
+            "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950:altboundary=1"
+        }
     }
 }
 
@@ -464,7 +470,8 @@ pub fn validate_speed_constraints(config: &ConversionConfig) -> Result<(), Conve
                 "Speed control requires re-encoding video and selected audio tracks".to_string(),
             ));
         }
-        if !config.selected_subtitle_tracks.is_empty() || !config.external_subtitle_tracks.is_empty()
+        if !config.selected_subtitle_tracks.is_empty()
+            || !config.external_subtitle_tracks.is_empty()
         {
             return Err(ConversionError::InvalidInput(
                 "Speed control cannot be used with selectable subtitle tracks".to_string(),
@@ -788,7 +795,12 @@ fn validate_audio_filters(filters: &AudioFiltersConfig) -> Result<(), Conversion
     validate_u32(filters.noise_reduction, 1, 30, "Noise reduction")?;
     validate_u32(filters.de_esser, 0, 100, "De-esser")?;
     validate_u32(filters.stereo_width, 0, 200, "Stereo width")?;
-    validate_i32(filters.silence_remove, -80, -10, "Silence removal threshold")?;
+    validate_i32(
+        filters.silence_remove,
+        -80,
+        -10,
+        "Silence removal threshold",
+    )?;
     validate_u32(filters.de_click, 0, 100, "De-click sensitivity")?;
     validate_u32(filters.fade_in_tenths, 1, 300, "Audio fade-in")?;
     validate_u32(filters.fade_out_tenths, 1, 300, "Audio fade-out")
@@ -1387,15 +1399,15 @@ mod tests {
         for (strength, expected) in [
             (
                 FilterStrength::Low,
-                "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950",
+                "dynaudnorm=framelen=500:gausssize=31:maxgain=5.0:peak=0.950:altboundary=1",
             ),
             (
                 FilterStrength::Medium,
-                "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950",
+                "dynaudnorm=framelen=300:gausssize=21:maxgain=10.0:peak=0.950:altboundary=1",
             ),
             (
                 FilterStrength::High,
-                "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950",
+                "dynaudnorm=framelen=150:gausssize=15:maxgain=15.0:peak=0.950:altboundary=1",
             ),
         ] {
             config.audio_filters.dynamic_normalize_strength = strength;
@@ -1413,7 +1425,7 @@ mod tests {
         assert_eq!(
             build_audio_effect_filters(&config),
             vec![
-                "silenceremove=start_periods=1:start_duration=0.020:start_threshold=-50dB:stop_periods=-1:stop_duration=0.500:stop_threshold=-50dB:stop_silence=0.050:detection=rms"
+                "silenceremove=start_periods=1:start_duration=0.020:start_threshold=-50dB:stop_periods=-1:stop_duration=0.250:stop_threshold=-50dB:stop_silence=0.050:detection=rms"
             ]
         );
         assert!(validate_media_filters(&config).is_ok());
