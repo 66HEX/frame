@@ -295,3 +295,110 @@ fn pending_delogo_source_blocks_drag_and_keyboard_until_matching_frame() {
     assert!(root.adjust_preview_delogo_from_keyboard(DragHandle::Move, "right", false));
     assert!(root.preview_ui.draft_delogo.unwrap().delogo.x > before.x);
 }
+
+#[test]
+fn delogo_toolbar_keeps_constant_width_and_hides_transport_controls() {
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+
+    fn draw_frame(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    let mut app = TestAppContext::single();
+    let (root, cx) = app.add_window_view(|window, cx| {
+        crate::app::init_app(cx, "Delogo toolbar stability test");
+        window.activate();
+        window.set_a11y_forced(true);
+        let mut root = root_with_delogo_video();
+        let frame = PreviewFrame::bgra(128, 72, 128 * 4, 0, vec![0; 128 * 72 * 4]).unwrap();
+        root.preview_ui.static_fixture_file_id = Some("video".to_string());
+        root.preview_ui.render_image = Some(render_image_from_frame(&frame).unwrap());
+        root.preview_ui.rendered_presentation = PreviewRenderPresentation::default();
+        root
+    });
+    cx.simulate_resize(size(px(1400.0), px(900.0)));
+    draw_frame(cx);
+
+    let viewport = cx.debug_bounds("preview-viewport").unwrap();
+    cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(350));
+    draw_frame(cx);
+    assert!(cx.debug_bounds("preview-transport-capsule").is_some());
+    assert!(cx.debug_bounds("preview-playback-toggle").is_some());
+    assert!(cx.debug_bounds("preview-trim-trigger").is_some());
+
+    root.update(cx, |root, cx| {
+        assert!(root.enter_delogo_preview_mode());
+        cx.notify();
+    });
+    // Single immediate draw without reduced motion: transport must vanish on frame 0.
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("preview-transport-capsule").is_none());
+    assert!(cx.debug_bounds("preview-transport").is_none());
+    assert!(cx.debug_bounds("preview-playback-toggle").is_none());
+    assert!(cx.debug_bounds("preview-trim-trigger").is_none());
+    assert!(cx.debug_bounds("preview-trim-panel").is_none());
+
+    let mut expected_width = None;
+    for (width, height, x, y) in [
+        (12, 12, 8, 8),
+        (149, 146, 690, 316),
+        (1920, 1080, 1000, 1000),
+        (9999, 9999, 9999, 9999),
+    ] {
+        root.update(cx, |root, cx| {
+            let draft = root.preview_ui.draft_delogo.as_mut().unwrap();
+            draft.delogo = DelogoConfig {
+                enabled: true,
+                x,
+                y,
+                width,
+                height,
+            };
+            cx.notify();
+        });
+        draw_frame(cx);
+
+        let toolbar = cx.debug_bounds("preview-delogo-toolbar").unwrap();
+        let readout = cx.debug_bounds("preview-delogo-readout").unwrap();
+        let readout_text = cx.debug_bounds("preview-delogo-readout-text").unwrap();
+        assert!(
+            toolbar.size.height <= px(48.0),
+            "toolbar wrapped onto multiple rows at {width}x{height} ({x}, {y}): {toolbar:?}"
+        );
+        assert!(
+            readout_text.size.height <= px(28.0),
+            "readout wrapped at {width}x{height} ({x}, {y}): {readout_text:?}"
+        );
+        assert!(
+            readout_text.size.width <= readout.size.width + px(0.5)
+                && readout_text.left() >= readout.left() - px(0.5)
+                && readout_text.right() <= readout.right() + px(0.5),
+            "readout overflowed container at {width}x{height} ({x}, {y}): text={readout_text:?} slot={readout:?}"
+        );
+        if let Some(first_width) = expected_width {
+            assert!(
+                (toolbar.size.width - first_width).abs() <= px(0.01),
+                "toolbar width jittered for {width}x{height} ({x}, {y}): got {:?}, expected {first_width:?}",
+                toolbar.size.width
+            );
+        } else {
+            expected_width = Some(toolbar.size.width);
+        }
+    }
+
+    root.update(cx, |root, cx| {
+        assert!(root.cancel_delogo_preview_mode());
+        cx.notify();
+    });
+    cx.simulate_mouse_move(viewport.center(), None, Modifiers::default());
+    cx.executor().advance_clock(Duration::from_millis(350));
+    draw_frame(cx);
+    assert!(cx.debug_bounds("preview-delogo-toolbar").is_none());
+    assert!(cx.debug_bounds("preview-transport-capsule").is_some());
+}

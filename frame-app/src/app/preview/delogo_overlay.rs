@@ -14,7 +14,7 @@ use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
 use crate::numeric::unit_f64_to_f32;
 use crate::preview::DragHandle;
-use crate::theme;
+use crate::{assets, theme};
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, FocusHandle, Window, div, relative};
 
@@ -268,16 +268,7 @@ pub(in crate::app) fn preview_delogo_controls(
         .popover_surface(palette)
         .p(theme::ui_rem(4.0))
         .shadow(theme::shadows::FLOATING.shadows())
-        .child(
-            div()
-                .h(theme::ui_rem(SETTINGS_CONTROL_HEIGHT))
-                .flex()
-                .items_center()
-                .px(theme::ui_rem(theme::metrics::CONTROL_PADDING_X))
-                .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
-                .text_color(color(palette.text_muted))
-                .child(readout),
-        )
+        .child(delogo_toolbar_readout(readout, palette))
         .child(
             delogo_toolbar_action_button(
                 "preview-delogo-cancel",
@@ -333,6 +324,33 @@ pub(in crate::app) fn preview_delogo_controls(
             .justify_center()
             .child(bar),
     )
+}
+
+fn delogo_toolbar_readout(
+    readout: String,
+    palette: &'static theme::ThemePalette,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("preview-delogo-readout")
+        .debug_selector(|| "preview-delogo-readout".into())
+        .w(theme::ui_rem(172.0))
+        .max_w_full()
+        .flex_shrink_0()
+        .h(theme::ui_rem(SETTINGS_CONTROL_HEIGHT))
+        .flex()
+        .items_center()
+        .justify_center()
+        .px(theme::ui_rem(theme::metrics::CONTROL_PADDING_X))
+        .whitespace_nowrap()
+        .font_features(assets::frame_tabular_number_font_features())
+        .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
+        .text_color(color(palette.text_muted))
+        .child(
+            div()
+                .debug_selector(|| "preview-delogo-readout-text".into())
+                .whitespace_nowrap()
+                .child(readout),
+        )
 }
 
 fn delogo_toolbar_action_button(

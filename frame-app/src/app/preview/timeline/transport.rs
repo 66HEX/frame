@@ -111,6 +111,7 @@ pub(in crate::app) fn preview_transport(
     let outside_viewport = viewport_focus.clone();
     let capsule = frame_toolbar(state.palette)
         .id("preview-transport-capsule")
+        .debug_selector(|| "preview-transport-capsule".to_owned())
         .when(visible, |capsule| {
             capsule.track_focus(&capsule_focus).tab_stop(false)
         })
