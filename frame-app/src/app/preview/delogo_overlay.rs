@@ -6,7 +6,9 @@ use crate::app::preview::crop_overlay::{
 };
 use crate::app::preview::panel::{PreviewEditToolbarFocus, PreviewShellState};
 use crate::app::preview::state::CROP_HANDLE_SIZE;
-use crate::app::preview::toolbar::{preview_toolbar_width, preview_zoom_toolbar_width};
+use crate::app::preview::toolbar::{
+    preview_toolbar_vertical_separator, preview_toolbar_width, preview_zoom_toolbar_width,
+};
 use crate::app::preview::{
     PreviewTimelineDragPreview, preview_resize_handle, preview_selection_line_color,
 };
@@ -257,8 +259,7 @@ pub(in crate::app) fn preview_delogo_controls(
         .flex_wrap()
         .items_center()
         .justify_center()
-        .gap_x(theme::ui_rem(theme::metrics::GROUP_GAP))
-        .gap_y(theme::ui_rem(theme::metrics::FIELD_GAP))
+        .gap_1()
         .min_w_0()
         .min_h_0()
         .max_w_full()
@@ -269,6 +270,7 @@ pub(in crate::app) fn preview_delogo_controls(
         .p(theme::ui_rem(4.0))
         .shadow(theme::shadows::FLOATING.shadows())
         .child(delogo_toolbar_readout(readout, palette))
+        .child(preview_toolbar_vertical_separator(palette))
         .child(
             delogo_toolbar_action_button(
                 "preview-delogo-cancel",
@@ -373,6 +375,7 @@ fn delogo_toolbar_action_button(
         window,
         cx,
     )
+    .debug_selector(move || id.to_owned())
 }
 
 const fn delogo_handle_label(handle: DragHandle) -> &'static str {

@@ -365,32 +365,20 @@ fn delogo_toolbar_keeps_constant_width_and_hides_transport_controls() {
         draw_frame(cx);
 
         let toolbar = cx.debug_bounds("preview-delogo-toolbar").unwrap();
-        let readout = cx.debug_bounds("preview-delogo-readout").unwrap();
-        let readout_text = cx.debug_bounds("preview-delogo-readout-text").unwrap();
-        assert!(
-            toolbar.size.height <= px(48.0),
-            "toolbar wrapped onto multiple rows at {width}x{height} ({x}, {y}): {toolbar:?}"
+        assert_delogo_toolbar_frame_bounds(
+            cx,
+            &toolbar,
+            (width, height, x, y),
+            &mut expected_width,
         );
-        assert!(
-            readout_text.size.height <= px(28.0),
-            "readout wrapped at {width}x{height} ({x}, {y}): {readout_text:?}"
-        );
-        assert!(
-            readout_text.size.width <= readout.size.width + px(0.5)
-                && readout_text.left() >= readout.left() - px(0.5)
-                && readout_text.right() <= readout.right() + px(0.5),
-            "readout overflowed container at {width}x{height} ({x}, {y}): text={readout_text:?} slot={readout:?}"
-        );
-        if let Some(first_width) = expected_width {
-            assert!(
-                (toolbar.size.width - first_width).abs() <= px(0.01),
-                "toolbar width jittered for {width}x{height} ({x}, {y}): got {:?}, expected {first_width:?}",
-                toolbar.size.width
-            );
-        } else {
-            expected_width = Some(toolbar.size.width);
-        }
     }
+    let cancel = cx.debug_bounds("preview-delogo-cancel").unwrap();
+    let done = cx.debug_bounds("preview-delogo-done").unwrap();
+    let button_gap = done.left() - cancel.right();
+    assert!(
+        button_gap >= px(2.0) && button_gap <= px(5.0),
+        "expected compact crop-matching gap (~4px) between Cancel and Done, got {button_gap:?}"
+    );
 
     root.update(cx, |root, cx| {
         assert!(root.cancel_delogo_preview_mode());
@@ -401,4 +389,38 @@ fn delogo_toolbar_keeps_constant_width_and_hides_transport_controls() {
     draw_frame(cx);
     assert!(cx.debug_bounds("preview-delogo-toolbar").is_none());
     assert!(cx.debug_bounds("preview-transport-capsule").is_some());
+}
+
+fn assert_delogo_toolbar_frame_bounds(
+    cx: &mut gpui::VisualTestContext,
+    toolbar: &gpui::Bounds<gpui::Pixels>,
+    rect: (u32, u32, u32, u32),
+    expected_width: &mut Option<gpui::Pixels>,
+) {
+    let (width, height, x, y) = rect;
+    let readout = cx.debug_bounds("preview-delogo-readout").unwrap();
+    let readout_text = cx.debug_bounds("preview-delogo-readout-text").unwrap();
+    assert!(
+        toolbar.size.height <= px(48.0),
+        "toolbar wrapped onto multiple rows at {width}x{height} ({x}, {y}): {toolbar:?}"
+    );
+    assert!(
+        readout_text.size.height <= px(28.0),
+        "readout wrapped at {width}x{height} ({x}, {y}): {readout_text:?}"
+    );
+    assert!(
+        readout_text.size.width <= readout.size.width + px(0.5)
+            && readout_text.left() >= readout.left() - px(0.5)
+            && readout_text.right() <= readout.right() + px(0.5),
+        "readout overflowed container at {width}x{height} ({x}, {y}): text={readout_text:?} slot={readout:?}"
+    );
+    if let Some(first_width) = *expected_width {
+        assert!(
+            (toolbar.size.width - first_width).abs() <= px(0.01),
+            "toolbar width jittered for {width}x{height} ({x}, {y}): got {:?}, expected {first_width:?}",
+            toolbar.size.width
+        );
+    } else {
+        *expected_width = Some(toolbar.size.width);
+    }
 }
