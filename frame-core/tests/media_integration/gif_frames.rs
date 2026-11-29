@@ -186,6 +186,7 @@ fn snapshot_without_pacing_should_keep_one_frame_without_changing_the_stream_pla
     let options = PreviewFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(64),
         source_height: Some(48),
         source_is_palette: false,

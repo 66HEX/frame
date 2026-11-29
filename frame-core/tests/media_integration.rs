@@ -1359,6 +1359,7 @@ fn odd_custom_and_crop_dimensions_should_match_export_and_preview() -> TestResul
                 &PreviewFfmpegOptions {
                     start_seconds: 0.0,
                     end_seconds: None,
+                    source_duration_seconds: None,
                     source_width: Some(320),
                     source_height: Some(180),
                     source_is_palette: false,
@@ -3004,6 +3005,7 @@ fn bounded_fast_preview_should_match_complete_source_frames_and_chirp_samples() 
     let video_options = PreviewFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(160),
         source_height: Some(90),
         source_is_palette: false,
@@ -3020,6 +3022,7 @@ fn bounded_fast_preview_should_match_complete_source_frames_and_chirp_samples() 
     let audio_options = PreviewAudioFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         sample_rate: 48_000,
         channels: 2,
         realtime: false,
@@ -3120,6 +3123,7 @@ fn preview_subtitle_burn_should_use_source_time_after_seek() -> TestResult {
             &PreviewFfmpegOptions {
                 start_seconds,
                 end_seconds: Some(start_seconds + 0.2),
+                source_duration_seconds: None,
                 source_width: Some(640),
                 source_height: Some(360),
                 source_is_palette: false,
@@ -3201,6 +3205,7 @@ fn display_matrix_rotation_should_produce_portrait_preview_frame() -> TestResult
         &PreviewFfmpegOptions {
             start_seconds: 0.0,
             end_seconds: Some(0.2),
+            source_duration_seconds: None,
             source_width: metadata.width,
             source_height: metadata.height,
             source_is_palette: false,

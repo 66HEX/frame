@@ -283,12 +283,24 @@ pub fn append_video_fade_filters(
     filters: &VideoFiltersConfig,
     output_duration_seconds: Option<f64>,
 ) {
-    append_fade_filters(
+    append_video_fade_filters_with_seek(chain, filters, output_duration_seconds, None);
+}
+
+/// Appends video `fade` transitions adjusted for a preview seek offset inside the output clip.
+pub fn append_video_fade_filters_with_seek(
+    chain: &mut Vec<String>,
+    filters: &VideoFiltersConfig,
+    output_duration_seconds: Option<f64>,
+    seek_offset_seconds: Option<f64>,
+) {
+    append_fade_filters_with_seek(
         chain,
         "fade",
+        "setpts",
         filters.fade_in_tenths,
         filters.fade_out_tenths,
         output_duration_seconds,
+        seek_offset_seconds,
     );
 }
 
@@ -303,6 +315,16 @@ pub fn build_audio_effect_filters(config: &ConversionConfig) -> Vec<String> {
 pub fn build_audio_effect_filters_with_duration(
     config: &ConversionConfig,
     output_duration_seconds: Option<f64>,
+) -> Vec<String> {
+    build_audio_effect_filters_with_timing(config, output_duration_seconds, None)
+}
+
+/// Builds the audio effects chain with an optional output duration and preview seek offset.
+#[must_use]
+pub fn build_audio_effect_filters_with_timing(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+    seek_offset_seconds: Option<f64>,
 ) -> Vec<String> {
     let filters = &config.audio_filters;
     let mut chain = Vec::new();
@@ -330,12 +352,14 @@ pub fn build_audio_effect_filters_with_duration(
     if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
         push_atempo_filters(&mut chain, config.speed.value);
     }
-    append_fade_filters(
+    append_fade_filters_with_seek(
         &mut chain,
         "afade",
+        "asetpts",
         filters.fade_in_tenths,
         filters.fade_out_tenths,
         output_duration_seconds,
+        seek_offset_seconds,
     );
     if filters.stereo_width.enabled && filters.stereo_width.value != 100 {
         let side_level = (f64::from(filters.stereo_width.value) / 100.0).clamp(0.015_625, 2.0);
@@ -577,19 +601,25 @@ fn push_atempo_filters(chain: &mut Vec<String>, speed_percent: u32) {
     chain.push(format!("atempo={tempo:.6}"));
 }
 
-fn append_fade_filters(
+fn append_fade_filters_with_seek(
     chain: &mut Vec<String>,
     filter_name: &str,
+    pts_filter: &str,
     fade_in: FilterValue<u32>,
     fade_out: FilterValue<u32>,
     output_duration_seconds: Option<f64>,
+    seek_offset_seconds: Option<f64>,
 ) {
+    let offset = seek_offset_seconds.filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+    let mut fades = Vec::new();
     if fade_in.enabled && fade_in.value > 0 {
         let duration = f64::from(fade_in.value) / 10.0;
-        chain.push(format!(
-            "{filter_name}=t=in:st=0:d={}",
-            format_filter_float(duration)
-        ));
+        if offset.is_none_or(|seconds| seconds < duration) {
+            fades.push(format!(
+                "{filter_name}=t=in:st=0:d={}",
+                format_filter_float(duration)
+            ));
+        }
     }
     if fade_out.enabled
         && fade_out.value > 0
@@ -599,11 +629,23 @@ fn append_fade_filters(
         let requested = f64::from(fade_out.value) / 10.0;
         let duration = requested.min(total);
         let start = (total - duration).max(0.0);
-        chain.push(format!(
+        fades.push(format!(
             "{filter_name}=t=out:st={}:d={}",
             format_filter_float(start),
             format_filter_float(duration)
         ));
+    }
+    if fades.is_empty() {
+        return;
+    }
+    if let Some(offset_seconds) = offset {
+        chain.push(format!(
+            "{pts_filter}=PTS-STARTPTS+({offset_seconds:.6})/TB"
+        ));
+        chain.extend(fades);
+        chain.push(format!("{pts_filter}=PTS-STARTPTS"));
+    } else {
+        chain.extend(fades);
     }
 }
 
@@ -1552,6 +1594,81 @@ mod tests {
                 "expected `{actual}` to start with `{prefix}`"
             );
         }
+    }
+
+    #[test]
+    fn fade_seek_offset_skips_elapsed_fade_in_and_shifts_active_fades() {
+        let mut config = test_config();
+        config.video_filters.fade_in_tenths = FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.video_filters.fade_out_tenths = FilterValue {
+            enabled: true,
+            value: 20,
+        };
+        config.audio_filters.fade_in_tenths = FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.audio_filters.fade_out_tenths = FilterValue {
+            enabled: true,
+            value: 20,
+        };
+
+        let mut video_mid_fade_in = Vec::new();
+        append_video_fade_filters_with_seek(
+            &mut video_mid_fade_in,
+            &config.video_filters,
+            Some(5.0),
+            Some(0.5),
+        );
+        assert_eq!(
+            video_mid_fade_in,
+            vec![
+                "setpts=PTS-STARTPTS+(0.500000)/TB",
+                "fade=t=in:st=0:d=1.000",
+                "fade=t=out:st=3.000:d=2.000",
+                "setpts=PTS-STARTPTS",
+            ]
+        );
+
+        let mut video_past_fade_in = Vec::new();
+        append_video_fade_filters_with_seek(
+            &mut video_past_fade_in,
+            &config.video_filters,
+            Some(5.0),
+            Some(2.0),
+        );
+        assert_eq!(
+            video_past_fade_in,
+            vec![
+                "setpts=PTS-STARTPTS+(2.000000)/TB",
+                "fade=t=out:st=3.000:d=2.000",
+                "setpts=PTS-STARTPTS",
+            ]
+        );
+
+        let mut video_past_fade_in_no_out = Vec::new();
+        let mut fade_in_only = config.video_filters;
+        fade_in_only.fade_out_tenths.enabled = false;
+        append_video_fade_filters_with_seek(
+            &mut video_past_fade_in_no_out,
+            &fade_in_only,
+            Some(5.0),
+            Some(1.0),
+        );
+        assert!(video_past_fade_in_no_out.is_empty());
+
+        let audio_seek = build_audio_effect_filters_with_timing(&config, Some(5.0), Some(2.5));
+        assert_eq!(
+            audio_seek,
+            vec![
+                "asetpts=PTS-STARTPTS+(2.500000)/TB",
+                "afade=t=out:st=3.000:d=2.000",
+                "asetpts=PTS-STARTPTS",
+            ]
+        );
     }
 
     fn test_config() -> ConversionConfig {

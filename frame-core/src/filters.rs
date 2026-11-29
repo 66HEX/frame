@@ -1,8 +1,8 @@
 use crate::{
     dimensions::{FilterGeometry, filter_geometry, rotated_source_dimensions},
     media_filters::{
-        append_video_fade_filters, build_audio_effect_filters_with_duration, build_delogo_filter,
-        build_lens_correction_filter, build_video_post_scale_filters,
+        append_video_fade_filters_with_seek, build_audio_effect_filters_with_timing,
+        build_delogo_filter, build_lens_correction_filter, build_video_post_scale_filters,
         build_video_pre_scale_filters_for_config, is_speed_active,
     },
     media_rules::is_image_container,
@@ -29,6 +29,7 @@ pub struct VisualFilterContext {
     pub preview_burn_clock: Option<crate::source_timing::PreviewBurnClock>,
     pub source_frame_rate: Option<f64>,
     pub output_duration_seconds: Option<f64>,
+    pub preview_fade_seek_offset_seconds: Option<f64>,
 }
 
 impl VisualFilterContext {
@@ -41,6 +42,7 @@ impl VisualFilterContext {
             preview_burn_clock: None,
             source_frame_rate: None,
             output_duration_seconds: None,
+            preview_fade_seek_offset_seconds: None,
         }
     }
 }
@@ -155,6 +157,24 @@ fn build_video_filters_at_time(
     context: VisualFilterContext,
     emit_speed_fps: bool,
 ) -> Vec<String> {
+    build_video_filters_with_fade_control(
+        config,
+        include_scale,
+        source_time_seconds,
+        context,
+        emit_speed_fps,
+        true,
+    )
+}
+
+fn build_video_filters_with_fade_control(
+    config: &ConversionConfig,
+    include_scale: bool,
+    source_time_seconds: SubtitleClock,
+    context: VisualFilterContext,
+    emit_speed_fps: bool,
+    include_fades: bool,
+) -> Vec<String> {
     let mut filters = Vec::new();
     let is_image = is_image_container(&config.container);
 
@@ -222,7 +242,7 @@ fn build_video_filters_at_time(
         context.preview_burn_clock,
     );
     if !is_image {
-        append_speed_and_fade_filters(&mut filters, config, context, emit_speed_fps);
+        append_speed_and_fade_filters(&mut filters, config, context, emit_speed_fps, include_fades);
     }
     filters
 }
@@ -292,6 +312,7 @@ fn append_speed_and_fade_filters(
     config: &ConversionConfig,
     context: VisualFilterContext,
     emit_speed_fps: bool,
+    include_fades: bool,
 ) {
     if is_speed_active(config) && (25..=400).contains(&config.speed.value) {
         let inv_factor = 100.0 / f64::from(config.speed.value);
@@ -303,11 +324,14 @@ fn append_speed_and_fade_filters(
             ));
         }
     }
-    append_video_fade_filters(
-        filters,
-        &config.video_filters,
-        context.output_duration_seconds,
-    );
+    if include_fades {
+        append_video_fade_filters_with_seek(
+            filters,
+            &config.video_filters,
+            context.output_duration_seconds,
+            context.preview_fade_seek_offset_seconds,
+        );
+    }
 }
 
 fn resolve_speed_fps(config: &ConversionConfig, source_frame_rate: Option<f64>) -> String {
@@ -462,12 +486,31 @@ fn build_encode_video_filters_at_time(
     context: VisualFilterContext,
     emit_speed_fps: bool,
 ) -> Vec<String> {
-    let mut filters = build_video_filters_at_time(
+    build_encode_video_filters_with_fade_control(
         config,
         include_scale,
         source_time_seconds,
         context,
         emit_speed_fps,
+        true,
+    )
+}
+
+fn build_encode_video_filters_with_fade_control(
+    config: &ConversionConfig,
+    include_scale: bool,
+    source_time_seconds: SubtitleClock,
+    context: VisualFilterContext,
+    emit_speed_fps: bool,
+    include_fades: bool,
+) -> Vec<String> {
+    let mut filters = build_video_filters_with_fade_control(
+        config,
+        include_scale,
+        source_time_seconds,
+        context,
+        emit_speed_fps,
+        include_fades,
     );
     let geometry = filter_geometry(config, context.source_dimensions, include_scale);
     if let Some(geometry) = geometry
@@ -598,15 +641,28 @@ pub(crate) fn build_visual_filter_complex_with_preview_policy(
 ) -> String {
     match profile {
         VisualFilterProfile::ExportVideo => {
-            let filters = build_encode_video_filters_at_time(
-                config,
-                true,
-                export_subtitle_time(config),
-                context,
-                true,
-            );
             build_video_filter_complex_with_output_filter(config, |output_label| {
-                build_export_filter_complex(config, &filters, output_label)
+                if has_overlay(config) {
+                    let filters = build_encode_video_filters_with_fade_control(
+                        config,
+                        true,
+                        export_subtitle_time(config),
+                        context,
+                        true,
+                        false,
+                    );
+                    let fade_filters = video_fade_filters(config, context);
+                    build_overlay_with_fades(config, &filters, &fade_filters, output_label)
+                } else {
+                    let filters = build_encode_video_filters_at_time(
+                        config,
+                        true,
+                        export_subtitle_time(config),
+                        context,
+                        true,
+                    );
+                    labeled_filter_chain(&filters, output_label)
+                }
             })
         }
         VisualFilterProfile::ExportImage => {
@@ -690,16 +746,48 @@ pub fn build_overlay_filter_complex(config: &ConversionConfig) -> String {
 
 #[must_use]
 pub fn build_encode_overlay_filter_complex(config: &ConversionConfig) -> String {
-    let filters = build_encode_video_filters_at_time(
-        config,
-        true,
-        export_subtitle_time(config),
-        VisualFilterContext::default(),
-        true,
-    );
+    let context = VisualFilterContext::default();
     build_video_filter_complex_with_output_filter(config, |output_label| {
-        build_overlay_filter_complex_with_filters(config, &filters, output_label)
+        let filters = build_encode_video_filters_with_fade_control(
+            config,
+            true,
+            export_subtitle_time(config),
+            context,
+            true,
+            false,
+        );
+        let fade_filters = video_fade_filters(config, context);
+        build_overlay_with_fades(config, &filters, &fade_filters, output_label)
     })
+}
+
+fn video_fade_filters(config: &ConversionConfig, context: VisualFilterContext) -> Vec<String> {
+    let mut filters = Vec::new();
+    append_video_fade_filters_with_seek(
+        &mut filters,
+        &config.video_filters,
+        context.output_duration_seconds,
+        context.preview_fade_seek_offset_seconds,
+    );
+    filters
+}
+
+fn build_overlay_with_fades(
+    config: &ConversionConfig,
+    base_filters: &[String],
+    fade_filters: &[String],
+    output_label: &str,
+) -> String {
+    if fade_filters.is_empty() {
+        build_overlay_filter_complex_with_filters(config, base_filters, output_label)
+    } else {
+        let graph =
+            build_overlay_filter_complex_with_filters(config, base_filters, "overlay_composed");
+        format!(
+            "{graph};[overlay_composed]{}[{output_label}]",
+            fade_filters.join(",")
+        )
+    }
 }
 
 fn build_overlay_filter_complex_with_filters(
@@ -765,11 +853,17 @@ fn build_preview_filter_complex(
     frame_policy: PreviewFramePolicy,
 ) -> String {
     let source_time_seconds = SubtitleClock::NumericPreview(source_time_seconds);
+    let include_fades = !has_overlay(config);
     let mut base_filters = match base {
         VisualFilterBase::Source => Vec::new(),
-        VisualFilterBase::Video => {
-            build_encode_video_filters_at_time(config, true, source_time_seconds, context, false)
-        }
+        VisualFilterBase::Video => build_encode_video_filters_with_fade_control(
+            config,
+            true,
+            source_time_seconds,
+            context,
+            false,
+            include_fades,
+        ),
         VisualFilterBase::Image => {
             build_video_filters_at_time(config, true, source_time_seconds, context, false)
         }
@@ -784,6 +878,11 @@ fn build_preview_filter_complex(
         base_filters.insert(index, "loop=loop=1:size=1:start=0".to_string());
     }
     let mut preview_filters = Vec::new();
+    if base == VisualFilterBase::Video && !include_fades {
+        // Apply video fades after overlay composition so watermarks/logos fade
+        // in and out together with the base video.
+        preview_filters.extend(video_fade_filters(config, context));
+    }
     if base == VisualFilterBase::Image {
         preview_filters.extend(image_output_format(config).map(str::to_owned));
     }
@@ -911,10 +1010,19 @@ pub fn build_audio_filters_with_duration(
     config: &ConversionConfig,
     output_duration_seconds: Option<f64>,
 ) -> Vec<String> {
+    build_audio_filters_with_timing(config, output_duration_seconds, None)
+}
+
+#[must_use]
+pub fn build_audio_filters_with_timing(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+    seek_offset_seconds: Option<f64>,
+) -> Vec<String> {
     if config.copies_audio() {
         return Vec::new();
     }
-    build_audio_effect_filters_with_duration(config, output_duration_seconds)
+    build_audio_effect_filters_with_timing(config, output_duration_seconds, seek_offset_seconds)
 }
 
 #[cfg(test)]
@@ -1760,5 +1868,79 @@ mod tests {
             context,
         );
         assert!(explicit_fps_chain.contains(&"fps=60".to_string()));
+    }
+
+    #[test]
+    fn overlay_composites_before_video_fades_in_export_and_preview() {
+        let mut config = default_config();
+        config.overlay = Some(OverlayConfig {
+            enabled: true,
+            path: "/tmp/logo.png".to_string(),
+            x: 0.5,
+            y: 0.5,
+            width: 0.25,
+            opacity: 1.0,
+            anchor: "center".to_string(),
+        });
+        config.video_filters.fade_in_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.video_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 15,
+        };
+        let context = VisualFilterContext {
+            source_dimensions: Some((1280, 720)),
+            source_frame_rate: Some(30.0),
+            output_duration_seconds: Some(8.0),
+            preview_fade_seek_offset_seconds: Some(0.5),
+            ..VisualFilterContext::default()
+        };
+
+        let export_graph = build_visual_filter_complex_with_context(
+            &config,
+            VisualFilterProfile::ExportVideo,
+            context,
+        );
+        let export_overlay_pos = export_graph
+            .find("overlay=")
+            .expect("export graph includes overlay");
+        let export_fade_in_pos = export_graph
+            .find("fade=t=in:st=0:d=1.000")
+            .expect("export graph includes fade-in");
+        let export_fade_out_pos = export_graph
+            .find("fade=t=out:st=6.500:d=1.500")
+            .expect("export graph includes fade-out");
+        assert!(export_overlay_pos < export_fade_in_pos);
+        assert!(export_overlay_pos < export_fade_out_pos);
+
+        let encode_overlay_graph = build_encode_overlay_filter_complex(&config);
+        let encode_overlay_pos = encode_overlay_graph
+            .find("overlay=")
+            .expect("encode overlay graph includes overlay");
+        let encode_fade_in_pos = encode_overlay_graph
+            .find("fade=t=in:st=0:d=1.000")
+            .expect("encode overlay graph includes fade-in");
+        assert!(encode_overlay_pos < encode_fade_in_pos);
+
+        let preview_graph = build_visual_filter_complex_with_context(
+            &config,
+            VisualFilterProfile::PreviewLowRes {
+                base: VisualFilterBase::Video,
+                width: 320,
+                height: 180,
+                fps: 24,
+                source_time_seconds: 0.5,
+            },
+            context,
+        );
+        let preview_overlay_pos = preview_graph
+            .find("overlay=")
+            .expect("preview graph includes overlay");
+        let preview_fade_in_pos = preview_graph
+            .find("setpts=PTS-STARTPTS+(0.500000)/TB,fade=t=in:st=0:d=1.000,fade=t=out:st=6.500:d=1.500,setpts=PTS-STARTPTS")
+            .expect("preview graph wraps post-overlay fades with seek offset");
+        assert!(preview_overlay_pos < preview_fade_in_pos);
     }
 }

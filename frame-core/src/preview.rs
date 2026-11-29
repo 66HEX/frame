@@ -3,7 +3,7 @@ use crate::{
     error::ConversionError,
     filters::{
         PREVIEW_OUTPUT_LABEL, PreviewFramePolicy, VisualFilterBase, VisualFilterContext,
-        VisualFilterProfile, build_audio_filters_with_duration,
+        VisualFilterProfile, build_audio_filters_with_timing,
         build_visual_filter_complex_with_preview_policy, has_overlay,
     },
     media_filters::active_speed_factor,
@@ -20,6 +20,7 @@ use crate::{
 pub struct PreviewFfmpegOptions {
     pub start_seconds: f64,
     pub end_seconds: Option<f64>,
+    pub source_duration_seconds: Option<f64>,
     pub source_width: Option<u32>,
     pub source_height: Option<u32>,
     pub source_is_palette: bool,
@@ -38,6 +39,7 @@ pub struct PreviewFfmpegOptions {
 pub struct PreviewAudioFfmpegOptions {
     pub start_seconds: f64,
     pub end_seconds: Option<f64>,
+    pub source_duration_seconds: Option<f64>,
     pub sample_rate: u32,
     pub channels: u16,
     pub realtime: bool,
@@ -119,7 +121,7 @@ fn build_preview_visual_graph(
     geometry: PreviewGeometry,
     fps: u32,
     frame_policy: PreviewFramePolicy,
-    output_duration_seconds: Option<f64>,
+    fade_timing: PreviewFadeTiming,
 ) -> Result<String, ConversionError> {
     let preview_burn_clock = options.preview_burn_clock.filter(|_| {
         base != VisualFilterBase::Source
@@ -154,11 +156,49 @@ fn build_preview_visual_graph(
             source_clock: options.source_clock,
             preview_burn_clock,
             source_frame_rate: None,
-            output_duration_seconds,
+            output_duration_seconds: fade_timing.total_output_duration_seconds,
+            preview_fade_seek_offset_seconds: fade_timing.seek_offset_seconds,
             ..VisualFilterContext::new(options.source_width, options.source_height)
         },
         frame_policy,
     ))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PreviewFadeTiming {
+    total_output_duration_seconds: Option<f64>,
+    seek_offset_seconds: Option<f64>,
+}
+
+fn preview_fade_timing(
+    config: &ConversionConfig,
+    start_seconds: f64,
+    end_seconds: Option<f64>,
+    source_duration_seconds: Option<f64>,
+    speed_factor: f64,
+) -> PreviewFadeTiming {
+    let trim = crate::trim::OutputTrim::from_config(config).ok();
+    let trim_start = trim
+        .as_ref()
+        .map_or(0.0, crate::trim::OutputTrim::input_start_seconds)
+        .max(0.0);
+    let total_source_span = trim
+        .as_ref()
+        .and_then(crate::trim::OutputTrim::source_window_seconds)
+        .or_else(|| {
+            source_duration_seconds
+                .filter(|duration| duration.is_finite() && *duration > 0.0)
+                .or(end_seconds)
+                .map(|total_end| (total_end - trim_start).max(0.0))
+        })
+        .filter(|duration| duration.is_finite() && *duration > 0.0);
+    let seek_offset = (start_seconds - trim_start).max(0.0) / speed_factor;
+    PreviewFadeTiming {
+        total_output_duration_seconds: total_source_span
+            .map(|duration| duration / speed_factor)
+            .filter(|duration| duration.is_finite() && *duration > 0.0),
+        seek_offset_seconds: (seek_offset.is_finite() && seek_offset > 0.0).then_some(seek_offset),
+    }
 }
 
 fn build_preview_args_with_frame_policy(
@@ -184,6 +224,13 @@ fn build_preview_args_with_frame_policy(
         active_speed_factor(config)
     };
     let output_duration_seconds = preview_duration(options).map(|duration| duration / speed_factor);
+    let fade_timing = preview_fade_timing(
+        config,
+        options.start_seconds,
+        options.end_seconds,
+        options.source_duration_seconds,
+        speed_factor,
+    );
     let graph = build_preview_visual_graph(
         config,
         options,
@@ -191,7 +238,7 @@ fn build_preview_args_with_frame_policy(
         geometry,
         fps,
         frame_policy,
-        output_duration_seconds,
+        fade_timing,
     )?;
 
     let mut args = vec![
@@ -322,6 +369,13 @@ pub fn build_ffmpeg_preview_audio_args(
         active_speed_factor(config)
     };
     let output_duration = audio_preview_duration(options).map(|duration| duration / speed_factor);
+    let fade_timing = preview_fade_timing(
+        config,
+        options.start_seconds,
+        options.end_seconds,
+        options.source_duration_seconds,
+        speed_factor,
+    );
 
     if let Some(duration) = output_duration {
         args.push("-t".to_string());
@@ -334,7 +388,11 @@ pub fn build_ffmpeg_preview_audio_args(
     args.push("-map".to_string());
     args.push(format!("0:{}", options.selected_track));
 
-    let audio_filters = build_audio_filters_with_duration(config, output_duration);
+    let audio_filters = build_audio_filters_with_timing(
+        config,
+        fade_timing.total_output_duration_seconds,
+        fade_timing.seek_offset_seconds,
+    );
     if !audio_filters.is_empty() {
         args.push("-af".to_string());
         args.push(audio_filters.join(","));
@@ -831,6 +889,7 @@ mod tests {
         PreviewFfmpegOptions {
             start_seconds: 12.345,
             end_seconds: Some(15.0),
+            source_duration_seconds: None,
             source_width: Some(1920),
             source_height: Some(1080),
             source_is_palette: false,
@@ -850,6 +909,7 @@ mod tests {
         PreviewAudioFfmpegOptions {
             start_seconds: 1.0,
             end_seconds: Some(3.5),
+            source_duration_seconds: None,
             sample_rate: 48_000,
             channels: 2,
             realtime: true,
@@ -1270,6 +1330,8 @@ mod tests {
     #[test]
     fn preview_applies_speed_and_fades_with_scaled_duration() {
         let mut config = default_config();
+        config.start_time = Some("2".to_string());
+        config.end_time = Some("6".to_string());
         config.speed = crate::types::FilterValue {
             enabled: true,
             value: 200,
@@ -1315,6 +1377,87 @@ mod tests {
             p == [
                 "-af",
                 "atempo=2.000000,afade=t=in:st=0:d=0.500,afade=t=out:st=1.000:d=1.000",
+            ]
+        }));
+    }
+
+    #[test]
+    fn preview_fades_account_for_untrimmed_seek_and_source_duration() {
+        let mut config = default_config();
+        config.video_filters.fade_in_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.video_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 20,
+        };
+        config.audio_filters.fade_in_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 10,
+        };
+        config.audio_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 20,
+        };
+
+        // Untrimmed play from t=0 with known 10s source duration keeps both fades without -t.
+        let mut start_video = default_options();
+        start_video.start_seconds = 0.0;
+        start_video.end_seconds = None;
+        start_video.source_duration_seconds = Some(10.0);
+        let start_plan = build_ffmpeg_preview_args("in.mp4", &config, &start_video).unwrap();
+        assert!(!start_plan.args.iter().any(|arg| arg == "-t"));
+        let start_graph = &start_plan
+            .args
+            .windows(2)
+            .find(|p| p[0] == "-filter_complex")
+            .unwrap()[1];
+        assert!(start_graph.contains("fade=t=in:st=0:d=1.000,fade=t=out:st=8.000:d=2.000,fps=30"));
+
+        // Seek partway into fade-in (t=0.4) keeps both fades and shifts PTS by 0.4s.
+        let partial_seek = PreviewFfmpegOptions {
+            start_seconds: 0.4,
+            ..start_video
+        };
+        let partial_plan = build_ffmpeg_preview_args("in.mp4", &config, &partial_seek).unwrap();
+        let partial_graph = &partial_plan
+            .args
+            .windows(2)
+            .find(|p| p[0] == "-filter_complex")
+            .unwrap()[1];
+        assert!(partial_graph.contains(
+            "setpts=PTS-STARTPTS+(0.400000)/TB,fade=t=in:st=0:d=1.000,fade=t=out:st=8.000:d=2.000,setpts=PTS-STARTPTS"
+        ));
+
+        // Seek past fade-in into fade-out tail (t=8.5) omits fade-in and shifts fade-out PTS by 8.5s.
+        let tail_seek = PreviewFfmpegOptions {
+            start_seconds: 8.5,
+            ..start_video
+        };
+        let tail_plan = build_ffmpeg_preview_args("in.mp4", &config, &tail_seek).unwrap();
+        let tail_graph = &tail_plan
+            .args
+            .windows(2)
+            .find(|p| p[0] == "-filter_complex")
+            .unwrap()[1];
+        assert!(!tail_graph.contains("fade=t=in"));
+        assert!(tail_graph.contains(
+            "setpts=PTS-STARTPTS+(8.500000)/TB,fade=t=out:st=8.000:d=2.000,setpts=PTS-STARTPTS"
+        ));
+
+        let tail_audio = PreviewAudioFfmpegOptions {
+            start_seconds: 8.5,
+            end_seconds: None,
+            source_duration_seconds: Some(10.0),
+            ..default_audio_options()
+        };
+        let audio_plan = build_ffmpeg_preview_audio_args("in.mp4", &config, &tail_audio).unwrap();
+        assert!(!audio_plan.args.iter().any(|arg| arg == "-t"));
+        assert!(audio_plan.args.windows(2).any(|p| {
+            p == [
+                "-af",
+                "asetpts=PTS-STARTPTS+(8.500000)/TB,afade=t=out:st=8.000:d=2.000,asetpts=PTS-STARTPTS",
             ]
         }));
     }
