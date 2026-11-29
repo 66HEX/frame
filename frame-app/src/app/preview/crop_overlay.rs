@@ -365,7 +365,7 @@ pub(in crate::app) const fn crop_handle_label(handle: DragHandle) -> &'static st
     }
 }
 
-fn crop_keyboard_key_is_handled(handle: DragHandle, key: &str) -> bool {
+pub(super) fn crop_keyboard_key_is_handled(handle: DragHandle, key: &str) -> bool {
     let horizontal = matches!(
         handle,
         DragHandle::Move

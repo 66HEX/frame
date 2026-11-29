@@ -123,6 +123,8 @@ pub(in crate::app) struct SettingsVideoInputFocuses<'a> {
 
 #[derive(Clone, Copy, Default)]
 pub(in crate::app) struct SettingsDelogoInputs<'a> {
+    pub(in crate::app) editing_in_preview: bool,
+    pub(in crate::app) preview_edit_enabled: bool,
     pub(in crate::app) x_value: &'a str,
     pub(in crate::app) y_value: &'a str,
     pub(in crate::app) width_value: &'a str,
@@ -131,6 +133,7 @@ pub(in crate::app) struct SettingsDelogoInputs<'a> {
     pub(in crate::app) y_focus: Option<&'a FocusHandle>,
     pub(in crate::app) width_focus: Option<&'a FocusHandle>,
     pub(in crate::app) height_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) edit_focus: Option<&'a FocusHandle>,
 }
 
 #[derive(Clone, Copy)]

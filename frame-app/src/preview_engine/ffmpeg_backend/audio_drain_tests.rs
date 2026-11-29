@@ -21,6 +21,7 @@ fn new_context(samples: &[f32]) -> AudioCallbackContext {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
@@ -355,7 +356,7 @@ fn audio_failure_freezes_position_and_remains_sticky_until_a_new_generation() {
         failed.position_seconds.to_bits()
     );
     assert!(!lock_playback(&context.playback).ended);
-    let generation = lock_playback(&context.playback).prepare_generation(0.25);
+    let generation = lock_playback(&context.playback).prepare_generation(0.25, 1.0);
     lock_playback(&context.playback).start_generation(generation, 0.25);
     context.start.mark_output_failed(Some(1));
     assert!(

@@ -647,6 +647,7 @@ fn normalized_test_overlay_size(root: &FrameRoot) -> (f64, f64) {
         settings: &settings,
         crop: root.preview_crop_render_state(metadata.as_ref(), config),
         overlay: root.preview_overlay_render_state(),
+        delogo: root.preview_delogo_render_state(),
         canvas: root.preview_canvas_render_state(),
         playback: root.preview_playback_state(),
         presentation: root.preview_ui.rendered_presentation,

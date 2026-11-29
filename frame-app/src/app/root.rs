@@ -314,7 +314,9 @@ impl FrameRoot {
             .file_queue
             .selected_file_mut()
             .is_some_and(|file| update(&mut file.config));
-        changed | self.suspend_unsupported_preview_overlay()
+        changed
+            | self.suspend_unsupported_preview_overlay()
+            | self.suspend_unsupported_preview_delogo()
     }
     pub(super) fn update_selected_config_with_metadata(
         &mut self,
@@ -328,7 +330,9 @@ impl FrameRoot {
             .file_queue
             .selected_file_mut()
             .is_some_and(|file| update(&mut file.config, metadata.as_ref()));
-        changed | self.suspend_unsupported_preview_overlay()
+        changed
+            | self.suspend_unsupported_preview_overlay()
+            | self.suspend_unsupported_preview_delogo()
     }
     pub(super) fn normalize_selected_config(&mut self, metadata: Option<&SourceMetadata>) -> bool {
         self.update_selected_config(|config| normalize_output_config(config, metadata))

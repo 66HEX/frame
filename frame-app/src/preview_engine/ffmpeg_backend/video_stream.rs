@@ -3,8 +3,8 @@ use crate::numeric::u64_to_f64;
 use crate::preview_engine::error::PreviewEngineError;
 use crate::preview_engine::ffmpeg_backend::audio_stream::{AudioStartStatus, PendingAudioStart};
 use crate::preview_engine::ffmpeg_backend::clock::{
-    PlaybackStreamState, PreviewPlaybackClock, mark_playback_ended, seconds_to_us,
-    update_last_frame_seconds, wait_for_frame_presentation_time,
+    PlaybackStreamState, PreviewPlaybackClock, effective_preview_speed_factor, mark_playback_ended,
+    seconds_to_us, update_last_frame_seconds, wait_for_frame_presentation_time,
 };
 use crate::preview_engine::ffmpeg_backend::decode::{
     DecodedPreviewFrame, FrameStreamSpec, RenderImageIdentity, read_stream_frame,
@@ -99,7 +99,8 @@ impl RunningPreviewProcess {
             .map_err(|error| {
                 PreviewEngineError::Ffmpeg(format!("preview startup stopped: {error}"))
             })?;
-        let (generation, prewarmed_audio) = self.prepare_video_start_generation(seconds);
+        let (generation, prewarmed_audio) =
+            self.prepare_video_start_generation(seconds, effective_preview_speed_factor(config));
         let pending_audio = prewarmed_audio.map_or_else(
             || self.start_audio_for_video_generation(config, seconds, precise, generation),
             Some,
@@ -249,16 +250,22 @@ impl RunningPreviewProcess {
     pub(super) fn prepare_video_start_generation(
         &self,
         seconds: f64,
+        speed_factor: f64,
     ) -> (u64, Option<PendingAudioStart>) {
         let prewarmed_audio = self
             .parked_generation_at(seconds)
             .and_then(|generation| self.take_pending_audio_start_for_generation(generation));
         prewarmed_audio.map_or_else(
-            || (self.prepare_playback_generation(seconds), None),
+            || {
+                (
+                    self.prepare_playback_generation_with_speed(seconds, speed_factor),
+                    None,
+                )
+            },
             |pending_audio| {
-                let generation = pending_audio
-                    .generation()
-                    .unwrap_or_else(|| self.prepare_playback_generation(seconds));
+                let generation = pending_audio.generation().unwrap_or_else(|| {
+                    self.prepare_playback_generation_with_speed(seconds, speed_factor)
+                });
                 self.metrics.begin_generation(generation);
                 (generation, Some(pending_audio))
             },
@@ -367,6 +374,7 @@ impl RunningPreviewProcess {
                 fps: plan.fps,
                 frame_bytes: plan.frame_bytes,
                 base_seconds: seconds,
+                speed_factor: effective_preview_speed_factor(config),
                 first_frame_index: 0,
                 generation: 0,
                 spawned_at,
@@ -432,6 +440,20 @@ impl VideoStdoutWorkerConfig {
     }
 }
 
+pub(super) fn stream_frame_timestamp_seconds(
+    base_seconds: f64,
+    frame_index: u64,
+    fps: u32,
+    speed_factor: f64,
+) -> f64 {
+    let rate = if speed_factor.is_finite() && speed_factor > 0.0 {
+        speed_factor
+    } else {
+        1.0
+    };
+    (u64_to_f64(frame_index) / f64::from(fps.max(1))).mul_add(rate, base_seconds)
+}
+
 pub(super) fn spawn_stdout_worker(
     mut stdout: impl Read + Send + 'static,
     config: VideoStdoutWorkerConfig,
@@ -445,8 +467,12 @@ pub(super) fn spawn_stdout_worker(
                 if config.stop_requested.load(Ordering::SeqCst) {
                     break;
                 }
-                let timestamp_seconds =
-                    spec.base_seconds + (u64_to_f64(frame_index) / f64::from(spec.fps.max(1)));
+                let timestamp_seconds = stream_frame_timestamp_seconds(
+                    spec.base_seconds,
+                    frame_index,
+                    spec.fps,
+                    spec.speed_factor,
+                );
                 match wait_for_frame_presentation_time(
                     &config.playback,
                     &config.stop_requested,

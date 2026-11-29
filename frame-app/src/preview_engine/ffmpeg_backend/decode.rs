@@ -22,6 +22,7 @@ pub(super) struct FrameStreamSpec {
     pub(super) fps: u32,
     pub(super) frame_bytes: usize,
     pub(super) base_seconds: f64,
+    pub(super) speed_factor: f64,
     pub(super) first_frame_index: u64,
     pub(super) generation: u64,
     pub(super) spawned_at: Instant,

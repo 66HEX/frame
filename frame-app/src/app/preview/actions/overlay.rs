@@ -163,6 +163,7 @@ impl FrameRoot {
                 root.preview_ui.crop_mode = false;
                 root.preview_ui.draft_crop = None;
                 root.preview_ui.crop_drag = None;
+                root.cancel_delogo_preview_mode();
                 root.preview_ui.overlay_dimensions_key = Some(path.clone());
                 root.preview_ui.pending_overlay_dimensions_key = None;
                 root.preview_ui.overlay_image_dimensions = dimensions;
@@ -343,7 +344,9 @@ impl FrameRoot {
             self.preview_ui.draft_crop = None;
             self.preview_ui.crop_drag = None;
         }
-        change.changed || change.should_deactivate_crop
+        let deactivated_delogo =
+            self.preview_ui.overlay.overlay_mode() && self.cancel_delogo_preview_mode();
+        change.changed || change.should_deactivate_crop || deactivated_delogo
     }
 
     pub(super) fn commit_preview_overlay(&mut self, overlay: Option<PreviewOverlay>) -> bool {

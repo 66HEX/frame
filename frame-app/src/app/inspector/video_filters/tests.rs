@@ -422,3 +422,123 @@ fn delogo_inputs_preserve_empty_draft_and_clamp_on_commit() {
         );
     });
 }
+
+fn focused_aria_label(cx: &mut VisualTestContext) -> String {
+    cx.update(|window, _| {
+        let tree: serde_json::Value =
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap();
+        let id = tree["gpui_focus"].as_str().unwrap();
+        tree["nodes"][id]["aria"]["label"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    })
+}
+
+fn seed_preview_session(root: &gpui::Entity<FrameRoot>, cx: &mut VisualTestContext) {
+    root.update(cx, |root, cx| {
+        let frame =
+            crate::preview_engine::PreviewFrame::bgra(128, 72, 128 * 4, 0, vec![0; 128 * 72 * 4])
+                .unwrap();
+        root.preview_ui.static_fixture_file_id =
+            root.file_queue.selected_file().map(|file| file.id.clone());
+        root.preview_ui.render_image =
+            Some(crate::preview_engine::render_image_from_frame(&frame).unwrap());
+        root.preview_ui.rendered_presentation =
+            crate::preview_engine::PreviewRenderPresentation::default();
+        root.preview_ui.failed_runtime_key = None;
+        root.preview_ui.runtime_error = None;
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        window.simulate_next_frame(cx);
+        window.draw(cx).clear(cx);
+    });
+    draw(cx);
+    root.update(cx, |root, cx| {
+        let settled = root.preview_ui.desired_runtime_key.clone();
+        root.preview_ui.pending_runtime_key = None;
+        root.preview_ui.runtime_key = settled.clone();
+        root.preview_ui.rendered_runtime_key = settled;
+        cx.notify();
+    });
+    draw(cx);
+}
+
+#[test]
+fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
+    let mut app = TestAppContext::single();
+    let (root, cx) = open_video_filters_window(&mut app, all_available_filters(), |_| {});
+    seed_preview_session(&root, cx);
+
+    let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
+    cx.simulate_click(edit_button.center(), Modifiers::default());
+    draw(cx);
+
+    root.read_with(cx, |root, _| {
+        assert!(root.preview_ui.delogo_mode);
+        assert!(!root.selected_config().unwrap().video_filters.delogo.enabled);
+    });
+    assert!(cx.debug_bounds("preview-delogo-toolbar").is_some());
+    assert_eq!(focused_aria_label(cx), "Cancel");
+
+    seed_preview_session(&root, cx);
+    assert!(cx.debug_bounds("preview-delogo-move-handle").is_some());
+
+    let move_handle = cx.debug_bounds("preview-delogo-move-handle").unwrap();
+    cx.simulate_click(move_handle.center(), Modifiers::default());
+    draw(cx);
+    cx.simulate_keystrokes("right");
+    draw(cx);
+
+    let nudged_x = root.read_with(cx, |root, _| {
+        let draft_x = root.preview_ui.draft_delogo.unwrap().delogo.x;
+        assert!(draft_x > 16);
+        assert_eq!(
+            root.text_input_value(FrameTextInputKind::DelogoX),
+            draft_x.to_string()
+        );
+        assert_eq!(root.selected_config().unwrap().video_filters.delogo.x, 16);
+        draft_x
+    });
+
+    let cancel_button = cx.debug_bounds("preview-delogo-cancel").unwrap();
+    cx.simulate_click(cancel_button.center(), Modifiers::default());
+    draw(cx);
+
+    root.read_with(cx, |root, _| {
+        assert!(!root.preview_ui.delogo_mode);
+        let delogo = root.selected_config().unwrap().video_filters.delogo;
+        assert!(!delogo.enabled);
+        assert_eq!(delogo.x, 16);
+        assert_eq!(root.text_input_value(FrameTextInputKind::DelogoX), "16");
+    });
+    assert!(cx.debug_bounds("preview-delogo-toolbar").is_none());
+    assert_eq!(focused_aria_label(cx), "Edit in Preview");
+
+    let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
+    cx.simulate_click(edit_button.center(), Modifiers::default());
+    draw(cx);
+    seed_preview_session(&root, cx);
+    let move_handle = cx.debug_bounds("preview-delogo-move-handle").unwrap();
+    cx.simulate_click(move_handle.center(), Modifiers::default());
+    draw(cx);
+    cx.simulate_keystrokes("right");
+    draw(cx);
+
+    let done_button = cx.debug_bounds("preview-delogo-done").unwrap();
+    cx.simulate_click(done_button.center(), Modifiers::default());
+    draw(cx);
+
+    root.read_with(cx, |root, _| {
+        assert!(!root.preview_ui.delogo_mode);
+        let delogo = root.selected_config().unwrap().video_filters.delogo;
+        assert!(delogo.enabled);
+        assert_eq!(delogo.x, nudged_x);
+        assert_eq!(
+            root.text_input_value(FrameTextInputKind::DelogoX),
+            nudged_x.to_string()
+        );
+    });
+    assert_eq!(focused_aria_label(cx), "Edit in Preview");
+}

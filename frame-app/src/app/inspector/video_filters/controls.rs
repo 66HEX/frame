@@ -1,7 +1,7 @@
 use crate::app::components::{
     FRAME_ICON_BUTTON_SM_SIZE, FRAME_ICON_SM_SIZE, FrameIconButtonSize, FrameIconButtonVariant,
     FrameOption, frame_checkbox_row, frame_icon_button, frame_icon_button_with_motion_key,
-    frame_option_field, frame_text_button, frame_text_button_with_focus,
+    frame_option_field, frame_text_button, frame_text_button_inner, frame_text_button_with_focus,
 };
 use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
 use crate::app::inspector::shared::{
@@ -700,8 +700,86 @@ pub(super) fn settings_video_delogo_control(
 ) -> gpui::Div {
     let available = available_filters.delogo;
     let toggle_disabled = settings_disabled || (!available && !delogo.enabled);
-    let input_disabled = settings_disabled || !available || !delogo.enabled;
+    let input_disabled =
+        settings_disabled || !available || !delogo.enabled || inputs.editing_in_preview;
+    let grid = settings_video_delogo_grid(inputs, input_disabled, palette, window, cx);
 
+    let edit_button = frame_text_button_inner(
+        "settings-video-delogo-edit",
+        if inputs.editing_in_preview {
+            "Editing in Preview"
+        } else {
+            "Edit in Preview"
+        },
+        if inputs.editing_in_preview {
+            ButtonVariant::Primary
+        } else if palette.is_light() {
+            ButtonVariant::Accent
+        } else {
+            ButtonVariant::Outline
+        },
+        inputs.editing_in_preview,
+        inputs.preview_edit_enabled,
+        inputs.edit_focus,
+        palette,
+        window,
+        cx,
+    )
+    .w_full()
+    .on_click(cx.listener(move |root, _: &ClickEvent, _window, cx| {
+        cx.stop_propagation();
+        if inputs.preview_edit_enabled && root.toggle_selected_delogo_mode() {
+            cx.notify();
+        }
+    }));
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(frame_checkbox_row(
+            "settings-video-delogo-toggle",
+            "Remove Logo",
+            if available {
+                ""
+            } else {
+                "This FFmpeg runtime does not provide the delogo filter."
+            },
+            delogo.enabled,
+            toggle_disabled,
+            palette,
+            window,
+            cx,
+            move |root, _event, _window, cx| {
+                if toggle_disabled {
+                    return;
+                }
+                root.clear_delogo_input_drafts();
+                if root.update_selected_config_with_metadata(|config, metadata| {
+                    apply_video_delogo(
+                        config,
+                        DelogoConfig {
+                            enabled: !delogo.enabled,
+                            ..delogo
+                        },
+                        metadata,
+                    )
+                }) {
+                    cx.notify();
+                }
+            },
+        ))
+        .child(grid)
+        .child(edit_button)
+}
+
+fn settings_video_delogo_grid(
+    inputs: SettingsDelogoInputs<'_>,
+    input_disabled: bool,
+    palette: &'static theme::ThemePalette,
+    window: &Window,
+    cx: &Context<FrameRoot>,
+) -> gpui::Div {
     let mut grid = div().grid().grid_cols(2).gap_2();
     for (id, label, value, placeholder, focus, kind) in [
         (
@@ -758,44 +836,7 @@ pub(super) fn settings_video_delogo_control(
                 )),
         );
     }
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(frame_checkbox_row(
-            "settings-video-delogo-toggle",
-            "Remove Logo",
-            if available {
-                ""
-            } else {
-                "This FFmpeg runtime does not provide the delogo filter."
-            },
-            delogo.enabled,
-            toggle_disabled,
-            palette,
-            window,
-            cx,
-            move |root, _event, _window, cx| {
-                if toggle_disabled {
-                    return;
-                }
-                root.clear_delogo_input_drafts();
-                if root.update_selected_config_with_metadata(|config, metadata| {
-                    apply_video_delogo(
-                        config,
-                        DelogoConfig {
-                            enabled: !delogo.enabled,
-                            ..delogo
-                        },
-                        metadata,
-                    )
-                }) {
-                    cx.notify();
-                }
-            },
-        ))
-        .child(grid)
+    grid
 }
 
 pub(super) fn settings_video_grayscale_control(

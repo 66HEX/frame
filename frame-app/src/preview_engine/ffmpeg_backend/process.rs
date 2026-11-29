@@ -5,8 +5,8 @@ use crate::preview_engine::ffmpeg_backend::audio_stream::{
 };
 use crate::preview_engine::ffmpeg_backend::cleanup_broker::CleanupBroker;
 use crate::preview_engine::ffmpeg_backend::clock::{
-    AudioPlaybackStart, PreviewPlaybackClock, clamp_seek_seconds, initial_start_seconds,
-    lock_playback, parsed_time,
+    AudioPlaybackStart, PreviewPlaybackClock, clamp_seek_seconds, effective_preview_speed_factor,
+    initial_start_seconds, lock_playback, parsed_time,
 };
 use crate::preview_engine::ffmpeg_backend::decode::{
     RenderImageIdentity, decode_single_preview_frame,
@@ -201,7 +201,11 @@ impl RunningPreviewProcess {
                 )?;
                 let dimensions = frame.frame.dimensions();
                 self.stop_running_processes()?;
-                let generation = self.prepare_playback_generation_at(seconds, started_at);
+                let generation = self.prepare_playback_generation_at_with_speed(
+                    seconds,
+                    started_at,
+                    effective_preview_speed_factor(&config),
+                );
                 self.metrics.record_video_frame_read(
                     generation,
                     frame.frame.byte_len,
@@ -245,6 +249,7 @@ impl RunningPreviewProcess {
     ) -> Result<Self, PreviewEngineError> {
         let cleanup = CleanupBroker::shared()?;
         let start_seconds = initial_start_seconds(&config);
+        let speed_factor = effective_preview_speed_factor(&config);
         Ok(Self {
             config,
             frame_store,
@@ -259,6 +264,7 @@ impl RunningPreviewProcess {
                 generation: 0,
                 base_seconds: start_seconds,
                 last_frame_seconds: start_seconds,
+                speed_factor,
                 started_at: Instant::now(),
                 playing: false,
                 ended: false,

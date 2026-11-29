@@ -407,54 +407,99 @@ pub fn enforce_aspect(
     next
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RectDragBounds {
+    pub min_x: f64,
+    pub min_y: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+    pub min_width: f64,
+    pub min_height: f64,
+}
+
+#[must_use]
+pub fn clamp_move_or_resize_rect(
+    start_rect: CropRect,
+    handle: DragHandle,
+    dx: f64,
+    dy: f64,
+    bounds: RectDragBounds,
+) -> CropRect {
+    if handle == DragHandle::Move {
+        let max_x = (bounds.max_x - start_rect.width).max(bounds.min_x);
+        let max_y = (bounds.max_y - start_rect.height).max(bounds.min_y);
+        return CropRect {
+            x: clamp(start_rect.x + dx, bounds.min_x, max_x),
+            y: clamp(start_rect.y + dy, bounds.min_y, max_y),
+            width: start_rect.width,
+            height: start_rect.height,
+        };
+    }
+
+    let mut left = start_rect.x;
+    let mut right = start_rect.x + start_rect.width;
+    let mut top = start_rect.y;
+    let mut bottom = start_rect.y + start_rect.height;
+
+    if handle.includes_west() {
+        left = clamp(
+            start_rect.x + dx,
+            bounds.min_x,
+            (right - bounds.min_width).max(bounds.min_x),
+        );
+    }
+    if handle.includes_east() {
+        right = clamp(
+            start_rect.x + start_rect.width + dx,
+            (left + bounds.min_width).min(bounds.max_x),
+            bounds.max_x,
+        );
+    }
+    if handle.includes_north() {
+        top = clamp(
+            start_rect.y + dy,
+            bounds.min_y,
+            (bottom - bounds.min_height).max(bounds.min_y),
+        );
+    }
+    if handle.includes_south() {
+        bottom = clamp(
+            start_rect.y + start_rect.height + dy,
+            (top + bounds.min_height).min(bounds.max_y),
+            bounds.max_y,
+        );
+    }
+
+    CropRect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
 #[must_use]
 pub fn apply_visual_crop_drag(drag: VisualCropDrag<'_>) -> CropRect {
     let dx = drag.current_point.x - drag.start_point.x;
     let dy = drag.current_point.y - drag.start_point.y;
 
+    let mut next_rect = clamp_move_or_resize_rect(
+        drag.start_rect,
+        drag.handle,
+        dx,
+        dy,
+        RectDragBounds {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 1.0,
+            max_y: 1.0,
+            min_width: MIN_CROP,
+            min_height: MIN_CROP,
+        },
+    );
     if drag.handle == DragHandle::Move {
-        let x = clamp(drag.start_rect.x + dx, 0.0, 1.0 - drag.start_rect.width);
-        let y = clamp(drag.start_rect.y + dy, 0.0, 1.0 - drag.start_rect.height);
-        return CropRect {
-            x,
-            y,
-            width: drag.start_rect.width,
-            height: drag.start_rect.height,
-        };
+        return next_rect;
     }
-
-    let mut left = drag.start_rect.x;
-    let mut right = drag.start_rect.x + drag.start_rect.width;
-    let mut top = drag.start_rect.y;
-    let mut bottom = drag.start_rect.y + drag.start_rect.height;
-
-    if drag.handle.includes_west() {
-        left = clamp(drag.start_rect.x + dx, 0.0, right - MIN_CROP);
-    }
-    if drag.handle.includes_east() {
-        right = clamp(
-            drag.start_rect.x + drag.start_rect.width + dx,
-            left + MIN_CROP,
-            1.0,
-        );
-    }
-    if drag.handle.includes_north() {
-        top = clamp(drag.start_rect.y + dy, 0.0, bottom - MIN_CROP);
-    }
-    if drag.handle.includes_south() {
-        bottom = clamp(
-            drag.start_rect.y + drag.start_rect.height + dy,
-            top + MIN_CROP,
-            1.0,
-        );
-    }
-
-    let mut next_rect = CropRect {
-        x: left,
-        y: top,
-        width: right - left,
-        height: bottom - top,
-    };
 
     if let Some(ratio) = aspect_value(drag.aspect_id) {
         next_rect = enforce_aspect(
@@ -507,19 +552,23 @@ pub const fn handle_cursor(handle: DragHandle, is_side_rotation: bool) -> &'stat
 }
 
 impl DragHandle {
-    const fn includes_west(self) -> bool {
+    #[must_use]
+    pub const fn includes_west(self) -> bool {
         matches!(self, Self::West | Self::NorthWest | Self::SouthWest)
     }
 
-    const fn includes_east(self) -> bool {
+    #[must_use]
+    pub const fn includes_east(self) -> bool {
         matches!(self, Self::East | Self::NorthEast | Self::SouthEast)
     }
 
-    const fn includes_north(self) -> bool {
+    #[must_use]
+    pub const fn includes_north(self) -> bool {
         matches!(self, Self::North | Self::NorthEast | Self::NorthWest)
     }
 
-    const fn includes_south(self) -> bool {
+    #[must_use]
+    pub const fn includes_south(self) -> bool {
         matches!(self, Self::South | Self::SouthEast | Self::SouthWest)
     }
 }

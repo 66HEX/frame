@@ -26,6 +26,7 @@ pub(super) fn preview_runtime_request(
     metadata_entry: &SourceMetadataEntry,
     include_applied_crop: bool,
     include_committed_overlay: bool,
+    include_applied_delogo: bool,
     preview_dimensions: PreviewRuntimeDimensions,
 ) -> Option<PreviewRuntimeRequest> {
     if metadata_entry.status != MetadataStatus::Ready {
@@ -46,6 +47,9 @@ pub(super) fn preview_runtime_request(
     }
     if !include_committed_overlay {
         preview_config.overlay = None;
+    }
+    if !include_applied_delogo {
+        preview_config.video_filters.delogo.enabled = false;
     }
     let core_config = core_config_from_gpui(&preview_config);
     let video_index = metadata
@@ -94,6 +98,7 @@ pub(super) fn preview_runtime_request(
         visual_hash: visual_identity.finish(),
         edit_crop: !include_applied_crop,
         edit_overlay: !include_committed_overlay,
+        edit_delogo: !include_applied_delogo,
         audio_hash: preview_audio_hash(&preview_config, selected_audio_track),
     };
     let config = PreviewSessionConfig {

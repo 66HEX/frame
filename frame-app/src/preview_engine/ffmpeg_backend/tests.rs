@@ -259,17 +259,19 @@ fn preview_playback_clock_prepares_distinct_generations() {
         generation: 0,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: true,
         failed: false,
     };
 
-    let generation = clock.prepare_generation(2.5);
+    let generation = clock.prepare_generation(2.5, 2.0);
 
     assert_eq!(generation, 1);
     assert!((clock.base_seconds - 2.5).abs() <= f64::EPSILON);
     assert!((clock.last_frame_seconds - 2.5).abs() <= f64::EPSILON);
+    assert!((clock.speed_factor - 2.0).abs() <= f64::EPSILON);
     assert!(!clock.playing);
     assert!(!clock.ended);
 }
@@ -281,6 +283,7 @@ fn playback_reader_tracks_pause_play_and_eof_without_process_access() {
             generation: 0,
             base_seconds: 2.5,
             last_frame_seconds: 2.5,
+            speed_factor: 1.0,
             started_at: Instant::now()
                 .checked_sub(Duration::from_millis(500))
                 .unwrap(),
@@ -316,12 +319,13 @@ fn playback_stream_state_waits_until_generation_is_started() {
         generation: 0,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
         failed: false,
     }));
-    let generation = lock_playback(&playback).prepare_generation(2.5);
+    let generation = lock_playback(&playback).prepare_generation(2.5, 1.0);
 
     assert_eq!(
         playback_stream_state(&lock_playback(&playback), generation),
@@ -342,6 +346,7 @@ fn frame_presentation_state_waits_for_future_video_timestamp() {
         generation: 1,
         base_seconds: 10.0,
         last_frame_seconds: 10.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
@@ -363,6 +368,7 @@ fn frame_presentation_state_allows_due_video_timestamp() {
         generation: 1,
         base_seconds: 10.0,
         last_frame_seconds: 10.0,
+        speed_factor: 1.0,
         started_at,
         playing: true,
         ended: false,
@@ -381,6 +387,7 @@ fn wait_for_playback_start_returns_stale_when_stop_is_requested() {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: false,
         ended: false,
@@ -402,6 +409,7 @@ fn update_last_frame_seconds_rejects_stale_generations() {
         generation: 2,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
@@ -473,6 +481,7 @@ fn fill_audio_output_f32_mutes_when_playback_is_paused() {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: false,
         ended: false,
@@ -514,6 +523,7 @@ fn fill_audio_output_f32_drains_samples_when_playback_is_playing() {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
@@ -569,6 +579,7 @@ fn stream_frame_keeps_captured_plan_presentation_and_request_token() {
         fps: config.fps,
         frame_bytes: plan.frame_bytes,
         base_seconds: 0.5,
+        speed_factor: 1.0,
         first_frame_index: 0,
         generation: 9,
         spawned_at: Instant::now(),
@@ -611,5 +622,111 @@ fn stream_frame_keeps_captured_plan_presentation_and_request_token() {
     assert_eq!(
         decoded.frame.render_image().as_bytes(0),
         Some(payload.as_slice())
+    );
+}
+
+#[test]
+fn effective_preview_speed_factor_tracks_mode_and_source_kind() {
+    let mut gpui_config = ConversionConfig::default();
+    let mut config = preview_config();
+    assert!((super::clock::effective_preview_speed_factor(&config) - 1.0).abs() <= f64::EPSILON);
+
+    gpui_config.speed.enabled = true;
+    gpui_config.speed.value = 200;
+    config.conversion_config = core_config_from_gpui(&gpui_config);
+    assert!((super::clock::effective_preview_speed_factor(&config) - 2.0).abs() <= f64::EPSILON);
+
+    gpui_config.speed.value = 25;
+    config.conversion_config = core_config_from_gpui(&gpui_config);
+    assert!((super::clock::effective_preview_speed_factor(&config) - 0.25).abs() <= f64::EPSILON);
+
+    config.source_kind = PreviewSourceKind::Audio;
+    gpui_config.speed.value = 150;
+    config.conversion_config = core_config_from_gpui(&gpui_config);
+    assert!((super::clock::effective_preview_speed_factor(&config) - 1.5).abs() <= f64::EPSILON);
+
+    config.source_kind = PreviewSourceKind::Image;
+    assert!((super::clock::effective_preview_speed_factor(&config) - 1.0).abs() <= f64::EPSILON);
+
+    config.source_kind = PreviewSourceKind::Video;
+    gpui_config.processing_mode = crate::settings::ProcessingMode::Copy;
+    config.conversion_config = core_config_from_gpui(&gpui_config);
+    assert!((super::clock::effective_preview_speed_factor(&config) - 1.0).abs() <= f64::EPSILON);
+}
+
+#[test]
+fn playback_reader_and_stream_timestamps_scale_with_preview_speed() {
+    let fast_reader = PreviewPlaybackReader {
+        clock: Arc::new(Mutex::new(PreviewPlaybackClock {
+            generation: 1,
+            base_seconds: 3.0,
+            last_frame_seconds: 3.0,
+            speed_factor: 2.0,
+            started_at: Instant::now()
+                .checked_sub(Duration::from_millis(500))
+                .unwrap(),
+            playing: true,
+            ended: false,
+            failed: false,
+        })),
+    };
+    let fast_elapsed = lock_playback(&fast_reader.clock).elapsed_source_seconds();
+    assert!(
+        (4.0..5.0).contains(&fast_elapsed),
+        "2.0x playback over ~500ms from 3.0s should reach ~4.0s, got {fast_elapsed}"
+    );
+    let fast_snapshot = fast_reader.snapshot(12.0, true);
+    assert!((4.0..5.0).contains(&fast_snapshot.position_seconds));
+
+    let slow_reader = PreviewPlaybackReader {
+        clock: Arc::new(Mutex::new(PreviewPlaybackClock {
+            generation: 1,
+            base_seconds: 3.0,
+            last_frame_seconds: 3.0,
+            speed_factor: 0.5,
+            started_at: Instant::now()
+                .checked_sub(Duration::from_millis(800))
+                .unwrap(),
+            playing: true,
+            ended: false,
+            failed: false,
+        })),
+    };
+    let slow_elapsed = lock_playback(&slow_reader.clock).elapsed_source_seconds();
+    assert!(
+        (3.35..3.75).contains(&slow_elapsed),
+        "0.5x playback over ~800ms from 3.0s should stay around 3.4s, got {slow_elapsed}"
+    );
+    let slow_snapshot = slow_reader.snapshot(12.0, true);
+    assert!((3.35..3.75).contains(&slow_snapshot.position_seconds));
+
+    lock_playback(&slow_reader.clock).playing = false;
+    let paused = slow_reader.snapshot(12.0, false);
+    assert!((paused.position_seconds - 3.0).abs() <= f64::EPSILON);
+
+    lock_playback(&fast_reader.clock).speed_factor = 4.0;
+    let fast_playing = fast_reader.snapshot(12.0, true);
+    assert!(
+        (5.0..7.0).contains(&fast_playing.position_seconds),
+        "4.0x playback over ~500ms from 3.0s should reach ~5.0s, got {}",
+        fast_playing.position_seconds
+    );
+
+    lock_playback(&fast_reader.clock).ended = true;
+    let ended = fast_reader.snapshot(4.2, true);
+    assert!((ended.position_seconds - 4.2).abs() <= f64::EPSILON);
+    assert!(!ended.playing);
+
+    assert!(
+        (super::video_stream::stream_frame_timestamp_seconds(4.0, 30, 30, 2.0) - 6.0).abs()
+            <= f64::EPSILON
+    );
+    assert!(
+        (super::video_stream::stream_frame_timestamp_seconds(4.0, 30, 30, 0.5) - 4.5).abs()
+            <= f64::EPSILON
+    );
+    assert!(
+        (super::video_stream::stream_frame_timestamp_seconds(4.0, 15, 30, 1.5) - 4.75).abs()
+            <= f64::EPSILON
     );
 }

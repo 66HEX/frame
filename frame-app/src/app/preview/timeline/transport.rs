@@ -77,7 +77,8 @@ pub(in crate::app) fn preview_transport(
     let eligible = temporal
         && preview_trim_enabled(state)
         && !state.crop.crop_mode
-        && !state.overlay.overlay_mode;
+        && !state.overlay.overlay_mode
+        && !state.delogo.delogo_mode;
     let open = eligible && transport.open;
     let capsule_focus = interaction.read(cx).capsule.clone();
     let trigger_focus = interaction.read(cx).trigger.clone();

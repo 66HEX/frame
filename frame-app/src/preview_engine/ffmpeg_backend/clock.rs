@@ -4,8 +4,11 @@ use crate::preview_engine::ffmpeg_backend::audio_drain::{AudioDrainOutcome, Audi
 use crate::preview_engine::ffmpeg_backend::audio_queue::{AudioQueueOutcome, AudioQueuePoll};
 use crate::preview_engine::ffmpeg_backend::process::RunningPreviewProcess;
 use crate::preview_engine::types::{
-    PreviewPlaybackSnapshot, PreviewRenderedFrame, PreviewSessionConfig,
+    PreviewPlaybackSnapshot, PreviewRenderedFrame, PreviewSessionConfig, PreviewSourceKind,
 };
+use frame_core::dimensions::{OutputRasterPolicy, output_raster_policy};
+use frame_core::media_filters::active_speed_factor;
+use frame_core::media_rules::is_image_container;
 use frame_core::utils::parse_time;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -18,11 +21,41 @@ pub(super) const VIDEO_START_WAIT_INTERVAL: Duration = Duration::from_millis(2);
 
 pub(super) const VIDEO_FRAME_TIMING_EPSILON_SECONDS: f64 = 0.002;
 
+#[must_use]
+pub(in crate::preview_engine) fn effective_preview_speed_factor(
+    config: &PreviewSessionConfig,
+) -> f64 {
+    match config.source_kind {
+        PreviewSourceKind::Image => 1.0,
+        PreviewSourceKind::Audio => {
+            if config.conversion_config.copies_audio() {
+                1.0
+            } else {
+                active_speed_factor(&config.conversion_config)
+            }
+        }
+        PreviewSourceKind::Video => {
+            let base = output_raster_policy(
+                &config.conversion_config.container,
+                config.conversion_config.copies_video(),
+            );
+            if base == OutputRasterPolicy::Source
+                || is_image_container(&config.conversion_config.container)
+            {
+                1.0
+            } else {
+                active_speed_factor(&config.conversion_config)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PreviewPlaybackClock {
     pub(super) generation: u64,
     pub(super) base_seconds: f64,
     pub(super) last_frame_seconds: f64,
+    pub(super) speed_factor: f64,
     pub(super) started_at: Instant,
     pub(super) playing: bool,
     pub(super) ended: bool,
@@ -184,8 +217,9 @@ impl RunningPreviewProcess {
         self.reap_finished_processes();
         let playback = lock_playback(&self.playback);
         if playback.playing {
-            let clock_seconds = playback.base_seconds + playback.started_at.elapsed().as_secs_f64();
-            clock_seconds.max(playback.last_frame_seconds)
+            playback
+                .elapsed_source_seconds()
+                .max(playback.last_frame_seconds)
         } else {
             playback.last_frame_seconds
         }
@@ -207,9 +241,20 @@ impl RunningPreviewProcess {
     }
 
     pub(super) fn prepare_playback_generation(&self, seconds: f64) -> u64 {
+        self.prepare_playback_generation_with_speed(
+            seconds,
+            effective_preview_speed_factor(&self.config),
+        )
+    }
+
+    pub(super) fn prepare_playback_generation_with_speed(
+        &self,
+        seconds: f64,
+        speed_factor: f64,
+    ) -> u64 {
         let generation = {
             let mut playback = lock_playback(&self.playback);
-            playback.prepare_generation(seconds)
+            playback.prepare_generation(seconds, speed_factor)
         };
         self.playback_changed.notify_all();
         self.metrics.begin_generation(generation);
@@ -217,9 +262,22 @@ impl RunningPreviewProcess {
     }
 
     pub(super) fn prepare_playback_generation_at(&self, seconds: f64, started_at: Instant) -> u64 {
+        self.prepare_playback_generation_at_with_speed(
+            seconds,
+            started_at,
+            effective_preview_speed_factor(&self.config),
+        )
+    }
+
+    pub(super) fn prepare_playback_generation_at_with_speed(
+        &self,
+        seconds: f64,
+        started_at: Instant,
+        speed_factor: f64,
+    ) -> u64 {
         let generation = {
             let mut playback = lock_playback(&self.playback);
-            playback.prepare_generation(seconds)
+            playback.prepare_generation(seconds, speed_factor)
         };
         self.playback_changed.notify_all();
         self.metrics.begin_generation_at(generation, started_at);
@@ -313,8 +371,10 @@ pub(super) fn frame_presentation_state(
     if !playback.playing {
         return PlaybackStreamState::Waiting;
     }
-    let clock_seconds = playback.base_seconds + playback.started_at.elapsed().as_secs_f64();
-    if clock_seconds + VIDEO_FRAME_TIMING_EPSILON_SECONDS >= timestamp_seconds {
+    let clock_seconds = playback.elapsed_source_seconds();
+    if VIDEO_FRAME_TIMING_EPSILON_SECONDS.mul_add(playback.speed_factor, clock_seconds)
+        >= timestamp_seconds
+    {
         PlaybackStreamState::Ready
     } else {
         PlaybackStreamState::Waiting
@@ -430,8 +490,7 @@ impl PreviewPlaybackReader {
         let position_seconds = if clock.ended {
             duration_seconds
         } else if clock.playing {
-            (clock.base_seconds + clock.started_at.elapsed().as_secs_f64())
-                .max(clock.last_frame_seconds)
+            clock.elapsed_source_seconds().max(clock.last_frame_seconds)
         } else {
             clock.last_frame_seconds
         };
@@ -445,10 +504,22 @@ impl PreviewPlaybackReader {
 }
 
 impl PreviewPlaybackClock {
-    pub(super) fn prepare_generation(&mut self, seconds: f64) -> u64 {
+    pub(super) fn elapsed_source_seconds(&self) -> f64 {
+        self.started_at
+            .elapsed()
+            .as_secs_f64()
+            .mul_add(self.speed_factor, self.base_seconds)
+    }
+
+    pub(super) fn prepare_generation(&mut self, seconds: f64, speed_factor: f64) -> u64 {
         self.generation = self.generation.saturating_add(1);
         self.base_seconds = seconds;
         self.last_frame_seconds = seconds;
+        self.speed_factor = if speed_factor.is_finite() && speed_factor > 0.0 {
+            speed_factor
+        } else {
+            1.0
+        };
         self.started_at = Instant::now();
         self.playing = false;
         self.ended = false;
@@ -487,8 +558,7 @@ impl PreviewPlaybackClock {
             return;
         }
         if self.playing {
-            self.last_frame_seconds = (self.base_seconds + self.started_at.elapsed().as_secs_f64())
-                .max(self.last_frame_seconds);
+            self.last_frame_seconds = self.elapsed_source_seconds().max(self.last_frame_seconds);
         }
         self.playing = false;
         self.failed = true;

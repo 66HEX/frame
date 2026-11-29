@@ -20,7 +20,8 @@ use crate::app::preview::viewport::bounds::{
 use crate::app::preview::viewport::frame::PreviewViewportFrame;
 use crate::app::preview::viewport::media::preview_media_image;
 use crate::app::preview::{
-    PreviewOverlayDrag, PreviewTimelineDragPreview, overlay_drag_point_from_bounds,
+    PreviewDelogoDrag, PreviewOverlayDrag, PreviewTimelineDragPreview,
+    overlay_drag_point_from_bounds, preview_delogo_controls, preview_delogo_overlay,
     preview_overlay_controls, preview_overlay_layer,
 };
 use crate::app::primitives::{color, icon_svg};
@@ -56,7 +57,8 @@ pub(in crate::app) fn preview_viewport(
     let transport_enabled = !state.availability.trim_disabled
         && state.duration_seconds > 0.0
         && !state.crop.crop_mode
-        && !state.overlay.overlay_mode;
+        && !state.overlay.overlay_mode
+        && !state.delogo.delogo_mode;
     let mut viewport = div()
         .id("preview-viewport")
         .debug_selector(|| "preview-viewport".to_string())
@@ -104,21 +106,7 @@ pub(in crate::app) fn preview_viewport(
             card_bounds,
         });
 
-    if state.crop.crop_mode && state.crop.draft_crop.is_some() {
-        viewport = viewport.child(preview_crop_aspect_bar(
-            state,
-            focuses.crop_options,
-            focuses.edit_toolbars.crop,
-            window,
-            cx,
-        ));
-    }
-
-    if let Some(overlay_controls) =
-        preview_overlay_controls(state, focuses.edit_toolbars.overlay, window, cx)
-    {
-        viewport = viewport.child(overlay_controls);
-    }
+    viewport = attach_preview_edit_bars(viewport, state, focuses, window, cx);
 
     let visual_controls_visible = preview_visual_controls_visible(state);
     let ui_scale = f64::from(window.rem_size().as_f32() / crate::appearance::BASE_REM_PX);
@@ -159,6 +147,35 @@ pub(in crate::app) fn preview_viewport(
     viewport
 }
 
+fn attach_preview_edit_bars(
+    mut viewport: gpui::Stateful<gpui::Div>,
+    state: &PreviewShellState,
+    focuses: PreviewViewportFocuses<'_>,
+    window: &mut Window,
+    cx: &mut Context<FrameRoot>,
+) -> gpui::Stateful<gpui::Div> {
+    if state.crop.crop_mode && state.crop.draft_crop.is_some() {
+        viewport = viewport.child(preview_crop_aspect_bar(
+            state,
+            focuses.crop_options,
+            focuses.edit_toolbars.crop,
+            window,
+            cx,
+        ));
+    }
+    if let Some(overlay_controls) =
+        preview_overlay_controls(state, focuses.edit_toolbars.overlay, window, cx)
+    {
+        viewport = viewport.child(overlay_controls);
+    }
+    if let Some(delogo_controls) =
+        preview_delogo_controls(state, focuses.edit_toolbars.delogo, window, cx)
+    {
+        viewport = viewport.child(delogo_controls);
+    }
+    viewport
+}
+
 fn preview_viewport_keyboard(
     viewport: gpui::Stateful<gpui::Div>,
     focus: &gpui::FocusHandle,
@@ -179,6 +196,9 @@ fn preview_viewport_keyboard(
                     } else if root.preview_ui.overlay.overlay_mode() {
                         root.set_selected_overlay_mode(false);
                         Some("preview-tool-overlay")
+                    } else if root.preview_ui.delogo_mode {
+                        root.cancel_delogo_preview_mode();
+                        Some("settings-video-delogo-edit")
                     } else {
                         None
                     };
@@ -388,10 +408,25 @@ pub(in crate::app) fn preview_media_stage(
                 }
             },
         ))
+        .on_drag_move(cx.listener(
+            |root, event: &DragMoveEvent<PreviewDelogoDrag>, window, cx| {
+                let drag = *event.drag(cx);
+                if !root.accept_preview_drag_epoch(drag.request_epoch) {
+                    cx.stop_active_drag(window);
+                    cx.notify();
+                    return;
+                }
+                let point = normalized_point_from_bounds(event.event.position, event.bounds);
+                if root.apply_preview_delogo_drag(drag.handle, point) {
+                    cx.notify();
+                }
+            },
+        ))
         .capture_any_mouse_up(cx.listener(|root, _, _window, cx| {
             let crop_changed = root.end_preview_crop_drag();
             let overlay_changed = root.end_preview_overlay_drag();
-            if crop_changed || overlay_changed {
+            let delogo_changed = root.end_preview_delogo_drag();
+            if crop_changed || overlay_changed || delogo_changed {
                 cx.notify();
             }
         }))
@@ -429,11 +464,21 @@ pub(in crate::app) fn preview_media_stage(
         media_stage = media_stage.child(preview_crop_overlay(state, cx));
     }
 
+    if state.delogo.frame_ready
+        && state.delogo.delogo_mode
+        && let Some(delogo) = preview_delogo_overlay(state, cx)
+    {
+        media_stage = media_stage.child(delogo);
+    }
+
     media_stage
 }
 
 pub(in crate::app) fn preview_canvas_pan_enabled(state: &PreviewShellState) -> bool {
-    preview_visual_controls_enabled(state) && !state.crop.crop_mode && !state.overlay.overlay_mode
+    preview_visual_controls_enabled(state)
+        && !state.crop.crop_mode
+        && !state.overlay.overlay_mode
+        && !state.delogo.delogo_mode
 }
 
 pub(super) fn preview_canvas_layout_ready(canvas: PreviewCanvasRenderState) -> bool {

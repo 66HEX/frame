@@ -5,6 +5,7 @@ mod canvas;
 mod config;
 mod crop;
 mod cross_clock;
+mod delogo;
 mod overlay;
 mod presentation;
 mod runtime_dimensions;

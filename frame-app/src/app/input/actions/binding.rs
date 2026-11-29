@@ -308,6 +308,11 @@ impl FrameRoot {
 
 impl FrameRoot {
     fn selected_delogo_input_value(&self, kind: FrameTextInputKind) -> String {
+        if self.preview_ui.delogo_mode
+            && let Some(draft) = self.preview_ui.draft_delogo
+        {
+            return delogo_field_value(&draft.delogo, kind).to_string();
+        }
         self.text_input_runtime(kind)
             .numeric_draft
             .as_ref()

@@ -79,6 +79,11 @@ impl Render for FrameRoot {
             selected_file.map_or_else(ConversionConfig::default, |file| file.config.clone());
         let selected_output_name =
             selected_file.map_or_else(String::new, |file| file.output_name.clone());
+        self.sync_preview_delogo_for_selection(
+            selected_file_id.as_deref(),
+            source_metadata.as_ref(),
+            &selected_config_snapshot,
+        );
         let preview_runtime_request = self.selected_preview_runtime_request(&source_metadata_entry);
         self.sync_preview_crop_for_selection(
             selected_file_id.as_deref(),
@@ -104,8 +109,10 @@ impl Render for FrameRoot {
         let preview_crop =
             self.preview_crop_render_state(source_metadata.as_ref(), &selected_config_snapshot);
         let preview_overlay = self.preview_overlay_render_state();
+        let preview_delogo = self.preview_delogo_render_state();
         if preview_crop.crop_mode
             || preview_overlay.overlay_mode
+            || preview_delogo.delogo_mode
             || self.active_view == ActiveView::Logs
         {
             self.end_preview_timeline_drag_with_context(cx);
@@ -151,12 +158,16 @@ impl Render for FrameRoot {
             overlay_toolbar_panel_focus,
             overlay_toolbar_first_focus,
             overlay_toolbar_last_focus,
+            delogo_toolbar_panel_focus,
+            delogo_toolbar_first_focus,
+            delogo_toolbar_last_focus,
         } = self.prepare_preview_focus(
             PreviewFocusContext {
                 source_export: &source_export,
                 preview_availability: &preview_availability,
                 preview_crop: &preview_crop,
                 preview_overlay: &preview_overlay,
+                preview_delogo: &preview_delogo,
                 preview_render_image: &preview_render_image,
                 app_root_focus: &app_root_focus,
             },
@@ -198,6 +209,26 @@ impl Render for FrameRoot {
                     self.ensure_text_input_focus(FrameTextInputKind::DelogoWidth, cx);
                 let delogo_height_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::DelogoHeight, cx);
+                let delogo_preview_edit_enabled = self.delogo_preview_edit_allowed(
+                    source_metadata.as_ref(),
+                    &selected_config_snapshot,
+                );
+                let delogo_edit_visible = self.settings_ui.active_tab
+                    == crate::settings::SettingsTab::Output
+                    && self
+                        .settings_ui
+                        .expanded_output_sections
+                        .contains(&crate::settings::OutputSection::VideoFilters)
+                    && crate::settings::visible_output_sections(
+                        &selected_config_snapshot,
+                        source_metadata.as_ref(),
+                    )
+                    .contains(&crate::settings::OutputSection::VideoFilters);
+                let delogo_edit_focus = self.ensure_focus(
+                    FrameFocusKey::Control("settings-video-delogo-edit".to_string()),
+                    delogo_edit_visible && delogo_preview_edit_enabled,
+                    cx,
+                );
                 let delogo_left_value = self.text_input_value(FrameTextInputKind::DelogoX);
                 let delogo_top_value = self.text_input_value(FrameTextInputKind::DelogoY);
                 let delogo_width_value = self.text_input_value(FrameTextInputKind::DelogoWidth);
@@ -307,14 +338,18 @@ impl Render for FrameRoot {
                     video_bitrate_focus: Some(&video_bitrate_focus),
                     gif_loop_focus: Some(&gif_loop_focus),
                     delogo_inputs: SettingsDelogoInputs {
+                        editing_in_preview: self.preview_ui.delogo_mode,
+                        preview_edit_enabled: delogo_preview_edit_enabled,
                         x_value: &delogo_left_value,
                         y_value: &delogo_top_value,
                         width_value: &delogo_width_value,
                         height_value: &delogo_height_value,
-                        x_focus: Some(&delogo_left_focus),
-                        y_focus: Some(&delogo_top_focus),
-                        width_focus: Some(&delogo_width_focus),
-                        height_focus: Some(&delogo_height_focus),
+                        x_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_left_focus),
+                        y_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_top_focus),
+                        width_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_width_focus),
+                        height_focus: (!self.preview_ui.delogo_mode)
+                            .then_some(&delogo_height_focus),
+                        edit_focus: Some(&delogo_edit_focus),
                     },
                     metadata_focuses: SettingsMetadataInputFocuses {
                         title: Some(&metadata_title_focus),
@@ -395,6 +430,7 @@ impl Render for FrameRoot {
                         canvas: preview_canvas,
                         crop: preview_crop,
                         overlay: preview_overlay,
+                        delogo: preview_delogo,
                         viewport_focuses: PreviewViewportFocuses {
                             viewport: &preview_viewport_focus,
                             crop_options: preview::PreviewCropOptionsProps {
@@ -425,6 +461,11 @@ impl Render for FrameRoot {
                                     panel: &overlay_toolbar_panel_focus,
                                     first: &overlay_toolbar_first_focus,
                                     last: &overlay_toolbar_last_focus,
+                                },
+                                delogo: PreviewEditToolbarFocus {
+                                    panel: &delogo_toolbar_panel_focus,
+                                    first: &delogo_toolbar_first_focus,
+                                    last: &delogo_toolbar_last_focus,
                                 },
                             },
                         },

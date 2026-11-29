@@ -94,6 +94,10 @@ impl FrameRoot {
             return true;
         }
 
+        self.cancel_delogo_preview_mode();
+        if self.preview_ui.overlay.overlay_mode() {
+            let _ = self.set_selected_overlay_mode(false);
+        }
         self.preview_ui.crop_options.popover = None;
         self.preview_ui.crop_mode = true;
         self.preview_ui.draft_crop = Some(applied_crop.unwrap_or_else(full_crop_rect));

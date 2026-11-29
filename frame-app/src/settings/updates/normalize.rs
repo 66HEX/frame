@@ -411,7 +411,8 @@ pub(super) fn reset_video_filter_settings(config: &mut ConversionConfig) {
     config.video_filters = crate::settings::model::VideoFiltersConfig::default();
 }
 
-pub(in crate::settings) fn post_crop_frame_dimensions(
+#[must_use]
+pub fn post_crop_frame_dimensions(
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
 ) -> Option<(u32, u32)> {
@@ -436,10 +437,7 @@ pub(in crate::settings) fn post_crop_frame_dimensions(
     dimensions
 }
 
-pub(in crate::settings) fn normalize_delogo_config(
-    delogo: &mut DelogoConfig,
-    bounds: Option<(u32, u32)>,
-) {
+pub fn normalize_delogo_config(delogo: &mut DelogoConfig, bounds: Option<(u32, u32)>) {
     delogo.x = delogo.x.max(1);
     delogo.y = delogo.y.max(1);
     delogo.width = delogo.width.max(1);
