@@ -6,7 +6,7 @@ use crate::app::inspector::audio_filters::range::AudioFilterRangeTarget;
 use crate::app::inspector::audio_filters::spec::{
     apply_audio_filter_range, audio_target_id, filter_strength_id, loudnorm_preset_id,
 };
-use crate::app::inspector::shared::settings_field_label;
+use crate::app::inspector::shared::{settings_filter_subcontrols, settings_sub_label};
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
 use crate::settings::{
@@ -115,19 +115,21 @@ pub(super) fn settings_audio_normalize_control(
             },
         ))
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(settings_field_label("Loudness target", palette))
-                .child(frame_option_field(
-                    "audio-loudnorm-preset-select",
-                    "Loudness target",
-                    choices,
-                    palette,
-                    window,
-                    cx,
-                )),
+            settings_filter_subcontrols().child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(settings_sub_label("Loudness target", palette))
+                    .child(frame_option_field(
+                        "audio-loudnorm-preset-select",
+                        "Loudness target",
+                        choices,
+                        palette,
+                        window,
+                        cx,
+                    )),
+            ),
         )
 }
 
@@ -278,7 +280,16 @@ fn settings_audio_strength_control(
                 }
             },
         ))
-        .child(grid)
+        .child(
+            settings_filter_subcontrols().child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(settings_sub_label("Strength", palette))
+                    .child(grid),
+            ),
+        )
 }
 
 pub(super) fn settings_audio_filters_reset_all(

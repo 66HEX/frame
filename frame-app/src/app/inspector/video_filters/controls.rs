@@ -4,8 +4,8 @@ use crate::app::components::{
     frame_option_field, frame_text_button, frame_text_button_inner, frame_text_button_with_focus,
 };
 use crate::app::inspector::shared::{
-    format_lens_coefficient, settings_field_label, settings_hint_text, settings_value_badge,
-    settings_value_row,
+    format_lens_coefficient, settings_filter_slider_row, settings_filter_subcontrols,
+    settings_hint_text, settings_sub_label, settings_value_row,
 };
 use crate::app::inspector::state::SettingsDelogoPreviewState;
 use crate::app::inspector::video_filters::range::{
@@ -169,45 +169,50 @@ pub(super) fn settings_video_lut3d_control(
                 }
             },
         ))
-        .child(settings_video_lut3d_file_row(
-            config,
-            !settings_disabled && has_path,
-            has_path,
-            palette,
-            window,
-            cx,
-        ))
         .child(
-            frame_text_button_with_focus(
-                "settings-video-lut3d-choose",
-                "Choose .cube file",
-                if palette.is_light() {
-                    ButtonVariant::Accent
-                } else {
-                    ButtonVariant::Outline
-                },
-                false,
-                choose_enabled,
-                &choose_focus,
-                palette,
-                window,
-                cx,
-            )
-            .w_full()
-            .on_click(cx.listener(move |root, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                if choose_enabled {
-                    root.prompt_lut3d_file(window, cx);
-                }
-            })),
+            settings_filter_subcontrols()
+                .child(settings_video_lut3d_file_row(
+                    config,
+                    !settings_disabled && has_path,
+                    has_path,
+                    palette,
+                    window,
+                    cx,
+                ))
+                .child(
+                    frame_text_button_with_focus(
+                        "settings-video-lut3d-choose",
+                        "Choose .cube file",
+                        if palette.is_light() {
+                            ButtonVariant::Accent
+                        } else {
+                            ButtonVariant::Outline
+                        },
+                        false,
+                        choose_enabled,
+                        &choose_focus,
+                        palette,
+                        window,
+                        cx,
+                    )
+                    .w_full()
+                    .on_click(cx.listener(
+                        move |root, _: &ClickEvent, window, cx| {
+                            cx.stop_propagation();
+                            if choose_enabled {
+                                root.prompt_lut3d_file(window, cx);
+                            }
+                        },
+                    )),
+                )
+                .child(settings_video_lut3d_interpolation_field(
+                    config,
+                    !settings_disabled && lut_available,
+                    palette,
+                    window,
+                    cx,
+                )),
         )
-        .child(settings_video_lut3d_interpolation_field(
-            config,
-            !settings_disabled && lut_available,
-            palette,
-            window,
-            cx,
-        ))
 }
 
 fn settings_video_lut3d_file_row(
@@ -322,7 +327,7 @@ fn settings_video_lut3d_interpolation_field(
         .flex()
         .flex_col()
         .gap_1()
-        .child(settings_field_label("Interpolation", palette))
+        .child(settings_sub_label("Interpolation", palette))
         .child(frame_option_field(
             "video-lut3d-interpolation-select",
             "LUT interpolation",
@@ -363,19 +368,21 @@ pub(super) fn settings_video_sharpen_mode_control(
             },
         ));
     }
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(settings_field_label("Sharpen mode", palette))
-        .child(frame_option_field(
-            "video-sharpen-mode-select",
-            "Sharpen mode",
-            choices,
-            palette,
-            window,
-            cx,
-        ))
+    settings_filter_subcontrols().child(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(settings_sub_label("Mode", palette))
+            .child(frame_option_field(
+                "video-sharpen-mode-select",
+                "Sharpen mode",
+                choices,
+                palette,
+                window,
+                cx,
+            )),
+    )
 }
 
 #[expect(
@@ -429,28 +436,38 @@ pub(super) fn settings_video_denoise_control(
             },
         ))
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(settings_field_label("Mode", palette))
-                .child(frame_option_field(
-                    "video-denoise-mode-select",
-                    "Denoise mode",
-                    mode_choices,
-                    palette,
-                    window,
-                    cx,
-                )),
+            settings_filter_subcontrols()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(settings_sub_label("Mode", palette))
+                        .child(frame_option_field(
+                            "video-denoise-mode-select",
+                            "Denoise mode",
+                            mode_choices,
+                            palette,
+                            window,
+                            cx,
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(settings_sub_label("Strength", palette))
+                        .child(frame_option_field(
+                            "video-denoise-control-select",
+                            "Video denoise control",
+                            strength_choices,
+                            palette,
+                            window,
+                            cx,
+                        )),
+                ),
         )
-        .child(frame_option_field(
-            "video-denoise-control-select",
-            "Video denoise control",
-            strength_choices,
-            palette,
-            window,
-            cx,
-        ))
 }
 
 fn denoise_mode_options(
@@ -526,7 +543,6 @@ fn denoise_strength_options(strength: FilterStrength, disabled: bool) -> Vec<Fra
 
 pub(super) fn settings_video_detelecine_control(
     checked: bool,
-    deinterlace: DeinterlaceMode,
     available_filters: &AvailableFilters,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -537,8 +553,6 @@ pub(super) fn settings_video_detelecine_control(
     let disabled = settings_disabled || (!available && !checked);
     let hint = if !available {
         "Requires FFmpeg fieldmatch and decimate filters."
-    } else if deinterlace == DeinterlaceMode::On {
-        "Enabling detelecine turns off forced Deinterlace (On)."
     } else {
         ""
     };
@@ -607,28 +621,31 @@ pub(super) fn settings_video_lens_correction_control(
                 }
             },
         ))
-        .child(settings_video_lens_axis_row(
-            VideoFilterRangeTarget::LensK1,
-            "k1",
-            lens_correction.k1,
-            lens_correction.enabled,
-            toggle_disabled,
-            slider_disabled,
-            palette,
-            window,
-            cx,
-        ))
-        .child(settings_video_lens_axis_row(
-            VideoFilterRangeTarget::LensK2,
-            "k2",
-            lens_correction.k2,
-            lens_correction.enabled,
-            toggle_disabled,
-            slider_disabled,
-            palette,
-            window,
-            cx,
-        ))
+        .child(
+            settings_filter_subcontrols()
+                .child(settings_video_lens_axis_row(
+                    VideoFilterRangeTarget::LensK1,
+                    "k1",
+                    lens_correction.k1,
+                    lens_correction.enabled,
+                    toggle_disabled,
+                    slider_disabled,
+                    palette,
+                    window,
+                    cx,
+                ))
+                .child(settings_video_lens_axis_row(
+                    VideoFilterRangeTarget::LensK2,
+                    "k2",
+                    lens_correction.k2,
+                    lens_correction.enabled,
+                    toggle_disabled,
+                    slider_disabled,
+                    palette,
+                    window,
+                    cx,
+                )),
+        )
 }
 
 #[expect(
@@ -646,46 +663,28 @@ fn settings_video_lens_axis_row(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let slider = settings_video_filter_range_slider(
+        value,
+        -100,
+        100,
+        slider_disabled,
+        target,
+        palette,
+        window,
+        cx,
+    );
+    let reset =
+        settings_video_filter_reset(target, 0, enabled, reset_disabled, palette, window, cx);
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(settings_field_label(axis_label, palette))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(settings_value_badge(
-                            format_lens_coefficient(value),
-                            palette,
-                        ))
-                        .child(settings_video_filter_reset(
-                            target,
-                            0,
-                            enabled,
-                            reset_disabled,
-                            palette,
-                            window,
-                            cx,
-                        )),
-                ),
-        )
-        .child(settings_video_filter_range_slider(
-            value,
-            -100,
-            100,
-            slider_disabled,
-            target,
+        .child(settings_sub_label(axis_label, palette))
+        .child(settings_filter_slider_row(
+            slider,
+            format_lens_coefficient(value),
+            reset,
             palette,
-            window,
-            cx,
         ))
 }
 
@@ -730,58 +729,60 @@ pub(super) fn settings_video_delogo_control(
         }
     }));
 
-    let mut container = div().flex().flex_col().gap_2().child(frame_checkbox_row(
-        "settings-video-delogo-toggle",
-        "Remove Logo",
-        if available {
-            ""
-        } else {
-            "This FFmpeg runtime does not provide the delogo filter."
-        },
-        delogo.enabled,
-        toggle_disabled,
-        palette,
-        window,
-        cx,
-        move |root, _event, _window, cx| {
-            if toggle_disabled {
-                return;
-            }
-            if root.update_selected_config_with_metadata(|config, metadata| {
-                apply_video_delogo(
-                    config,
-                    DelogoConfig {
-                        enabled: !delogo.enabled,
-                        ..delogo
-                    },
-                    metadata,
-                )
-            }) {
-                cx.notify();
-            }
-        },
-    ));
-    if delogo.enabled || preview.editing_in_preview {
-        let active = preview
-            .draft
-            .filter(|_| preview.editing_in_preview)
-            .unwrap_or(delogo);
-        container = container.child(
-            div()
-                .id("settings-video-delogo-region")
-                .debug_selector(|| "settings-video-delogo-region".into())
-                .font_features(assets::frame_tabular_number_font_features())
-                .child(settings_value_row(
-                    "Region",
-                    format!(
-                        "{}×{} ({}, {})",
-                        active.width, active.height, active.x, active.y
-                    ),
-                    palette,
-                )),
-        );
-    }
-    container.child(edit_button)
+    let active = preview
+        .draft
+        .filter(|_| preview.editing_in_preview)
+        .unwrap_or(delogo);
+    let subcontrols = settings_filter_subcontrols().child(
+        div()
+            .id("settings-video-delogo-region")
+            .debug_selector(|| "settings-video-delogo-region".into())
+            .font_features(assets::frame_tabular_number_font_features())
+            .child(settings_value_row(
+                "Region",
+                format!(
+                    "{}×{} ({}, {})",
+                    active.width, active.height, active.x, active.y
+                ),
+                palette,
+            )),
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(frame_checkbox_row(
+            "settings-video-delogo-toggle",
+            "Remove Logo",
+            if available {
+                ""
+            } else {
+                "This FFmpeg runtime does not provide the delogo filter."
+            },
+            delogo.enabled,
+            toggle_disabled,
+            palette,
+            window,
+            cx,
+            move |root, _event, _window, cx| {
+                if toggle_disabled {
+                    return;
+                }
+                if root.update_selected_config_with_metadata(|config, metadata| {
+                    apply_video_delogo(
+                        config,
+                        DelogoConfig {
+                            enabled: !delogo.enabled,
+                            ..delogo
+                        },
+                        metadata,
+                    )
+                }) {
+                    cx.notify();
+                }
+            },
+        ))
+        .child(subcontrols.child(edit_button))
 }
 
 pub(super) fn settings_video_grayscale_control(
@@ -813,7 +814,6 @@ pub(super) fn settings_video_grayscale_control(
 
 pub(super) fn settings_video_deinterlace_control(
     mode: DeinterlaceMode,
-    detelecine_enabled: bool,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -849,14 +849,12 @@ pub(super) fn settings_video_deinterlace_control(
         window,
         cx,
     );
-    let mut container = div().flex().flex_col().gap_1().child(selector);
-    if detelecine_enabled {
-        container = container.child(settings_hint_text(
-            "Selecting On turns off Detelecine.",
+    crate::app::inspector::panel::settings_field("Deinterlace", palette)
+        .child(selector)
+        .child(settings_hint_text(
+            "Forced deinterlacing and detelecine turn each other off.",
             palette,
-        ));
-    }
-    container
+        ))
 }
 
 pub(super) fn settings_video_filters_reset_all(

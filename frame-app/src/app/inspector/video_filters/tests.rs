@@ -414,7 +414,7 @@ fn delogo_preview_edit_mode_updates_readout_and_restores_focus() {
     let mut app = TestAppContext::single();
     let (root, cx) = open_video_filters_window(&mut app, all_available_filters(), |_| {});
     seed_preview_session(&root, cx);
-    assert!(cx.debug_bounds("settings-video-delogo-region").is_none());
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_some());
 
     let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
     cx.simulate_click(edit_button.center(), Modifiers::default());
@@ -455,7 +455,7 @@ fn delogo_preview_edit_mode_updates_readout_and_restores_focus() {
         assert_eq!(delogo.x, 16);
     });
     assert!(cx.debug_bounds("preview-delogo-toolbar").is_none());
-    assert!(cx.debug_bounds("settings-video-delogo-region").is_none());
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_some());
     assert_eq!(focused_aria_label(cx), "Edit in Preview");
 
     let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
@@ -556,4 +556,77 @@ fn speed_and_selectable_subtitle_conflict_surfaces_warnings_and_guards_speed() {
             .is_none(),
         "Burn-in subtitles work with Speed and must not trigger selectable subtitle warning"
     );
+}
+
+#[test]
+fn video_filter_subcontrols_stay_indented_within_panel_width() {
+    let mut app = TestAppContext::single();
+    let (_, cx) = open_video_filters_window(&mut app, all_available_filters(), |root| {
+        let config = &mut root.file_queue.selected_file_mut().unwrap().config;
+        config.video_filters.delogo.enabled = true;
+    });
+    cx.simulate_resize(size(px(1200.0), px(4000.0)));
+    draw(cx);
+
+    let row_ids = [
+        "settings-video-filter-brightness-toggle",
+        "settings-video-filter-brightness-slider",
+        "settings-video-filter-brightness-reset",
+        "settings-video-filter-contrast-toggle",
+    ];
+    let bounds = row_ids.map(|id| cx.debug_bounds(id).unwrap());
+    for _ in 0..2 {
+        cx.simulate_click(bounds[0].center(), Modifiers::default());
+        draw(cx);
+        assert_eq!(row_ids.map(|id| cx.debug_bounds(id).unwrap()), bounds);
+    }
+
+    let panel_bounds = cx.debug_bounds("settings-panel-body").unwrap();
+    for (parent_id, children) in [
+        (
+            "settings-video-lut3d-toggle",
+            &[
+                "settings-video-lut3d-choose",
+                "video-lut3d-interpolation-select",
+            ][..],
+        ),
+        (
+            "settings-video-filter-sharpen-toggle",
+            &["video-sharpen-mode-select"][..],
+        ),
+        (
+            "settings-video-denoise-toggle",
+            &["video-denoise-mode-select", "video-denoise-control-select"][..],
+        ),
+        (
+            "settings-video-lens-correction-toggle",
+            &[
+                "settings-video-filter-lens-k1-slider",
+                "settings-video-filter-lens-k2-slider",
+            ][..],
+        ),
+        (
+            "settings-video-delogo-toggle",
+            &["settings-video-delogo-region", "settings-video-delogo-edit"][..],
+        ),
+    ] {
+        let parent = cx.debug_bounds(parent_id).unwrap();
+        let mut previous_bottom = parent.bottom();
+        for child_id in children {
+            let child = cx.debug_bounds(child_id).unwrap();
+            assert!(
+                child.left() > parent.left() + px(12.0),
+                "{child_id} should be visibly indented under {parent_id}: child={child:?}, parent={parent:?}"
+            );
+            assert!(
+                child.right() <= panel_bounds.right() - px(16.0),
+                "{child_id} overflows right panel edge at min window width: child={child:?}, panel={panel_bounds:?}"
+            );
+            assert!(
+                child.top() >= previous_bottom,
+                "{child_id} overlaps preceding row under {parent_id}: child={child:?}, prev_bottom={previous_bottom:?}"
+            );
+            previous_bottom = child.bottom();
+        }
+    }
 }

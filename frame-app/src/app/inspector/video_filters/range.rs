@@ -2,8 +2,8 @@ use crate::app::components::{
     frame_checkbox_row, frame_slider, frame_slider_fraction_from_bounds, frame_slider_handle,
 };
 use crate::app::inspector::shared::{
-    settings_value_badge, signed_range_fraction, signed_range_value_for_key,
-    signed_range_value_from_fraction,
+    settings_filter_slider_row, settings_filter_subcontrols, signed_range_fraction,
+    signed_range_value_for_key, signed_range_value_from_fraction,
 };
 use crate::app::inspector::video_filters::controls::settings_video_filter_reset;
 use crate::app::inspector::video_filters::spec::{
@@ -50,10 +50,6 @@ impl Render for VideoFilterRangeDragPreview {
     }
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Range specs are short-lived UI values built inline at call sites."
-)]
 pub(super) fn settings_video_filter_range_field(
     spec: VideoFilterRangeSpec,
     settings_disabled: bool,
@@ -65,78 +61,65 @@ pub(super) fn settings_video_filter_range_field(
     let toggle_disabled = settings_disabled || (unavailable && !spec.enabled);
     let slider_disabled = settings_disabled || unavailable || !spec.enabled;
 
+    let toggle = frame_checkbox_row(
+        format!(
+            "settings-video-filter-{}-toggle",
+            video_target_id(spec.target)
+        ),
+        spec.label,
+        if unavailable {
+            "This FFmpeg runtime does not provide the required filter."
+        } else {
+            ""
+        },
+        spec.enabled,
+        toggle_disabled,
+        palette,
+        window,
+        cx,
+        move |root, _event, _window, cx| {
+            if toggle_disabled {
+                return;
+            }
+            if root.update_selected_config(|config| {
+                apply_video_filter_range(config, spec.target, !spec.enabled, spec.value)
+            }) {
+                cx.notify();
+            }
+        },
+    );
+    let slider = settings_video_filter_range_slider(
+        spec.value,
+        spec.min,
+        spec.max,
+        slider_disabled,
+        spec.target,
+        palette,
+        window,
+        cx,
+    );
+    let reset = settings_video_filter_reset(
+        spec.target,
+        spec.default_value,
+        false,
+        toggle_disabled,
+        palette,
+        window,
+        cx,
+    );
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_1()
+        .child(toggle)
         .child(
-            div()
-                .flex()
-                .items_start()
-                .justify_between()
-                .gap_2()
-                .child(
-                    frame_checkbox_row(
-                        format!(
-                            "settings-video-filter-{}-toggle",
-                            video_target_id(spec.target)
-                        ),
-                        spec.label,
-                        if unavailable {
-                            "This FFmpeg runtime does not provide the required filter."
-                        } else {
-                            ""
-                        },
-                        spec.enabled,
-                        toggle_disabled,
-                        palette,
-                        window,
-                        cx,
-                        move |root, _event, _window, cx| {
-                            if toggle_disabled {
-                                return;
-                            }
-                            if root.update_selected_config(|config| {
-                                apply_video_filter_range(
-                                    config,
-                                    spec.target,
-                                    !spec.enabled,
-                                    spec.value,
-                                )
-                            }) {
-                                cx.notify();
-                            }
-                        },
-                    )
-                    .flex_1(),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(settings_value_badge(spec.value_label.clone(), palette))
-                        .child(settings_video_filter_reset(
-                            spec.target,
-                            spec.default_value,
-                            false,
-                            toggle_disabled,
-                            palette,
-                            window,
-                            cx,
-                        )),
-                ),
+            settings_filter_subcontrols().child(settings_filter_slider_row(
+                slider,
+                spec.value_label,
+                reset,
+                palette,
+            )),
         )
-        .child(settings_video_filter_range_slider(
-            spec.value,
-            spec.min,
-            spec.max,
-            slider_disabled,
-            spec.target,
-            palette,
-            window,
-            cx,
-        ))
 }
 
 #[expect(

@@ -6,8 +6,9 @@ use crate::app::inspector::audio_filters::range::{
     AudioFilterRangeTarget, settings_audio_filter_range_field,
 };
 use crate::app::inspector::audio_filters::spec::audio_filter_spec;
-use crate::app::inspector::panel::settings_field;
-use crate::app::inspector::shared::settings_hint_text;
+use crate::app::inspector::shared::{
+    settings_filter_group, settings_filter_subcontrols, settings_hint_text,
+};
 use crate::app::root::FrameRoot;
 use crate::settings::{
     ConversionConfig, SourceKind, SourceMetadata, is_audio_only_container, source_kind_for,
@@ -36,42 +37,50 @@ pub(in crate::app) fn settings_audio_filters_tab(
     let width_available = stereo_width_available(config, metadata);
     let show_audio_speed = source_kind_for(metadata) == SourceKind::Audio
         || is_audio_only_container(&config.container);
-    let mut stereo = settings_field("Stereo", palette).child(settings_audio_filter_range_field(
-        audio_filter_spec(
-            AudioFilterRangeTarget::StereoWidth,
-            filters.stereo_width.enabled,
-            i32::try_from(filters.stereo_width.value).unwrap_or(100),
-            available_filters,
-        ),
-        controls_disabled || !width_available,
-        palette,
-        window,
-        cx,
-    ));
+    let mut stereo_block =
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(settings_audio_filter_range_field(
+                audio_filter_spec(
+                    AudioFilterRangeTarget::StereoWidth,
+                    filters.stereo_width.enabled,
+                    i32::try_from(filters.stereo_width.value).unwrap_or(100),
+                    available_filters,
+                ),
+                controls_disabled || !width_available,
+                palette,
+                window,
+                cx,
+            ));
     if !width_available {
-        stereo = stereo.child(settings_hint_text(
+        stereo_block = stereo_block.child(settings_filter_subcontrols().child(settings_hint_text(
             "Stereo width needs stereo audio. Select stereo tracks or choose Stereo in Channels.",
             palette,
-        ));
+        )));
     }
 
-    let mut timing_and_transitions = settings_field("Timing & Transitions", palette);
+    let mut timing_items = Vec::new();
     if show_audio_speed {
-        timing_and_transitions = timing_and_transitions.child(settings_audio_filter_range_field(
-            audio_filter_spec(
-                AudioFilterRangeTarget::Speed,
-                config.speed.enabled,
-                i32::try_from(config.speed.value).unwrap_or(100),
-                available_filters,
-            ),
-            controls_disabled,
-            palette,
-            window,
-            cx,
-        ));
+        timing_items.push(
+            settings_audio_filter_range_field(
+                audio_filter_spec(
+                    AudioFilterRangeTarget::Speed,
+                    config.speed.enabled,
+                    i32::try_from(config.speed.value).unwrap_or(100),
+                    available_filters,
+                ),
+                controls_disabled,
+                palette,
+                window,
+                cx,
+            )
+            .into_any_element(),
+        );
     }
-    timing_and_transitions = timing_and_transitions
-        .child(settings_audio_filter_range_field(
+    timing_items.push(
+        settings_audio_filter_range_field(
             audio_filter_spec(
                 AudioFilterRangeTarget::FadeIn,
                 filters.fade_in_tenths.enabled,
@@ -82,8 +91,11 @@ pub(in crate::app) fn settings_audio_filters_tab(
             palette,
             window,
             cx,
-        ))
-        .child(settings_audio_filter_range_field(
+        )
+        .into_any_element(),
+    );
+    timing_items.push(
+        settings_audio_filter_range_field(
             audio_filter_spec(
                 AudioFilterRangeTarget::FadeOut,
                 filters.fade_out_tenths.enabled,
@@ -94,21 +106,24 @@ pub(in crate::app) fn settings_audio_filters_tab(
             palette,
             window,
             cx,
-        ));
+        )
+        .into_any_element(),
+    );
 
-    div()
-        .flex()
-        .flex_col()
-        .gap_3()
+    crate::app::components::frame_field_group()
+        .gap(theme::ui_rem(
+            theme::metrics::GROUP_GAP + theme::metrics::FIELD_GAP,
+        ))
         .child(settings_audio_filters_reset_all(
             controls_disabled,
             palette,
             window,
             cx,
         ))
-        .child(
-            settings_field("Level", palette)
-                .child(settings_audio_filter_range_field(
+        .child(settings_filter_group(
+            "Levels and dynamics",
+            [
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::Volume,
                         true,
@@ -119,8 +134,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_normalize_control(
+                )
+                .into_any_element(),
+                settings_audio_normalize_control(
                     config.audio_normalize,
                     filters.loudnorm_preset,
                     available_filters.loudnorm,
@@ -128,8 +144,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::Limiter,
                         filters.limiter.enabled,
@@ -140,11 +157,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                )),
-        )
-        .child(
-            settings_field("Dynamics", palette)
-                .child(settings_audio_compressor_control(
+                )
+                .into_any_element(),
+                settings_audio_compressor_control(
                     filters.compressor_enabled,
                     filters.compressor_strength,
                     available_filters.acompressor,
@@ -152,8 +167,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_dynamic_normalize_control(
+                )
+                .into_any_element(),
+                settings_audio_dynamic_normalize_control(
                     filters.dynamic_normalize_enabled,
                     filters.dynamic_normalize_strength,
                     available_filters.dynaudnorm,
@@ -161,11 +177,15 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                )),
-        )
-        .child(
-            settings_field("Tone", palette)
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+            ],
+            palette,
+        ))
+        .child(settings_filter_group(
+            "Tone and stereo",
+            [
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::Bass,
                         filters.bass.enabled,
@@ -176,8 +196,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::Treble,
                         filters.treble.enabled,
@@ -188,8 +209,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::HighPass,
                         filters.high_pass.enabled,
@@ -200,8 +222,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::LowPass,
                         filters.low_pass.enabled,
@@ -212,11 +235,16 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                )),
-        )
-        .child(
-            settings_field("Cleanup", palette)
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                stereo_block.into_any_element(),
+            ],
+            palette,
+        ))
+        .child(settings_filter_group(
+            "Cleanup",
+            [
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::NoiseReduction,
                         filters.noise_reduction.enabled,
@@ -227,8 +255,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::DeEsser,
                         filters.de_esser.enabled,
@@ -239,8 +268,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::SilenceRemove,
                         filters.silence_remove.enabled,
@@ -251,8 +281,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                ))
-                .child(settings_audio_filter_range_field(
+                )
+                .into_any_element(),
+                settings_audio_filter_range_field(
                     audio_filter_spec(
                         AudioFilterRangeTarget::DeClick,
                         filters.de_click.enabled,
@@ -263,8 +294,10 @@ pub(in crate::app) fn settings_audio_filters_tab(
                     palette,
                     window,
                     cx,
-                )),
-        )
-        .child(stereo)
-        .child(timing_and_transitions)
+                )
+                .into_any_element(),
+            ],
+            palette,
+        ))
+        .child(settings_filter_group("Timing", timing_items, palette))
 }

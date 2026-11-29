@@ -147,3 +147,63 @@ fn audio_speed_is_hidden_for_video_with_video_container_and_shown_for_audio_cont
             .is_some()
     );
 }
+
+#[test]
+fn audio_filter_subcontrols_stay_indented_within_panel_width() {
+    let mut app = TestAppContext::single();
+    let (_, cx) = app.add_window_view(|_, cx| {
+        crate::app::init_app(cx, "Audio filter hierarchy test");
+        cx.set_reduce_motion(true);
+        let mut root = FrameRoot::new();
+        root.apply_settings_audio_filters_fixture();
+        root.available_filters = all_audio_filters();
+        root
+    });
+    cx.update(|window, _| window.set_a11y_forced(true));
+    cx.simulate_resize(size(px(1200.0), px(4000.0)));
+    draw(cx);
+
+    let row_ids = [
+        "settings-audio-filter-bass-toggle",
+        "settings-audio-filter-bass-slider",
+        "settings-audio-filter-bass-reset",
+        "settings-audio-filter-treble-toggle",
+    ];
+    let bounds = row_ids.map(|id| cx.debug_bounds(id).unwrap());
+    for _ in 0..2 {
+        cx.simulate_click(bounds[0].center(), Modifiers::default());
+        draw(cx);
+        assert_eq!(row_ids.map(|id| cx.debug_bounds(id).unwrap()), bounds);
+    }
+
+    let panel_bounds = cx.debug_bounds("settings-panel-body").unwrap();
+    for (parent_id, child_id) in [
+        (
+            "settings-audio-normalize-row",
+            "audio-loudnorm-preset-select",
+        ),
+        (
+            "settings-audio-compressor-toggle",
+            "audio-compressor-control-select",
+        ),
+        (
+            "settings-audio-dynaudnorm-toggle",
+            "audio-dynaudnorm-control-select",
+        ),
+    ] {
+        let parent = cx.debug_bounds(parent_id).unwrap();
+        let child = cx.debug_bounds(child_id).unwrap();
+        assert!(
+            child.left() > parent.left() + px(12.0),
+            "{child_id} should be visibly indented under {parent_id}: child={child:?}, parent={parent:?}"
+        );
+        assert!(
+            child.right() <= panel_bounds.right() - px(16.0),
+            "{child_id} overflows right panel edge at min window width: child={child:?}, panel={panel_bounds:?}"
+        );
+        assert!(
+            child.top() >= parent.bottom(),
+            "{child_id} overlaps {parent_id}: child={child:?}, parent={parent:?}"
+        );
+    }
+}

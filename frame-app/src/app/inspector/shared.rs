@@ -1,16 +1,62 @@
-use crate::app::components::{frame_badge, frame_description, frame_label};
+use crate::app::components::{frame_badge, frame_description, frame_field, frame_label};
 use crate::app::primitives::color;
 use crate::numeric::{rounded_f64_to_u32, u32_to_f32};
 use crate::settings::SettingsTab;
 use crate::{assets, theme};
 use gpui::div;
-use gpui::prelude::{ParentElement, Styled};
+use gpui::prelude::{IntoElement, ParentElement, Styled};
 
 pub(in crate::app) fn settings_field_label(
     label: &'static str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     frame_label(theme::ui_text(label), palette)
+}
+
+pub(in crate::app::inspector) fn settings_sub_label(
+    label: &'static str,
+    palette: &'static theme::ThemePalette,
+) -> gpui::Div {
+    settings_field_label(label, palette).text_color(color(palette.text_muted))
+}
+
+pub(in crate::app::inspector) fn settings_filter_group(
+    title: &'static str,
+    items: impl IntoIterator<Item = gpui::AnyElement>,
+    palette: &'static theme::ThemePalette,
+) -> gpui::Div {
+    super::panel::settings_section(title, palette)
+        .child(crate::app::components::frame_field_group().children(items))
+}
+
+pub(in crate::app::inspector) fn settings_filter_subcontrols() -> gpui::Div {
+    frame_field().min_w_0().pl(theme::ui_rem(
+        theme::metrics::CHECKBOX_SIZE + theme::metrics::FIELD_GAP,
+    ))
+}
+
+pub(in crate::app::inspector) fn settings_filter_slider_row(
+    slider: impl IntoElement,
+    value: String,
+    reset: impl IntoElement,
+    palette: &'static theme::ThemePalette,
+) -> gpui::Div {
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(theme::ui_rem(theme::metrics::FIELD_GAP))
+        .child(div().min_w_0().flex_1().child(slider))
+        .child(
+            div()
+                .min_w(theme::ui_rem(60.0))
+                .flex_shrink_0()
+                .flex()
+                .justify_end()
+                .child(settings_value_badge(value, palette)),
+        )
+        .child(reset)
 }
 
 pub(in crate::app) fn settings_value_badge(
