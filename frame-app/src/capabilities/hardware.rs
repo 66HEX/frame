@@ -219,7 +219,7 @@ fn probe_args(policy: HardwareProbePolicy) -> Vec<std::ffi::OsString> {
         "-pixel_format",
         "yuv420p",
         "-video_size",
-        "128x128",
+        "256x256",
         "-framerate",
         "1",
         "-i",
@@ -251,8 +251,8 @@ fn probe_args(policy: HardwareProbePolicy) -> Vec<std::ffi::OsString> {
 }
 
 fn probe_input() -> Vec<u8> {
-    let mut input = vec![16; 128 * 128];
-    input.resize(128 * 128 * 3 / 2, 128);
+    let mut input = vec![16; 256 * 256];
+    input.resize(256 * 256 * 3 / 2, 128);
     input
 }
 
@@ -414,24 +414,24 @@ mod tests {
         for (success, written, frames, ended, write_error, expected) in [
             (
                 true,
-                24_576,
+                98_304,
                 Some(1),
                 true,
                 false,
                 HardwareStatus::Available,
             ),
-            (true, 24_576, None, false, false, HardwareStatus::Untested),
-            (true, 24_576, Some(0), true, false, HardwareStatus::Untested),
+            (true, 98_304, None, false, false, HardwareStatus::Untested),
+            (true, 98_304, Some(0), true, false, HardwareStatus::Untested),
             (
                 true,
-                24_576,
+                98_304,
                 Some(1),
                 false,
                 false,
                 HardwareStatus::Untested,
             ),
             (true, 1024, Some(1), true, false, HardwareStatus::Untested),
-            (true, 24_576, Some(1), true, true, HardwareStatus::Untested),
+            (true, 98_304, Some(1), true, true, HardwareStatus::Untested),
             (false, 0, None, false, true, HardwareStatus::Unavailable),
         ] {
             let output = bounded_process::ProcessOutput {
@@ -443,7 +443,7 @@ mod tests {
                 stderr: bounded_process::CapturedOutput::default(),
                 progress: bounded_process::ProgressProof { frames, ended },
             };
-            assert_eq!(classify_output(policy, &output, 24_576).status, expected);
+            assert_eq!(classify_output(policy, &output, 98_304).status, expected);
         }
     }
 
@@ -506,9 +506,9 @@ mod tests {
     #[test]
     fn hardware_probe_uses_a_complete_raw_frame_and_explicit_videotoolbox_policy() {
         let input = probe_input();
-        assert_eq!(input.len(), 24_576);
-        assert!(input[..16_384].iter().all(|byte| *byte == 16));
-        assert!(input[16_384..].iter().all(|byte| *byte == 128));
+        assert_eq!(input.len(), 98_304);
+        assert!(input[..65_536].iter().all(|byte| *byte == 16));
+        assert!(input[65_536..].iter().all(|byte| *byte == 128));
         for allow in [false, true] {
             let args = probe_args(HardwareProbePolicy::new(
                 HardwareEncoder::H264Videotoolbox,
