@@ -5,6 +5,7 @@ package-lock.json
 yarn.lock
 
 # build artifacts
+.astro/
 dist
 build
 .svelte-kit
