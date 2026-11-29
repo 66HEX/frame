@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Video Restoration:** Reduce blocky compression artifacts with Deblock, sharpen fine detail with Adaptive sharpening, or choose Temporal or High Quality denoising. Detelecine restores the original film cadence from 3:2 pulldown footage.
+- **Color and Lens Correction:** Load a `.cube` 3D LUT, choose its interpolation method, and adjust radial lens distortion with the k1 and k2 controls.
+- **Logo Removal:** Choose **Edit in Preview** to move and resize the region Frame uses to remove a logo from the image.
+- **Speed and Fades:** Change video or audio speed from 25% to 400%. Re-encoded audio follows the new tempo. Set separate audio and video fades from 0.1 to 30 seconds at either end of a clip. Video fades include overlays and follow the trimmed clip in both preview and export.
+- **Loudness Targets:** Normalize audio to −14 LUFS for the web, −16 LUFS for general use, or −23 LUFS for broadcast. Frame measures each encoded track in a first pass and uses those measurements during export.
+- **Audio Cleanup:** Even out quiet and loud passages with **Speech / Podcast Leveler**, trim silence using a threshold in dB, or reduce clicks with **De-click**.
 - Export still images as lossless or lossy JPEG XL, including images with transparency. [#251](https://github.com/66HEX/frame/issues/251)
 - Select H.264, HEVC or AV1 VA-API encoding on Linux and HEVC AMD AMF encoding on Windows for MP4 and MKV. Available choices depend on the device and driver. [#82](https://github.com/66HEX/frame/issues/82) · [#159](https://github.com/66HEX/frame/issues/159)
 - Frame checks the selected source and filters before a hardware export. When a different processing path is needed, review the proposed settings before starting the batch. [#146](https://github.com/66HEX/frame/issues/146) · [#171](https://github.com/66HEX/frame/issues/171)
@@ -22,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Filter Inspector:** Audio and video filters are grouped by task. Each slider shares a row with its value and reset button, and the controls stay in place when a filter is switched on or off.
+- **Speed and Subtitles:** The inspector flags conflicts between speed changes and selectable subtitles. Keep the original speed to retain selectable tracks, or use burn-in subtitles when changing speed.
 - **Audio Settings:** If all selected tracks have Default set to No for MP4, MOV or M4A, Frame reports the error in the file’s conversion log when export starts.
 - **Media Engine:** Frame now reads, previews and exports files through a worker linked directly to the FFmpeg libraries. Desktop packages include the worker, while Flathub and Nixpkgs use their distribution’s libraries.
 - **Homebrew Distribution:** Expands the custom Homebrew tap cask (`brew install 66HEX/frame/frame`) to support Linux AppImages alongside macOS DMGs, automatically strips the macOS quarantine attribute on install, and updates installation docs.
