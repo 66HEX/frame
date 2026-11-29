@@ -1,8 +1,6 @@
-use crate::app::input::FrameTextInputKind;
 use crate::app::root::FrameRoot;
 use crate::settings::{
-    DeinterlaceMode, DelogoConfig, DenoiseMode, FilterStrength, Lut3dConfig, Lut3dInterpolation,
-    SharpenMode,
+    DeinterlaceMode, DenoiseMode, FilterStrength, Lut3dConfig, Lut3dInterpolation, SharpenMode,
 };
 use frame_core::capabilities::{AvailableFilters, parse_available_filters};
 use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -369,60 +367,6 @@ fn deblock_lens_correction_speed_and_fades_update_config() {
     });
 }
 
-#[test]
-fn delogo_inputs_preserve_empty_draft_and_clamp_on_commit() {
-    let mut app = TestAppContext::single();
-    let (root, cx) = open_video_filters_window(&mut app, all_available_filters(), |_| {});
-
-    let toggle = cx.debug_bounds("settings-video-delogo-toggle").unwrap();
-    cx.simulate_click(toggle.center(), Modifiers::default());
-    draw(cx);
-
-    root.update(cx, |root, cx| {
-        assert!(root.selected_config().unwrap().video_filters.delogo.enabled);
-        assert_eq!(
-            root.write_text_input_value(FrameTextInputKind::DelogoX, ""),
-            Some(String::new())
-        );
-        assert_eq!(root.text_input_value(FrameTextInputKind::DelogoX), "");
-        assert_eq!(
-            root.write_text_input_value(FrameTextInputKind::DelogoX, "48"),
-            Some("48".to_string())
-        );
-        assert!(root.commit_delogo_input(FrameTextInputKind::DelogoX));
-        cx.notify();
-    });
-    draw(cx);
-
-    root.read_with(cx, |root, _| {
-        let delogo: DelogoConfig = root.selected_config().unwrap().video_filters.delogo;
-        assert_eq!(delogo.x, 48);
-        assert_eq!(delogo.width, 64);
-        assert_eq!(root.text_input_value(FrameTextInputKind::DelogoX), "48");
-    });
-
-    root.update(cx, |root, cx| {
-        assert_eq!(
-            root.write_text_input_value(FrameTextInputKind::DelogoX, "99999"),
-            Some("99999".to_string())
-        );
-        assert!(root.commit_delogo_input(FrameTextInputKind::DelogoX));
-        cx.notify();
-    });
-    draw(cx);
-
-    root.read_with(cx, |root, _| {
-        let metadata_width = root.selected_source_metadata().unwrap().width.unwrap();
-        let delogo: DelogoConfig = root.selected_config().unwrap().video_filters.delogo;
-        assert!(delogo.x < metadata_width);
-        assert!(delogo.x + delogo.width <= metadata_width);
-        assert_eq!(
-            root.text_input_value(FrameTextInputKind::DelogoX),
-            delogo.x.to_string()
-        );
-    });
-}
-
 fn focused_aria_label(cx: &mut VisualTestContext) -> String {
     cx.update(|window, _| {
         let tree: serde_json::Value =
@@ -466,10 +410,11 @@ fn seed_preview_session(root: &gpui::Entity<FrameRoot>, cx: &mut VisualTestConte
 }
 
 #[test]
-fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
+fn delogo_preview_edit_mode_updates_readout_and_restores_focus() {
     let mut app = TestAppContext::single();
     let (root, cx) = open_video_filters_window(&mut app, all_available_filters(), |_| {});
     seed_preview_session(&root, cx);
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_none());
 
     let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
     cx.simulate_click(edit_button.center(), Modifiers::default());
@@ -480,6 +425,7 @@ fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
         assert!(!root.selected_config().unwrap().video_filters.delogo.enabled);
     });
     assert!(cx.debug_bounds("preview-delogo-toolbar").is_some());
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_some());
     assert_eq!(focused_aria_label(cx), "Cancel");
 
     seed_preview_session(&root, cx);
@@ -494,10 +440,6 @@ fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
     let nudged_x = root.read_with(cx, |root, _| {
         let draft_x = root.preview_ui.draft_delogo.unwrap().delogo.x;
         assert!(draft_x > 16);
-        assert_eq!(
-            root.text_input_value(FrameTextInputKind::DelogoX),
-            draft_x.to_string()
-        );
         assert_eq!(root.selected_config().unwrap().video_filters.delogo.x, 16);
         draft_x
     });
@@ -511,9 +453,9 @@ fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
         let delogo = root.selected_config().unwrap().video_filters.delogo;
         assert!(!delogo.enabled);
         assert_eq!(delogo.x, 16);
-        assert_eq!(root.text_input_value(FrameTextInputKind::DelogoX), "16");
     });
     assert!(cx.debug_bounds("preview-delogo-toolbar").is_none());
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_none());
     assert_eq!(focused_aria_label(cx), "Edit in Preview");
 
     let edit_button = cx.debug_bounds("settings-video-delogo-edit").unwrap();
@@ -535,10 +477,83 @@ fn delogo_preview_edit_mode_syncs_inspector_inputs_and_restores_focus() {
         let delogo = root.selected_config().unwrap().video_filters.delogo;
         assert!(delogo.enabled);
         assert_eq!(delogo.x, nudged_x);
-        assert_eq!(
-            root.text_input_value(FrameTextInputKind::DelogoX),
-            nudged_x.to_string()
+    });
+    assert!(cx.debug_bounds("settings-video-delogo-region").is_some());
+    assert_eq!(focused_aria_label(cx), "Edit in Preview");
+}
+
+#[test]
+fn speed_and_selectable_subtitle_conflict_surfaces_warnings_and_guards_speed() {
+    let mut app = TestAppContext::single();
+    let (root, cx) = open_video_filters_window(&mut app, all_available_filters(), |root| {
+        root.settings_ui
+            .expanded_output_sections
+            .insert(crate::settings::OutputSection::Subtitles);
+        root.update_selected_config(|config| {
+            config.selected_subtitle_tracks = vec![2];
+            true
+        });
+    });
+
+    assert!(
+        cx.debug_bounds("settings-video-speed-subtitle-warning")
+            .is_some()
+    );
+    let speed_toggle = cx
+        .debug_bounds("settings-video-filter-speed-toggle")
+        .unwrap();
+    cx.simulate_click(speed_toggle.center(), Modifiers::default());
+    draw(cx);
+    root.read_with(cx, |root, _| {
+        assert!(
+            !root.selected_config().unwrap().speed.enabled,
+            "Speed must stay disabled while selectable subtitles are selected"
         );
     });
-    assert_eq!(focused_aria_label(cx), "Edit in Preview");
+    assert!(cx.debug_bounds("settings-subtitle-speed-warning").is_none());
+
+    root.update(cx, |root, cx| {
+        root.update_selected_config(|config| {
+            config.speed.enabled = true;
+            config.speed.value = 125;
+            true
+        });
+        cx.notify();
+    });
+    draw(cx);
+    assert!(
+        cx.debug_bounds("settings-video-speed-subtitle-warning")
+            .is_some()
+    );
+    assert!(cx.debug_bounds("settings-subtitle-speed-warning").is_some());
+
+    let speed_toggle = cx
+        .debug_bounds("settings-video-filter-speed-toggle")
+        .unwrap();
+    cx.simulate_click(speed_toggle.center(), Modifiers::default());
+    draw(cx);
+    root.read_with(cx, |root, _| {
+        assert!(
+            !root.selected_config().unwrap().speed.enabled,
+            "Active conflicting speed must remain disableable"
+        );
+    });
+    assert!(cx.debug_bounds("settings-subtitle-speed-warning").is_none());
+
+    root.update(cx, |root, cx| {
+        root.update_selected_config(|config| {
+            config.selected_subtitle_tracks.clear();
+            config.subtitle_burn_path = Some("/tmp/burn.srt".into());
+            config.speed.enabled = true;
+            config.speed.value = 125;
+            true
+        });
+        cx.notify();
+    });
+    draw(cx);
+    assert!(
+        cx.debug_bounds("settings-video-speed-subtitle-warning")
+            .is_none(),
+        "Burn-in subtitles work with Speed and must not trigger selectable subtitle warning"
+    );
 }

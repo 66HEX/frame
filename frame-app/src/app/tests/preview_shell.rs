@@ -96,7 +96,7 @@ pub(super) fn settings_state<'a>(
         video_height_focus: None,
         video_bitrate_focus: None,
         gif_loop_focus: None,
-        delogo_inputs: crate::app::inspector::state::SettingsDelogoInputs::default(),
+        delogo_preview: crate::app::inspector::state::SettingsDelogoPreviewState::default(),
         metadata_focuses: SettingsMetadataInputFocuses {
             title: None,
             artist: None,

@@ -27,6 +27,13 @@ pub(in crate::app) fn settings_hint_text(
     frame_description(theme::ui_text(text), palette)
 }
 
+pub(in crate::app) fn settings_warning_text(
+    text: &str,
+    palette: &'static theme::ThemePalette,
+) -> gpui::Div {
+    frame_description(theme::ui_text(text), palette).text_color(color(palette.danger))
+}
+
 pub(in crate::app) fn settings_value_row(
     label: &'static str,
     value: impl Into<String>,
@@ -113,6 +120,54 @@ pub(in crate::app) fn range_value_for_key(
     };
 
     Some(next.clamp(min, max))
+}
+
+pub(in crate::app::inspector) fn signed_range_fraction(value: i32, min: i32, max: i32) -> f32 {
+    if max <= min {
+        return 0.0;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Filter slider ranges are small bounded UI values."
+    )]
+    {
+        ((value.clamp(min, max) - min) as f32) / ((max - min) as f32)
+    }
+}
+
+pub(in crate::app::inspector) fn signed_range_value_from_fraction(
+    fraction: f64,
+    min: i32,
+    max: i32,
+) -> i32 {
+    if max <= min {
+        return min;
+    }
+    let span = f64::from(max - min);
+    let value = fraction
+        .clamp(0.0, 1.0)
+        .mul_add(span, f64::from(min))
+        .round()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Value is rounded and clamped into i32 range before casting."
+    )]
+    {
+        value as i32
+    }
+}
+
+pub(in crate::app::inspector) fn signed_range_value_for_key(
+    value: i32,
+    min: i32,
+    max: i32,
+    key: &str,
+) -> Option<i32> {
+    let offset = u32::try_from(value.clamp(min, max) - min).ok()?;
+    let span = u32::try_from(max - min).ok()?;
+    let next = range_value_for_key(offset, 0, span, key)?;
+    i32::try_from(next).ok().map(|next| next + min)
 }
 
 /// Track inclusion retains multi-track export while using the same compact

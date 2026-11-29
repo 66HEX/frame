@@ -311,7 +311,7 @@ fn settings_output_section(
             settings.metadata,
             settings.settings_disabled,
             settings.available_filters,
-            settings.delogo_inputs,
+            settings.delogo_preview,
             palette,
             window,
             cx,

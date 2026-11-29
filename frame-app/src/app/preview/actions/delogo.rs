@@ -1,4 +1,3 @@
-use crate::app::input::FrameTextInputKind;
 use crate::app::preview::crop::{crop_base_dimensions, preview_transform_controls_enabled};
 use crate::app::preview::panel::PreviewDelogoRenderState;
 use crate::app::preview::state::{DelogoDraft, PreviewCropDragState};
@@ -105,23 +104,12 @@ impl FrameRoot {
 
     pub(in crate::app) fn enter_delogo_preview_mode(&mut self) -> bool {
         let metadata = self.selected_source_metadata();
-        let Some(config) = self.selected_config().cloned() else {
-            return false;
-        };
-        if !self.delogo_preview_edit_allowed(metadata.as_ref(), &config) {
-            return false;
-        }
-        for kind in [
-            FrameTextInputKind::DelogoX,
-            FrameTextInputKind::DelogoY,
-            FrameTextInputKind::DelogoWidth,
-            FrameTextInputKind::DelogoHeight,
-        ] {
-            self.commit_delogo_input(kind);
-        }
         let Some(config) = self.selected_config() else {
             return false;
         };
+        if !self.delogo_preview_edit_allowed(metadata.as_ref(), config) {
+            return false;
+        }
         let Some((frame_width, frame_height)) =
             post_crop_frame_dimensions(config, metadata.as_ref())
         else {
@@ -176,7 +164,6 @@ impl FrameRoot {
             return false;
         };
 
-        self.clear_delogo_input_drafts();
         let mut next = draft.delogo;
         next.enabled = true;
         let _ = self.update_selected_config_with_metadata(|config, metadata| {

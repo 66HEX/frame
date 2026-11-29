@@ -1,7 +1,7 @@
 use super::file_button::settings_subtitle_file_button;
 use crate::app::components::{FrameOption, frame_option_field};
 use crate::app::inspector::panel::settings_field;
-use crate::app::inspector::shared::settings_hint_text;
+use crate::app::inspector::shared::{settings_hint_text, settings_warning_text};
 use crate::app::inspector::subtitles::burn_in::{
     settings_subtitle_burn_file_row, settings_subtitle_style_controls,
 };
@@ -170,8 +170,35 @@ pub(super) fn settings_selectable_subtitles_content(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let palette = state.palette;
-    let content = crate::app::components::frame_field_group()
-        .child(settings_external_subtitles_section(state, window, cx));
+    let speed_active = state.config.speed.enabled && state.config.speed.value != 100;
+    let has_selectable_subtitles = !state.config.selected_subtitle_tracks.is_empty()
+        || !state.config.external_subtitle_tracks.is_empty();
+    let mut content = crate::app::components::frame_field_group();
+    if speed_active {
+        let notice = if has_selectable_subtitles {
+            settings_warning_text(
+                &format!(
+                    "Playback speed is {}%, which cannot be used with selectable subtitle tracks. Reset Speed to 100% or switch to Burn-in subtitles.",
+                    state.config.speed.value
+                ),
+                palette,
+            )
+        } else {
+            settings_hint_text(
+                &format!(
+                    "Playback speed is {}%. Selectable subtitle tracks cannot be combined with speed changes; use Burn-in subtitles or reset Speed to 100%.",
+                    state.config.speed.value
+                ),
+                palette,
+            )
+        };
+        content = content.child(
+            notice
+                .id("settings-subtitle-speed-warning")
+                .debug_selector(|| "settings-subtitle-speed-warning".into()),
+        );
+    }
+    let content = content.child(settings_external_subtitles_section(state, window, cx));
 
     let track_options = subtitle_track_options(
         state.config,

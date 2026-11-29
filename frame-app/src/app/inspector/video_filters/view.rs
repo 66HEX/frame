@@ -1,6 +1,6 @@
 use crate::app::inspector::panel::settings_field;
-use crate::app::inspector::shared::settings_hint_text;
-use crate::app::inspector::state::SettingsDelogoInputs;
+use crate::app::inspector::shared::{settings_hint_text, settings_warning_text};
+use crate::app::inspector::state::SettingsDelogoPreviewState;
 use crate::app::inspector::video_filters::controls::{
     settings_video_deinterlace_control, settings_video_delogo_control,
     settings_video_denoise_control, settings_video_detelecine_control,
@@ -29,7 +29,7 @@ pub(in crate::app) fn settings_video_filters_tab(
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
     available_filters: &AvailableFilters,
-    delogo_inputs: SettingsDelogoInputs<'_>,
+    delogo_preview: SettingsDelogoPreviewState<'_>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -254,7 +254,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 ))
                 .child(settings_video_delogo_control(
                     filters.delogo,
-                    delogo_inputs,
+                    delogo_preview,
                     available_filters,
                     settings_disabled,
                     palette,
@@ -285,6 +285,12 @@ pub(in crate::app) fn settings_video_filters_tab(
             ),
         ));
 
+        let has_selectable_subtitles = !config.selected_subtitle_tracks.is_empty()
+            || !config.external_subtitle_tracks.is_empty();
+        let speed_active = config.speed.enabled && config.speed.value != 100;
+        let speed_disabled =
+            settings_disabled || (has_selectable_subtitles && !config.speed.enabled);
+
         let mut time_and_transitions =
             settings_field("Time & Transitions", palette).child(settings_video_filter_range_field(
                 video_filter_spec(
@@ -293,12 +299,29 @@ pub(in crate::app) fn settings_video_filters_tab(
                     i32::try_from(config.speed.value).unwrap_or(100),
                     available_filters,
                 ),
-                settings_disabled,
+                speed_disabled,
                 palette,
                 window,
                 cx,
             ));
-        if has_audio {
+        if has_selectable_subtitles {
+            let notice = if speed_active {
+                settings_warning_text(
+                    "Speed cannot be used with selectable subtitle tracks. Reset Speed to 100% or remove selectable subtitles.",
+                    palette,
+                )
+            } else {
+                settings_hint_text(
+                    "Speed is unavailable while selectable subtitle tracks are selected. Remove them or use Burn-in subtitles.",
+                    palette,
+                )
+            };
+            time_and_transitions = time_and_transitions.child(
+                notice
+                    .id("settings-video-speed-subtitle-warning")
+                    .debug_selector(|| "settings-video-speed-subtitle-warning".into()),
+            );
+        } else if has_audio {
             let speed_note = if config.processing_mode.copies_audio() {
                 "Copied audio tracks are not speed-scaled; re-encode audio to keep sync."
             } else if !available_filters.atempo {

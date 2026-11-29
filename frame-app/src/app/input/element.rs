@@ -304,7 +304,7 @@ pub(in crate::app) fn frame_text_input(
         .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
         .text_color(color(label_color))
         .opacity(if disabled { 0.5 } else { 1.0 })
-        .key_context(if kind.is_preview_timecode() || kind.is_delogo() {
+        .key_context(if kind.is_preview_timecode() {
             FRAME_TIMECODE_TEXT_INPUT_CONTEXT
         } else {
             FRAME_TEXT_INPUT_CONTEXT
@@ -324,7 +324,7 @@ pub(in crate::app) fn frame_text_input(
                 .on_action(cx.listener(FrameRoot::text_input_copy))
                 .on_action(cx.listener(FrameRoot::text_input_cut))
                 .on_action(cx.listener(FrameRoot::text_input_paste))
-                .when(kind.is_preview_timecode() || kind.is_delogo(), |this| {
+                .when(kind.is_preview_timecode(), |this| {
                     this.on_action(cx.listener(FrameRoot::text_input_commit))
                         .on_action(cx.listener(FrameRoot::text_input_cancel))
                 })

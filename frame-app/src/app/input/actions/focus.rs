@@ -104,7 +104,6 @@ impl FrameRoot {
                     kind,
                     FrameTextInputKind::VideoCustomWidth | FrameTextInputKind::VideoCustomHeight
                 ))
-            || (self.preview_ui.delogo_mode && kind.is_delogo())
             || (kind != FrameTextInputKind::MaxConcurrency
                 && self.file_queue.selected_file_locked())
     }

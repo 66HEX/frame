@@ -2,7 +2,7 @@ use crate::app::accessibility::{APP_ROOT_FOCUS_ID, FrameFocusKey, handle_tab_nav
 use crate::app::chrome::titlebar;
 use crate::app::input::FrameTextInputKind;
 use crate::app::inspector::state::{
-    SettingsDelogoInputs, SettingsMetadataInputFocuses, SettingsRenderState,
+    SettingsDelogoPreviewState, SettingsMetadataInputFocuses, SettingsRenderState,
 };
 use crate::app::inspector::subtitles::state::{
     SettingsSubtitleColorInputFocuses, SettingsSubtitleColorPopoverFocuses,
@@ -201,14 +201,6 @@ impl Render for FrameRoot {
                     self.ensure_text_input_focus(FrameTextInputKind::VideoCustomHeight, cx);
                 let video_bitrate_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::VideoBitrate, cx);
-                let delogo_left_focus =
-                    self.ensure_text_input_focus(FrameTextInputKind::DelogoX, cx);
-                let delogo_top_focus =
-                    self.ensure_text_input_focus(FrameTextInputKind::DelogoY, cx);
-                let delogo_width_focus =
-                    self.ensure_text_input_focus(FrameTextInputKind::DelogoWidth, cx);
-                let delogo_height_focus =
-                    self.ensure_text_input_focus(FrameTextInputKind::DelogoHeight, cx);
                 let delogo_preview_edit_enabled = self.delogo_preview_edit_allowed(
                     source_metadata.as_ref(),
                     &selected_config_snapshot,
@@ -229,10 +221,6 @@ impl Render for FrameRoot {
                     delogo_edit_visible && delogo_preview_edit_enabled,
                     cx,
                 );
-                let delogo_left_value = self.text_input_value(FrameTextInputKind::DelogoX);
-                let delogo_top_value = self.text_input_value(FrameTextInputKind::DelogoY);
-                let delogo_width_value = self.text_input_value(FrameTextInputKind::DelogoWidth);
-                let delogo_height_value = self.text_input_value(FrameTextInputKind::DelogoHeight);
                 let gif_loop_focus = self.ensure_text_input_focus(FrameTextInputKind::GifLoop, cx);
                 let preview_start_time_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::PreviewStartTime, cx);
@@ -337,18 +325,10 @@ impl Render for FrameRoot {
                     video_height_focus: (!self.preview_ui.crop_mode).then_some(&video_height_focus),
                     video_bitrate_focus: Some(&video_bitrate_focus),
                     gif_loop_focus: Some(&gif_loop_focus),
-                    delogo_inputs: SettingsDelogoInputs {
+                    delogo_preview: SettingsDelogoPreviewState {
                         editing_in_preview: self.preview_ui.delogo_mode,
                         preview_edit_enabled: delogo_preview_edit_enabled,
-                        x_value: &delogo_left_value,
-                        y_value: &delogo_top_value,
-                        width_value: &delogo_width_value,
-                        height_value: &delogo_height_value,
-                        x_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_left_focus),
-                        y_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_top_focus),
-                        width_focus: (!self.preview_ui.delogo_mode).then_some(&delogo_width_focus),
-                        height_focus: (!self.preview_ui.delogo_mode)
-                            .then_some(&delogo_height_focus),
+                        draft: self.preview_ui.draft_delogo.map(|draft| draft.delogo),
                         edit_focus: Some(&delogo_edit_focus),
                     },
                     metadata_focuses: SettingsMetadataInputFocuses {

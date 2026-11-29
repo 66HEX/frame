@@ -1,7 +1,10 @@
 use crate::app::components::{
     frame_checkbox_row, frame_slider, frame_slider_fraction_from_bounds, frame_slider_handle,
 };
-use crate::app::inspector::shared::{range_value_for_key, settings_value_badge};
+use crate::app::inspector::shared::{
+    settings_value_badge, signed_range_fraction, signed_range_value_for_key,
+    signed_range_value_from_fraction,
+};
 use crate::app::inspector::video_filters::controls::settings_video_filter_reset;
 use crate::app::inspector::video_filters::spec::{
     VideoFilterRangeSpec, apply_video_filter_range, video_handle_id, video_slider_id,
@@ -242,43 +245,4 @@ pub(super) fn settings_video_filter_range_slider(
             },
         ),
     )
-}
-
-pub(super) fn signed_range_fraction(value: i32, min: i32, max: i32) -> f32 {
-    if max <= min {
-        return 0.0;
-    }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Filter slider ranges are small bounded UI values."
-    )]
-    {
-        ((value.clamp(min, max) - min) as f32) / ((max - min) as f32)
-    }
-}
-
-pub(super) fn signed_range_value_from_fraction(fraction: f64, min: i32, max: i32) -> i32 {
-    if max <= min {
-        return min;
-    }
-    let span = f64::from(max - min);
-    let value = fraction
-        .clamp(0.0, 1.0)
-        .mul_add(span, f64::from(min))
-        .round()
-        .clamp(f64::from(i32::MIN), f64::from(i32::MAX));
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "Value is rounded and clamped into i32 range before casting."
-    )]
-    {
-        value as i32
-    }
-}
-
-pub(super) fn signed_range_value_for_key(value: i32, min: i32, max: i32, key: &str) -> Option<i32> {
-    let offset = u32::try_from(value.clamp(min, max) - min).ok()?;
-    let span = u32::try_from(max - min).ok()?;
-    let next = range_value_for_key(offset, 0, span, key)?;
-    i32::try_from(next).ok().map(|next| next + min)
 }
