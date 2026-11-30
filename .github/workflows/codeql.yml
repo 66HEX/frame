@@ -34,14 +34,14 @@ jobs:
       run: echo 'Skipping CodeQL Rust scan (no Rust changes).'
     - name: security::initialize_codeql
       if: steps.changes.outputs.codeql_rust == 'true'
-      uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         languages: rust
         build-mode: none
         queries: security-extended
     - name: security::analyze_code
       if: steps.changes.outputs.codeql_rust == 'true'
-      uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: /language:rust
     timeout-minutes: 30
@@ -64,7 +64,7 @@ jobs:
       run: echo 'Skipping CodeQL website scan (no website changes).'
     - name: security::initialize_codeql_website
       if: steps.changes.outputs.codeql_website == 'true'
-      uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         languages: javascript-typescript
         build-mode: none
@@ -74,7 +74,7 @@ jobs:
             - website
     - name: security::analyze_website
       if: steps.changes.outputs.codeql_website == 'true'
-      uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         category: /language:javascript-typescript/website
     timeout-minutes: 20
