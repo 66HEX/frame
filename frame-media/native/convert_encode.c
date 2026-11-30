@@ -803,7 +803,11 @@ int frame_prepare_encoder(const ConvertPlan *p, ConvertTrack *t, AVFormatContext
     t->frame = av_frame_alloc();
     if (!t->encoder || !t->frame)
         return AVERROR(ENOMEM);
-    if (out->oformat->flags & AVFMT_GLOBALHEADER)
+    // Radeon VA-API can rewrite the VPS/SPS/PPS in the encoded access unit.
+    // Let movenc build hvcC from that first packet instead of libavcodec's
+    // pre-encode extradata, which can describe different slice parameters.
+    int in_band_hevc = !strcmp(name, "hevc_vaapi") && av_match_name(out->oformat->name, "mp4,mov");
+    if ((out->oformat->flags & AVFMT_GLOBALHEADER) && !in_band_hevc)
         t->encoder->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     if (t->kind == 'v') {
         enum AVPixelFormat samples = frame_surface_samples(codec, frame_plan_opt(p, "pix_fmt"),

@@ -50,7 +50,7 @@ def reference_tool(name, explicit):
 
 def metadata(ffprobe, source):
     result = checked(ffprobe, "-v", "error", "-select_streams", "v:0", "-count_frames",
-                     "-show_entries", "stream=codec_name,profile,width,height,pix_fmt,nb_read_frames",
+                     "-show_entries", "stream=codec_name,codec_tag_string,profile,width,height,pix_fmt,nb_read_frames",
                      "-of", "json", source)
     return json.loads(result.stdout)["streams"][0]
 
@@ -93,6 +93,8 @@ def probe_encoder(worker, encoder, depth):
 def check_output(ffmpeg, ffprobe, output, codec, depth, filtered):
     stream = metadata(ffprobe, output)
     expected_fmt = "yuv420p10le" if depth == 10 else "yuv420p"
+    if codec == "hevc" and stream["codec_tag_string"] != "hvc1":
+        raise RuntimeError(f"expected an hvc1 sample entry: {stream}")
     if (stream["codec_name"], stream["pix_fmt"], stream["width"], stream["height"],
             int(stream["nb_read_frames"])) != (codec, expected_fmt, 320, 256, SAMPLES):
         raise RuntimeError(f"unexpected encoded stream: {stream}")
@@ -125,6 +127,8 @@ def export_case(worker, ffmpeg, ffprobe, encoder, folder, source, depth, case, m
             args += ["-vf", "pad=320:256:0:0"]
     pixel = "yuv420p" if depth == 8 else "yuv420p10le"
     args += ["-c:v", encoder, "-b:v", "2M", "-pix_fmt", pixel]
+    if codec == "hevc":
+        args += ["-tag:v", "hvc1"]
     if backend == "videotoolbox":
         args += ["-allow_sw", "0"]
     if backend == "nvenc":
