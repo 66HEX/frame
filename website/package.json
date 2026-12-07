@@ -35,7 +35,7 @@
 		"astro": "^7.4.13",
 		"bits-ui": "^2.21.0",
 		"github-slugger": "^2.0.0",
-		"oxfmt": "^0.80.0",
+		"oxfmt": "^0.81.0",
 		"oxlint": "^1.95.0",
 		"playwright-core": "1.65.1",
 		"rehype-slug": "^6.0.0",
