@@ -3152,7 +3152,7 @@ jobs:
           exit 1
         }
         test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
-        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-updater/Cargo.toml; do
+        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-media/Cargo.toml frame-updater/Cargo.toml; do
           package="${manifest%/Cargo.toml}"
           version="$(sed -n '/^\[package\]$/,/^\[/s/^version = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)"
           if [[ "$version" != "$TAG" ]]; then
@@ -5235,7 +5235,7 @@ mod tests {
             "release::resolve_and_verify_signed_tag",
             ".verification.verified",
             "git merge-base --is-ancestor",
-            "for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-updater/Cargo.toml",
+            "for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-media/Cargo.toml frame-updater/Cargo.toml",
             "$package version $version does not match signed tag $TAG",
             "actions/workflows/ci.yml/runs",
             "A manual release must be dispatched from the exact requested tag ref",
@@ -5607,7 +5607,7 @@ mod tests {
         let metainfo =
             include_str!("../../../packaging/flathub/io.github._66HEX.Frame.metainfo.xml");
 
-        assert!(metainfo.contains(r#"<release version="0.35.0" date="2026-11-15" />"#));
+        assert!(metainfo.contains(r#"<release version="0.36.0" date="2026-12-16" />"#));
     }
 
     #[test]

@@ -95,7 +95,7 @@ jobs:
           exit 1
         }
         test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
-        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-updater/Cargo.toml; do
+        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-media/Cargo.toml frame-updater/Cargo.toml; do
           package="${manifest%/Cargo.toml}"
           version="$(sed -n '/^\[package\]$/,/^\[/s/^version = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)"
           if [[ "$version" != "$TAG" ]]; then

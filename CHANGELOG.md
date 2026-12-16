@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-16
+
 ### Added
 
 - **Video Restoration:** Reduce blocky compression artifacts with Deblock, sharpen fine detail with Adaptive sharpening, or choose Temporal or High Quality denoising. Detelecine restores the original film cadence from 3:2 pulldown footage.
@@ -28,10 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Settings:** Appearance, conversions, presets and updates now have separate sections. Set the number of files to process at once under **Conversions → Parallel conversions**.
 - **Filter Inspector:** Audio and video filters are grouped by task. Each slider shares a row with its value and reset button, and the controls stay in place when a filter is switched on or off.
 - **Speed and Subtitles:** The inspector flags conflicts between speed changes and selectable subtitles. Keep the original speed to retain selectable tracks, or use burn-in subtitles when changing speed.
 - **Audio Settings:** If all selected tracks have Default set to No for MP4, MOV or M4A, Frame reports the error in the file’s conversion log when export starts.
-- **Media Engine:** Frame now reads, previews and exports files through a worker linked directly to the FFmpeg libraries. Desktop packages include the worker, while Flathub and Nixpkgs use their distribution’s libraries.
 - **Homebrew Distribution:** Expands the custom Homebrew tap cask (`brew install 66HEX/frame/frame`) to support Linux AppImages alongside macOS DMGs, automatically strips the macOS quarantine attribute on install, and updates installation docs.
 
 ### Fixed
@@ -42,11 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pasting Multiline Text:** Pasting a Windows-style line break into a single-line field now inserts a space. This keeps pasted audio track titles valid for export.
 - **File Queue:** Aligns the column headings with their file rows. [#305](https://github.com/66HEX/frame/pull/305)
 - **Audio Track Selection After Non-Audio Presets:** Restores the default source audio track when switching from a non-audio container or preset (such as GIF) back to an audio-supporting format, while preserving explicit audio exclusion between audio-capable formats. Resolves [#273](https://github.com/66HEX/frame/issues/273).
-- **Windows Bundling:** Stops `cargo xtask bundle windows` from re-entering Cargo via `script/bundle-windows.ps1` and scrubs Cargo package environment variables from child processes so Windows builds no longer fail trying to relink `xtask.exe`. Resolves [#254](https://github.com/66HEX/frame/issues/254).
-
-### Security
-
-- **Dependencies:** Integrates Rust, website, and GitHub Actions dependency updates and security patches.
 
 ## [0.35.0] - 2026-11-15
 
@@ -990,7 +987,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic media metadata probing via FFprobe.
 - Preset-based configuration system.
 
-[Unreleased]: https://github.com/66HEX/frame/compare/0.35.0...HEAD
+[Unreleased]: https://github.com/66HEX/frame/compare/0.36.0...HEAD
+[0.36.0]: https://github.com/66HEX/frame/compare/0.35.0...0.36.0
 [0.35.0]: https://github.com/66HEX/frame/compare/0.34.0...0.35.0
 [0.34.0]: https://github.com/66HEX/frame/compare/0.33.1...0.34.0
 [0.33.1]: https://github.com/66HEX/frame/compare/0.33.0...0.33.1
