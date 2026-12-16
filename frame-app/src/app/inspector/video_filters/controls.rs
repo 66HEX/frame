@@ -551,10 +551,10 @@ pub(super) fn settings_video_detelecine_control(
 ) -> gpui::Stateful<gpui::Div> {
     let available = available_filters.fieldmatch && available_filters.decimate;
     let disabled = settings_disabled || (!available && !checked);
-    let hint = if !available {
-        "Requires FFmpeg fieldmatch and decimate filters."
-    } else {
+    let hint = if available {
         ""
+    } else {
+        "Requires FFmpeg fieldmatch and decimate filters."
     };
     frame_checkbox_row(
         "settings-video-detelecine-toggle",
