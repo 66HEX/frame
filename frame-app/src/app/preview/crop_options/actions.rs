@@ -181,15 +181,11 @@ impl FrameRoot {
         config.custom_height = None;
         // Match the selected pixels. Encoder padding is applied after scaling;
         // using its larger raster here would enlarge the cropped content.
-        let (width, height) = if let Some(crop) = &config.crop {
-            (crop.width, crop.height)
-        } else {
-            let dimensions = crop_base_dimensions(Some(&metadata), &config.rotation)?;
-            (dimensions.width, dimensions.height)
-        };
-        config.resolution = "custom".to_string();
-        config.custom_width = Some(width.to_string());
-        config.custom_height = Some(height.to_string());
+        if let Some(crop) = &config.crop {
+            config.resolution = "custom".to_string();
+            config.custom_width = Some(crop.width.to_string());
+            config.custom_height = Some(crop.height.to_string());
+        }
         Some(config)
     }
 }

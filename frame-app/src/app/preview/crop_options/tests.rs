@@ -528,6 +528,24 @@ fn custom_crop_resolution_preserves_selected_pixels_before_encoder_padding() {
 }
 
 #[test]
+fn resetting_an_applied_crop_restores_original_resolution_without_scaling() {
+    let mut root = video_root("0");
+    assert!(root.select_preview_crop_aspect("4:3"));
+    assert!(root.apply_selected_crop());
+    assert_eq!(root.selected_config().unwrap().resolution, "custom");
+
+    assert!(root.toggle_selected_crop_mode());
+    assert!(root.reset_preview_crop_selection());
+    let preview = root.crop_settings_preview().unwrap();
+    assert_eq!(preview.resolution, "original");
+    assert!(preview.crop.is_none());
+    assert!(preview.custom_width.is_none());
+    assert!(preview.custom_height.is_none());
+    assert!(root.apply_selected_crop());
+    assert_eq!(root.selected_config().unwrap(), &preview);
+}
+
+#[test]
 fn reset_discards_pending_custom_dimensions() {
     let mut root = video_root("0");
     root.preview_ui.crop_options.custom = true;
