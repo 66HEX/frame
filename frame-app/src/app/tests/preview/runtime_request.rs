@@ -377,6 +377,7 @@ fn preview_runtime_key_reconfigures_only_same_source_identity() {
     let current = PreviewRuntimeKey {
         edit_crop: false,
         edit_overlay: false,
+        edit_delogo: false,
         file_id: "video".to_string(),
         path: "/tmp/one.mp4".to_string(),
         source_kind: EnginePreviewSourceKind::Video,
@@ -405,6 +406,7 @@ fn preview_runtime_key_changes_when_adaptive_dimensions_change() {
     let current = PreviewRuntimeKey {
         edit_crop: false,
         edit_overlay: false,
+        edit_delogo: false,
         file_id: "video".to_string(),
         path: "/tmp/one.mp4".to_string(),
         source_kind: EnginePreviewSourceKind::Video,

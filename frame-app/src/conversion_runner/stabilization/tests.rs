@@ -207,4 +207,298 @@ mod controlled {
         );
         assert!(retry_events.is_empty());
     }
+
+    fn all_optional_filters_listing() -> String {
+        [
+            "deshake",
+            "subtitles",
+            "lut3d",
+            "cas",
+            "atadenoise",
+            "nlmeans",
+            "deblock",
+            "fieldmatch",
+            "decimate",
+            "lenscorrection",
+            "delogo",
+            "setpts",
+            "fade",
+            "atempo",
+            "afade",
+            "dynaudnorm",
+            "silenceremove",
+            "adeclick",
+        ]
+        .into_iter()
+        .fold(String::new(), |mut acc, name| {
+            use std::fmt::Write;
+            let _ = writeln!(acc, " .. {name} V->V Optional filter.");
+            acc
+        })
+    }
+
+    fn listing_without(omitted: &str) -> String {
+        let needle = format!(" {omitted} ");
+        all_optional_filters_listing()
+            .lines()
+            .filter(|line| !line.contains(&needle))
+            .fold(String::new(), |mut acc, line| {
+                acc.push_str(line);
+                acc.push('\n');
+                acc
+            })
+    }
+
+    type MissingFilterCase = (&'static str, fn(&mut ConversionConfig), &'static str);
+
+    fn missing_restoration_filter_cases() -> [MissingFilterCase; 6] {
+        [
+            (
+                "cas",
+                |c| {
+                    c.video_filters.sharpen.enabled = true;
+                    c.video_filters.sharpen_mode = frame_core::types::SharpenMode::Adaptive;
+                },
+                "adaptive sharpening",
+            ),
+            (
+                "atadenoise",
+                |c| {
+                    c.video_filters.denoise_enabled = true;
+                    c.video_filters.denoise_mode = frame_core::types::DenoiseMode::Temporal;
+                },
+                "temporal denoising",
+            ),
+            (
+                "nlmeans",
+                |c| {
+                    c.video_filters.denoise_enabled = true;
+                    c.video_filters.denoise_mode = frame_core::types::DenoiseMode::HighQuality;
+                },
+                "high-quality denoising",
+            ),
+            (
+                "deblock",
+                |c| c.video_filters.deblock.enabled = true,
+                "deblocking",
+            ),
+            (
+                "fieldmatch",
+                |c| c.video_filters.detelecine_enabled = true,
+                "inverse telecine",
+            ),
+            (
+                "decimate",
+                |c| c.video_filters.detelecine_enabled = true,
+                "inverse telecine",
+            ),
+        ]
+    }
+
+    fn missing_effect_filter_cases() -> [MissingFilterCase; 5] {
+        [
+            (
+                "lut3d",
+                |c| {
+                    c.lut3d = Some(frame_core::types::Lut3dConfig {
+                        enabled: true,
+                        path: "/tmp/film.cube".into(),
+                        ..Default::default()
+                    });
+                },
+                "3D LUT",
+            ),
+            (
+                "lenscorrection",
+                |c| {
+                    c.video_filters.lens_correction = frame_core::types::LensCorrectionConfig {
+                        enabled: true,
+                        k1: -20,
+                        k2: 0,
+                    };
+                },
+                "lens distortion correction",
+            ),
+            (
+                "delogo",
+                |c| c.video_filters.delogo.enabled = true,
+                "logo removal",
+            ),
+            (
+                "setpts",
+                |c| {
+                    c.speed = frame_core::types::FilterValue {
+                        enabled: true,
+                        value: 150,
+                    };
+                },
+                "setpts",
+            ),
+            (
+                "fade",
+                |c| c.video_filters.fade_in_tenths.enabled = true,
+                "video fade",
+            ),
+        ]
+    }
+
+    fn missing_audio_filter_cases() -> [MissingFilterCase; 5] {
+        [
+            (
+                "atempo",
+                |c| {
+                    c.container = "mp3".into();
+                    c.speed = frame_core::types::FilterValue {
+                        enabled: true,
+                        value: 150,
+                    };
+                },
+                "atempo",
+            ),
+            (
+                "afade",
+                |c| c.audio_filters.fade_out_tenths.enabled = true,
+                "audio fade",
+            ),
+            (
+                "dynaudnorm",
+                |c| c.audio_filters.dynamic_normalize_enabled = true,
+                "dynaudnorm",
+            ),
+            (
+                "silenceremove",
+                |c| c.audio_filters.silence_remove.enabled = true,
+                "silence removal",
+            ),
+            (
+                "adeclick",
+                |c| c.audio_filters.de_click.enabled = true,
+                "de-click",
+            ),
+        ]
+    }
+
+    #[test]
+    fn missing_each_new_optional_filter_blocks_export_with_clear_error() {
+        let _serial = crate::bounded_process::serial_test_processes();
+        let all_filters = FakeRuntime::new(&format!(
+            "printf 'Filters:\\n{}'",
+            all_optional_filters_listing()
+        ));
+
+        for (filter_name, configure, expected_snippet) in missing_restoration_filter_cases()
+            .into_iter()
+            .chain(missing_effect_filter_cases())
+            .chain(missing_audio_filter_cases())
+        {
+            let mut cfg = config();
+            configure(&mut cfg);
+            check_support(&cfg, all_filters.executable(), || false)
+                .unwrap_or_else(|e| panic!("{filter_name} should succeed with full listing: {e}"));
+
+            let missing = FakeRuntime::new(&format!(
+                "printf 'Filters:\\n{}'",
+                listing_without(filter_name)
+            ));
+            let err = check_support(&cfg, missing.executable(), || false)
+                .expect_err(&format!("{filter_name} should fail when missing"))
+                .to_string();
+            assert!(
+                err.contains(expected_snippet),
+                "{filter_name} error {err:?} missing {expected_snippet:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn preflight_gates_filters_by_image_audio_only_copy_and_noop_states() {
+        let _serial = crate::bounded_process::serial_test_processes();
+        let empty = FakeRuntime::new("printf 'Filters:\\n .. null V->V Pass.\\n'");
+
+        // Neutral/no-op settings do not spawn capability checks.
+        let mut noop = config();
+        noop.video_filters.lens_correction = frame_core::types::LensCorrectionConfig {
+            enabled: true,
+            k1: 0,
+            k2: 0,
+        };
+        noop.lut3d = Some(frame_core::types::Lut3dConfig {
+            enabled: true,
+            path: "   ".into(),
+            ..Default::default()
+        });
+        noop.speed = frame_core::types::FilterValue {
+            enabled: true,
+            value: 100,
+        };
+        check_support(&noop, "/unused", || panic!("unused")).unwrap();
+
+        // Image output ignores video-frame-only and audio filters, but enforces image visual filters.
+        let mut image_ignored = config();
+        image_ignored.container = "png".into();
+        image_ignored.video_filters.stabilization_enabled = true;
+        image_ignored.video_filters.detelecine_enabled = true;
+        image_ignored.video_filters.denoise_enabled = true;
+        image_ignored.video_filters.denoise_mode = frame_core::types::DenoiseMode::Temporal;
+        image_ignored.video_filters.fade_in_tenths.enabled = true;
+        image_ignored.speed = frame_core::types::FilterValue {
+            enabled: true,
+            value: 150,
+        };
+        image_ignored.audio_filters.dynamic_normalize_enabled = true;
+        image_ignored.audio_filters.silence_remove.enabled = true;
+        image_ignored.audio_filters.de_click.enabled = true;
+        image_ignored.audio_filters.fade_in_tenths.enabled = true;
+        check_support(&image_ignored, "/unused", || panic!("unused")).unwrap();
+
+        let mut image_lut = config();
+        image_lut.container = "png".into();
+        image_lut.lut3d = Some(frame_core::types::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/film.cube".into(),
+            ..Default::default()
+        });
+        assert!(
+            check_support(&image_lut, empty.executable(), || false)
+                .unwrap_err()
+                .to_string()
+                .contains("3D LUT")
+        );
+
+        // Audio-only output ignores all visual filters, including lut3d/delogo/setpts/fade.
+        let mut audio_ignored = config();
+        audio_ignored.container = "mp3".into();
+        audio_ignored.lut3d = Some(frame_core::types::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/film.cube".into(),
+            ..Default::default()
+        });
+        audio_ignored.video_filters.deblock.enabled = true;
+        audio_ignored.video_filters.delogo.enabled = true;
+        audio_ignored.video_filters.lens_correction.enabled = true;
+        audio_ignored.video_filters.lens_correction.k1 = 20;
+        audio_ignored.video_filters.fade_in_tenths.enabled = true;
+        audio_ignored.subtitle_burn_path = Some("sub.srt".into());
+        check_support(&audio_ignored, "/unused", || panic!("unused")).unwrap();
+
+        // Stream copy ignores filters for the copied stream(s).
+        let mut copy_video = config();
+        copy_video.processing_mode = "copyVideo".into();
+        copy_video.video_filters.delogo.enabled = true;
+        copy_video.video_filters.deblock.enabled = true;
+        copy_video.lut3d = Some(frame_core::types::Lut3dConfig {
+            enabled: true,
+            path: "/tmp/film.cube".into(),
+            ..Default::default()
+        });
+        check_support(&copy_video, "/unused", || panic!("unused")).unwrap();
+
+        let mut copy_audio = config();
+        copy_audio.processing_mode = "copyAudio".into();
+        copy_audio.audio_filters.dynamic_normalize_enabled = true;
+        copy_audio.audio_filters.silence_remove.enabled = true;
+        copy_audio.audio_filters.de_click.enabled = true;
+        copy_audio.audio_filters.fade_in_tenths.enabled = true;
+        check_support(&copy_audio, "/unused", || panic!("unused")).unwrap();
+    }
 }

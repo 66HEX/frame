@@ -20,6 +20,7 @@ fn context(capacity: usize, samples: &[f32]) -> AudioCallbackContext {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: false,
         ended: false,
@@ -148,7 +149,7 @@ fn cancellation_before_or_during_capacity_wait_never_appends_remaining_samples()
             let cancel = || match event {
                 "stop" => context.start.request_stop(&stop),
                 "generation" => {
-                    lock_playback(&context.playback).prepare_generation(1.0);
+                    lock_playback(&context.playback).prepare_generation(1.0, 1.0);
                     context.start.notify_output_changed();
                 }
                 "ended" => context.start.mark_ended(1),

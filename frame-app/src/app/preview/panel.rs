@@ -3,7 +3,7 @@ use crate::app::layout::PREVIEW_PANEL_PADDING;
 use crate::app::preview::auto_crop::AutoCropRenderState;
 use crate::app::preview::preview_viewport;
 use crate::app::preview::state::{
-    CropSelect, PreviewOverlayImageDimensions, PreviewTransportState,
+    CropSelect, DelogoDraft, PreviewOverlayImageDimensions, PreviewTransportState,
 };
 use crate::app::primitives::FrameSurface;
 use crate::app::root::FrameRoot;
@@ -56,6 +56,7 @@ pub(in crate::app) struct PreviewShellState {
     pub(in crate::app) canvas: PreviewCanvasRenderState,
     pub(in crate::app) crop: PreviewCropRenderState,
     pub(in crate::app) overlay: PreviewOverlayRenderState,
+    pub(in crate::app) delogo: PreviewDelogoRenderState,
     pub(in crate::app) presentation: PreviewRenderPresentation,
     pub(in crate::app) media: Option<PreviewMediaRenderState>,
     pub(in crate::app) render_image: Option<Arc<RenderImage>>,
@@ -156,6 +157,27 @@ impl PreviewOverlayRenderState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::app) struct PreviewDelogoRenderState {
+    pub(in crate::app) request_epoch: u64,
+    pub(in crate::app) frame_ready: bool,
+    pub(in crate::app) delogo_mode: bool,
+    pub(in crate::app) draft: Option<DelogoDraft>,
+}
+
+#[cfg(test)]
+impl PreviewDelogoRenderState {
+    #[must_use]
+    pub(in crate::app) const fn empty() -> Self {
+        Self {
+            request_epoch: 0,
+            frame_ready: true,
+            delogo_mode: false,
+            draft: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::app) struct PreviewTimecodeInputFocuses<'a> {
     pub(in crate::app) start: Option<&'a FocusHandle>,
@@ -171,6 +193,7 @@ pub(in crate::app) struct PreviewPanelProps<'a> {
     pub(in crate::app) canvas: PreviewCanvasRenderState,
     pub(in crate::app) crop: PreviewCropRenderState,
     pub(in crate::app) overlay: PreviewOverlayRenderState,
+    pub(in crate::app) delogo: PreviewDelogoRenderState,
     pub(in crate::app) viewport_focuses: PreviewViewportFocuses<'a>,
     pub(in crate::app) timecode_focuses: PreviewTimecodeInputFocuses<'a>,
     pub(in crate::app) transport: PreviewTransportState,
@@ -221,6 +244,7 @@ pub(in crate::app) struct PreviewEditToolbarFocus<'a> {
 pub(in crate::app) struct PreviewEditToolbarFocuses<'a> {
     pub(in crate::app) crop: PreviewEditToolbarFocus<'a>,
     pub(in crate::app) overlay: PreviewEditToolbarFocus<'a>,
+    pub(in crate::app) delogo: PreviewEditToolbarFocus<'a>,
 }
 
 pub(in crate::app) struct PreviewShellStateInput<'a> {
@@ -228,6 +252,7 @@ pub(in crate::app) struct PreviewShellStateInput<'a> {
     pub(in crate::app) settings: &'a SettingsRenderState<'a>,
     pub(in crate::app) crop: PreviewCropRenderState,
     pub(in crate::app) overlay: PreviewOverlayRenderState,
+    pub(in crate::app) delogo: PreviewDelogoRenderState,
     pub(in crate::app) canvas: PreviewCanvasRenderState,
     pub(in crate::app) playback: PreviewPlaybackState,
     pub(in crate::app) presentation: PreviewRenderPresentation,
@@ -250,6 +275,7 @@ pub(in crate::app) fn preview_panel(
         settings,
         crop: props.crop,
         overlay: props.overlay,
+        delogo: props.delogo,
         canvas: props.canvas,
         playback: props.playback,
         presentation: props.presentation,
@@ -288,6 +314,7 @@ pub(in crate::app) fn preview_shell_state(input: PreviewShellStateInput<'_>) -> 
         settings,
         crop,
         overlay,
+        delogo,
         canvas,
         playback,
         presentation,
@@ -317,6 +344,7 @@ pub(in crate::app) fn preview_shell_state(input: PreviewShellStateInput<'_>) -> 
         canvas,
         crop,
         overlay,
+        delogo,
         presentation,
         media,
         render_image,

@@ -25,6 +25,7 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) max_concurrency_draft: String,
     pub(in crate::app) max_concurrency_error: Option<String>,
     pub(in crate::app) output_directory_error: Option<String>,
+    pub(in crate::app) preset_audio_error: Option<String>,
     pub(in crate::app) appearance_error: Option<String>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
@@ -48,6 +49,7 @@ impl Default for SettingsUiState {
             max_concurrency_draft: DEFAULT_MAX_CONCURRENCY.to_string(),
             max_concurrency_error: None,
             output_directory_error: None,
+            preset_audio_error: None,
             appearance_error: None,
             theme_popover: PopoverState::Hidden,
             ui_scale_popover: PopoverState::Hidden,
@@ -83,6 +85,7 @@ pub(in crate::app) struct SettingsRenderState<'a> {
     pub(in crate::app) video_height_focus: Option<&'a FocusHandle>,
     pub(in crate::app) video_bitrate_focus: Option<&'a FocusHandle>,
     pub(in crate::app) gif_loop_focus: Option<&'a FocusHandle>,
+    pub(in crate::app) delogo_preview: SettingsDelogoPreviewState<'a>,
     pub(in crate::app) metadata_focuses: SettingsMetadataInputFocuses<'a>,
     pub(in crate::app) subtitle_focuses: SettingsSubtitleFocuses<'a>,
     pub(in crate::app) external_subtitle_language_focus: Option<&'a FocusHandle>,
@@ -116,6 +119,14 @@ pub(in crate::app) struct SettingsVideoInputFocuses<'a> {
     pub(in crate::app) height: Option<&'a FocusHandle>,
     pub(in crate::app) bitrate: Option<&'a FocusHandle>,
     pub(in crate::app) gif_loop: Option<&'a FocusHandle>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(in crate::app) struct SettingsDelogoPreviewState<'a> {
+    pub(in crate::app) editing_in_preview: bool,
+    pub(in crate::app) preview_edit_enabled: bool,
+    pub(in crate::app) draft: Option<crate::settings::DelogoConfig>,
+    pub(in crate::app) edit_focus: Option<&'a FocusHandle>,
 }
 
 #[derive(Clone, Copy)]

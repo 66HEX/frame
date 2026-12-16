@@ -36,6 +36,8 @@ mod decode_recovery;
 mod effects;
 #[path = "media_integration/gif_frames.rs"]
 mod gif_frames;
+#[path = "media_integration/jxl.rs"]
+mod jxl;
 #[path = "media_integration/mixed_modes.rs"]
 mod mixed_modes;
 #[path = "media_integration/overlay_depth.rs"]
@@ -1357,6 +1359,7 @@ fn odd_custom_and_crop_dimensions_should_match_export_and_preview() -> TestResul
                 &PreviewFfmpegOptions {
                     start_seconds: 0.0,
                     end_seconds: None,
+                    source_duration_seconds: None,
                     source_width: Some(320),
                     source_height: Some(180),
                     source_is_palette: false,
@@ -3002,6 +3005,7 @@ fn bounded_fast_preview_should_match_complete_source_frames_and_chirp_samples() 
     let video_options = PreviewFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(160),
         source_height: Some(90),
         source_is_palette: false,
@@ -3018,6 +3022,7 @@ fn bounded_fast_preview_should_match_complete_source_frames_and_chirp_samples() 
     let audio_options = PreviewAudioFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         sample_rate: 48_000,
         channels: 2,
         realtime: false,
@@ -3118,6 +3123,7 @@ fn preview_subtitle_burn_should_use_source_time_after_seek() -> TestResult {
             &PreviewFfmpegOptions {
                 start_seconds,
                 end_seconds: Some(start_seconds + 0.2),
+                source_duration_seconds: None,
                 source_width: Some(640),
                 source_height: Some(360),
                 source_is_palette: false,
@@ -3199,6 +3205,7 @@ fn display_matrix_rotation_should_produce_portrait_preview_frame() -> TestResult
         &PreviewFfmpegOptions {
             start_seconds: 0.0,
             end_seconds: Some(0.2),
+            source_duration_seconds: None,
             source_width: metadata.width,
             source_height: metadata.height,
             source_is_palette: false,
@@ -3330,6 +3337,11 @@ fn base_config(container: &str, video_codec: &str) -> ConversionConfig {
         flip_vertical: false,
         crop: None,
         overlay: None,
+        lut3d: None,
+        speed: frame_core::types::FilterValue {
+            enabled: false,
+            value: 100,
+        },
         nvenc_spatial_aq: false,
         nvenc_temporal_aq: false,
         videotoolbox_allow_sw: false,
@@ -3337,6 +3349,7 @@ fn base_config(container: &str, video_codec: &str) -> ConversionConfig {
         pixel_format: "auto".to_string(),
         image_jpeg_quality: 85,
         image_jpeg_huffman: "optimal".to_string(),
+        image_jxl_lossless: true,
         image_webp_lossless: false,
         image_webp_quality: 75,
         image_webp_compression: 4,

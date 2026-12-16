@@ -70,7 +70,7 @@ details, tier suggestions, and a launch checklist.
   - **Video:** `mp4`, `mkv`, `webm`, `mov`, `m2t` (188-byte MPEG-TS), `mts`
     and `m2ts` (192-byte M2TS), `gif`
   - **Audio:** `mp3`, `m4a`, `wav`, `flac`, `opus`
-  - **Image:** `png`, `jpg`, `webp`, `bmp`, `tiff`
+  - **Image:** `png`, `jpg`, `webp`, `bmp`, `tiff`, `jxl`
 - **Video Encoders:**
   - `libx264` (H.264 / AVC)
   - `libx265` (H.265 / HEVC)
@@ -79,11 +79,12 @@ details, tier suggestions, and a launch checklist.
   - `libsvtav1` (SVT-AV1)
   - `mpeg2video` (MPEG-2 Video for transport streams)
   - `gif` palette output
-  - **Hardware Acceleration:** macOS bundles include VideoToolbox encoders
-    (`h264_videotoolbox`, `hevc_videotoolbox`); Windows bundles include NVIDIA
-    NVENC encoders (`h264_nvenc`, `hevc_nvenc`, `av1_nvenc`). Linux bundles use
-    software encoders.
-- **Image Encoders:** `png`, `mjpeg` (JPEG), `libwebp` (WebP), `bmp`, `tiff`.
+  - **Hardware Acceleration:** macOS supports VideoToolbox (H.264 and HEVC).
+    Windows supports NVIDIA NVENC (H.264, HEVC and AV1) and AMD AMF (HEVC).
+    Linux supports VA-API (H.264, HEVC and AV1). Available codecs and profiles
+    depend on your GPU and driver.
+- **Image Encoders:** `png`, `mjpeg` (JPEG), `libwebp` (WebP), `bmp`, `tiff`,
+  `libjxl` (JPEG XL).
 - **Audio Encoders:** `aac`, `ac3`, `libopus`, `mp3`, `mp2`, `alac`, `flac`,
   `pcm_s16le`, Blu-ray `pcm_bluray`, plus optional `libfdk_aac` when available.
 - **Bitrate Control:** CRF, target bitrate, audio VBR where supported, and

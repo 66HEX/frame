@@ -74,6 +74,10 @@ int frame_convert_parse(ConvertPlan *plan, int argc, const char *const *argv) {
                                          "allow_raw_vfw",
                                          "mpegts_m2ts_mode",
                                          "hwaccel",
+                                         "frame_decoder",
+                                         "frame_filters",
+                                         "frame_device",
+                                         "frame_format",
                                          "ac",
                                          "ar",
                                          "b",
@@ -90,6 +94,7 @@ int frame_convert_parse(ConvertPlan *plan, int argc, const char *const *argv) {
                                          "temporal-aq",
                                          "allow_sw",
                                          "huffman",
+                                         "distance",
                                          "lossless",
                                          "quality",
                                          "compression_level",
@@ -97,6 +102,7 @@ int frame_convert_parse(ConvertPlan *plan, int argc, const char *const *argv) {
                                          "pred",
                                          "x265-params",
                                          "frame_two_pass",
+                                         "frame_loudnorm_two_pass",
                                          "vbr",
                                          NULL};
     if (argc < 3)

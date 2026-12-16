@@ -157,8 +157,8 @@ fn source_frame_context(
         .as_ref()
         .ok_or("Choose an output folder.")?;
     let preview = &root.preview_ui;
-    if preview.crop_mode || preview.overlay.overlay_mode() {
-        return Err("Finish editing crop or overlay before exporting a source frame.");
+    if preview.crop_mode || preview.overlay.overlay_mode() || preview.delogo_mode {
+        return Err("Finish editing the active preview tool before exporting a source frame.");
     }
     if preview.pending_runtime_key.is_some() || root.preview_media_snapshot_sync_blocked() {
         return Err("Wait for the preview to reach the selected position.");

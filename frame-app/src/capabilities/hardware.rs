@@ -15,15 +15,23 @@ pub enum HardwareEncoder {
     H264Nvenc,
     HevcNvenc,
     Av1Nvenc,
+    H264Vaapi,
+    HevcVaapi,
+    Av1Vaapi,
+    HevcAmf,
 }
 
 impl HardwareEncoder {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 9] = [
         Self::H264Videotoolbox,
         Self::HevcVideotoolbox,
         Self::H264Nvenc,
         Self::HevcNvenc,
         Self::Av1Nvenc,
+        Self::H264Vaapi,
+        Self::HevcVaapi,
+        Self::Av1Vaapi,
+        Self::HevcAmf,
     ];
 
     #[must_use]
@@ -39,12 +47,21 @@ impl HardwareEncoder {
             Self::H264Nvenc => "h264_nvenc",
             Self::HevcNvenc => "hevc_nvenc",
             Self::Av1Nvenc => "av1_nvenc",
+            Self::H264Vaapi => "h264_vaapi",
+            Self::HevcVaapi => "hevc_vaapi",
+            Self::Av1Vaapi => "av1_vaapi",
+            Self::HevcAmf => "hevc_amf",
         }
     }
 
     #[must_use]
     pub const fn videotoolbox(self) -> bool {
         matches!(self, Self::H264Videotoolbox | Self::HevcVideotoolbox)
+    }
+
+    #[must_use]
+    pub const fn probes_main10(self) -> bool {
+        matches!(self, Self::HevcVaapi | Self::Av1Vaapi | Self::HevcAmf)
     }
 
     #[must_use]
@@ -55,6 +72,10 @@ impl HardwareEncoder {
             Self::H264Nvenc => encoders.h264_nvenc,
             Self::HevcNvenc => encoders.hevc_nvenc,
             Self::Av1Nvenc => encoders.av1_nvenc,
+            Self::H264Vaapi => cfg!(target_os = "linux") && encoders.h264_vaapi,
+            Self::HevcVaapi => cfg!(target_os = "linux") && encoders.hevc_vaapi,
+            Self::Av1Vaapi => cfg!(target_os = "linux") && encoders.av1_vaapi,
+            Self::HevcAmf => cfg!(target_os = "windows") && encoders.hevc_amf,
         }
     }
 }
@@ -63,6 +84,7 @@ impl HardwareEncoder {
 pub struct HardwareProbePolicy {
     pub encoder: HardwareEncoder,
     pub allow_software: bool,
+    ten_bit: bool,
 }
 
 impl HardwareProbePolicy {
@@ -71,7 +93,16 @@ impl HardwareProbePolicy {
         Self {
             encoder,
             allow_software: encoder.videotoolbox() && allow_software,
+            ten_bit: false,
         }
+    }
+}
+
+impl HardwareProbePolicy {
+    #[must_use]
+    pub fn for_pixel_format(mut self, format: &str) -> Self {
+        self.ten_bit = self.encoder.probes_main10() && matches!(format, "yuv420p10le" | "p010le");
+        self
     }
 }
 
@@ -230,7 +261,7 @@ fn probe_args(policy: HardwareProbePolicy) -> Vec<std::ffi::OsString> {
         "-c:v",
         policy.encoder.name(),
         "-pix_fmt",
-        "yuv420p",
+        if policy.ten_bit { "p010le" } else { "yuv420p" },
     ]
     .into_iter()
     .map(std::ffi::OsString::from)
@@ -343,14 +374,18 @@ fn probe_hardware_encoder_with_limits(
             .map_or_else(
                 || probe_args(policy),
                 |operation| {
-                    [
+                    let mut args: Vec<_> = [
                         operation,
                         "hardware",
                         policy.encoder.name(),
                         if policy.allow_software { "1" } else { "0" },
                     ]
                     .map(Into::into)
-                    .into()
+                    .into();
+                    if policy.ten_bit {
+                        args.push("p010le".into());
+                    }
+                    args
                 },
             );
     let input = probe_input();
@@ -404,6 +439,13 @@ pub fn detect_hardware_capabilities(
             HardwareProbePolicy::new(encoder, false),
             || false,
         ));
+        if encoder.probes_main10() && reports.last().is_some_and(HardwareProbeReport::available) {
+            reports.push(probe_hardware_encoder(
+                executable,
+                HardwareProbePolicy::new(encoder, false).for_pixel_format("p010le"),
+                || false,
+            ));
+        }
         if encoder.videotoolbox() {
             reports.push(probe_hardware_encoder(
                 executable,

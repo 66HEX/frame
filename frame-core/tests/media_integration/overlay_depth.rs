@@ -295,6 +295,7 @@ fn selected_rgb16_frames_should_use_precise_overlay_in_export_and_snapshot() -> 
     let options = PreviewFfmpegOptions {
         start_seconds: 0.04,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(8),
         source_height: Some(4),
         source_is_palette: false,
@@ -469,6 +470,7 @@ fn playback_reconfigures_a_changing_raster_and_overlay_without_losing_the_clip()
         let options = PreviewFfmpegOptions {
             start_seconds: 0.0,
             end_seconds: Some(0.48),
+            source_duration_seconds: None,
             source_width: Some(128),
             source_height: Some(96),
             source_is_palette: false,

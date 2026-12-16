@@ -19,6 +19,7 @@ pub(in crate::app) use request::preview_runtime_dimensions;
 
 mod canvas;
 mod crop;
+mod delogo;
 mod media_commands;
 mod overlay;
 mod playback;

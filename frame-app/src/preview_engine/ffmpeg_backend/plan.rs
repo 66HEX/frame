@@ -38,9 +38,11 @@ fn build_preview_plan(
     } else {
         build_ffmpeg_preview_args
     };
+    let source_duration_seconds = preview_source_duration_seconds(config);
     let options = PreviewFfmpegOptions {
         start_seconds: seconds,
         end_seconds,
+        source_duration_seconds,
         source_width: config.source_width,
         source_height: config.source_height,
         source_is_palette: config.source_is_palette,
@@ -73,12 +75,14 @@ pub(super) fn preview_audio_plan(
     })?;
     let end_seconds = parsed_time(config.conversion_config.end_time.as_deref())
         .filter(|end_seconds| *end_seconds > seconds);
+    let source_duration_seconds = preview_source_duration_seconds(config);
     build_ffmpeg_preview_audio_args(
         config.path.to_string_lossy().as_ref(),
         &config.conversion_config,
         &PreviewAudioFfmpegOptions {
             start_seconds: seconds,
             end_seconds,
+            source_duration_seconds,
             sample_rate: output.sample_rate,
             channels: output.channels,
             realtime,
@@ -87,6 +91,14 @@ pub(super) fn preview_audio_plan(
         },
     )
     .map_err(|err| PreviewEngineError::Ffmpeg(err.to_string()))
+}
+
+const fn preview_source_duration_seconds(config: &PreviewSessionConfig) -> Option<f64> {
+    if config.duration_seconds.is_finite() && config.duration_seconds > 0.0 {
+        Some(config.duration_seconds)
+    } else {
+        None
+    }
 }
 
 pub(super) fn insert_frame_limit(args: &mut Vec<String>, frames: u32) {

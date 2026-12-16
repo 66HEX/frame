@@ -21,6 +21,7 @@ fn new_context(samples: &[f32]) -> AudioCallbackContext {
         generation: 1,
         base_seconds: 0.0,
         last_frame_seconds: 0.0,
+        speed_factor: 1.0,
         started_at: Instant::now(),
         playing: true,
         ended: false,
@@ -355,7 +356,7 @@ fn audio_failure_freezes_position_and_remains_sticky_until_a_new_generation() {
         failed.position_seconds.to_bits()
     );
     assert!(!lock_playback(&context.playback).ended);
-    let generation = lock_playback(&context.playback).prepare_generation(0.25);
+    let generation = lock_playback(&context.playback).prepare_generation(0.25, 1.0);
     lock_playback(&context.playback).start_generation(generation, 0.25);
     context.start.mark_output_failed(Some(1));
     assert!(
@@ -478,8 +479,7 @@ impl Read for FailingReader {
 #[ignore = "requires a default audio output device; run with --ignored"]
 fn audio_stdout_read_errors_fail_after_ready_without_publishing_eof() {
     use super::audio_stream::{
-        AudioStdoutWorkerConfig, AudioWorkerStatus, audio_prebuffer_samples,
-        spawn_audio_stdout_worker,
+        AudioStdoutWorkerConfig, AudioWorkerStatus, audio_prebuffer_samples, prepare_audio_worker,
     };
 
     for audio_only in [true, false] {
@@ -490,34 +490,34 @@ fn audio_stdout_read_errors_fail_after_ready_without_publishing_eof() {
         ] {
             let context = new_context(&[]);
             lock_playback(&context.playback).playing = false;
-            let output_spec = AudioOutputSpec::default_output().expect("audio output device");
-            let prebuffer_samples = audio_prebuffer_samples(output_spec);
-            let extra_samples = usize::from(output_spec.channels) * 2;
             let failed_while_playing = Arc::new(AtomicBool::new(false));
             let stop = Arc::new(AtomicBool::new(false));
             let (ready_tx, ready_rx) = mpsc::channel();
-            let worker = spawn_audio_stdout_worker(
-                FailingReader {
+            let prepared = prepare_audio_worker(AudioStdoutWorkerConfig {
+                stderr_lines: Arc::clone(&context.stderr),
+                playback: Arc::clone(&context.playback),
+                metrics: context.metrics.clone(),
+                stop_requested: Arc::clone(&stop),
+                audio_start: Arc::clone(&context.start),
+                mark_ended_on_eof: audio_only,
+                generation: 1,
+                ready_tx,
+            })
+            .unwrap();
+            let prebuffer_samples = audio_prebuffer_samples(prepared.spec);
+            let extra_samples = usize::from(prepared.spec.channels) * 2;
+            prepared
+                .input
+                .send(FailingReader {
                     prebuffer: Cursor::new(vec![0; prebuffer_samples * 4]),
                     after_interrupt: Cursor::new(vec![0; extra_samples * 4]),
                     interrupted: false,
                     error_kind,
                     playback: Arc::clone(&context.playback),
                     failed_while_playing: Arc::clone(&failed_while_playing),
-                },
-                AudioStdoutWorkerConfig {
-                    stderr_lines: Arc::clone(&context.stderr),
-                    playback: Arc::clone(&context.playback),
-                    metrics: context.metrics.clone(),
-                    stop_requested: Arc::clone(&stop),
-                    audio_start: Arc::clone(&context.start),
-                    mark_ended_on_eof: audio_only,
-                    generation: 1,
-                    prebuffer_samples,
-                    ready_tx,
-                },
-            )
-            .expect("audio stdout worker");
+                })
+                .expect("audio worker should accept its PCM reader");
+            let worker = prepared.thread;
             let (done_tx, done) = mpsc::channel();
             let joiner = thread::spawn(move || {
                 let _ = done_tx.send(worker.join());

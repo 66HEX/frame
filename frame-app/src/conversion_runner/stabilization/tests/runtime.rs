@@ -83,6 +83,7 @@ fn stabilization_runtime_reduces_translation_jitter_with_production_preview_plan
     let options = frame_core::preview::PreviewFfmpegOptions {
         start_seconds: 0.0,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(width),
         source_height: Some(height),
         source_is_palette: false,

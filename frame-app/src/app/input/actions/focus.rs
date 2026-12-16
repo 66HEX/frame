@@ -72,7 +72,7 @@ impl FrameRoot {
         }
 
         if let Some(active) = self.text_input_ui.active {
-            self.commit_preview_timecode_input(active, Some(cx));
+            self.commit_active_draft_input(active, Some(cx));
         }
         self.text_input_ui.active = Some(kind);
         self.start_text_input_cursor(cx);
@@ -90,7 +90,7 @@ impl FrameRoot {
             return;
         }
 
-        let changed = self.commit_preview_timecode_input(active, Some(cx));
+        let changed = self.commit_active_draft_input(active, Some(cx));
         self.stop_text_input_cursor();
         if changed {
             cx.notify();

@@ -514,6 +514,44 @@ fn ffmpeg_preview_session_collects_audio_video_metrics_for_sync_fixture() {
 }
 
 #[test]
+#[ignore = "requires FFmpeg and a default audio output device"]
+fn repeated_playing_seeks_deliver_audio_to_the_device() {
+    let _fixture = crate::preview_engine::ffmpeg_backend::test_support::process_fixture();
+    let path = temp_preview_av_sync_video("repeated-audio-seeks");
+    let mut config = real_av_preview_config(path.clone());
+    config.conversion_config.audio_volume = 0.0;
+    let session = PreviewSession::start(config).unwrap();
+    session.command(PreviewCommand::Play).unwrap();
+    for seconds in [0.8, 0.2, 1.1, 0.4, 0.9, 0.1] {
+        session
+            .command(PreviewCommand::SeekAndPlay {
+                seconds,
+                precise: true,
+            })
+            .unwrap();
+        // Totals span generations. Require both a callback for this seek and
+        // an increase in consumed PCM after the seek command has returned.
+        let consumed = session.snapshot().runtime_metrics.audio_samples_consumed;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let metrics = session.snapshot().runtime_metrics;
+            if metrics.first_audio_callback_ms.is_some()
+                && metrics.audio_samples_consumed > consumed
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no audio output after seek to {seconds}s: {metrics:?}"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    session.stop().unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 #[ignore = "requires FFmpeg plus a default audio output device; run with --ignored"]
 fn ffmpeg_audio_prewarm_wakes_through_preview_session_lifecycle() {
     let _fixture = crate::preview_engine::ffmpeg_backend::test_support::process_fixture();

@@ -71,6 +71,7 @@ fn preview_waiting_for_visual_render_only_hides_visual_media_without_frame() {
             overlay: None,
             image_dimensions: None,
         },
+        delogo: PreviewDelogoRenderState::empty(),
         presentation: PreviewRenderPresentation::default(),
         media: None,
         render_image: None,

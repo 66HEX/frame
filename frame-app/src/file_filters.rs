@@ -19,6 +19,7 @@ pub const SOURCE_FILE_EXTENSIONS: &[&str] = &[
 pub const BURN_SUBTITLE_FILE_EXTENSIONS: &[&str] = &["srt", "ass", "vtt"];
 pub const SELECTABLE_SUBTITLE_FILE_EXTENSIONS: &[&str] = &["srt", "ass", "vtt", "sup"];
 pub const PGS_SUBTITLE_FILE_EXTENSIONS: &[&str] = &["sup"];
+pub const LUT_FILE_EXTENSIONS: &[&str] = &["cube"];
 
 #[must_use]
 pub fn source_kind_for_extension(extension: &str) -> Option<SourceKind> {
@@ -78,6 +79,11 @@ pub fn is_supported_selectable_subtitle_path_for_container(path: &Path, containe
 #[must_use]
 pub fn is_supported_overlay_image_path(path: &Path) -> bool {
     path_has_extension(path, IMAGE_FILE_EXTENSIONS)
+}
+
+#[must_use]
+pub fn is_supported_lut_path(path: &Path) -> bool {
+    path_has_extension(path, LUT_FILE_EXTENSIONS)
 }
 
 #[must_use]
@@ -241,6 +247,15 @@ mod tests {
     fn is_supported_overlay_image_path_uses_image_extensions() {
         assert!(is_supported_overlay_image_path(Path::new("/tmp/logo.PNG")));
         assert!(!is_supported_overlay_image_path(Path::new("/tmp/logo.mp4")));
+    }
+
+    #[test]
+    fn is_supported_lut_path_accepts_cube_case_insensitively() {
+        assert!(is_supported_lut_path(Path::new("/tmp/film.cube")));
+        assert!(is_supported_lut_path(Path::new("/tmp/film.CUBE")));
+        assert!(!is_supported_lut_path(Path::new("/tmp/film.3dl")));
+        assert!(!is_supported_lut_path(Path::new("/tmp/film.png")));
+        assert!(!is_supported_lut_path(Path::new("/tmp/no-extension")));
     }
 
     #[test]

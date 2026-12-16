@@ -1,7 +1,8 @@
 use crate::app::inspector::audio_filters::range::AudioFilterRangeTarget;
+use crate::app::inspector::shared::format_tenths_seconds;
 use crate::settings::{
-    AudioScalarFilter, ConversionConfig, FilterStrength, apply_audio_scalar_filter,
-    apply_audio_volume,
+    AudioScalarFilter, ConversionConfig, FilterStrength, LoudnormPreset, apply_audio_scalar_filter,
+    apply_audio_volume, apply_speed,
 };
 use frame_core::capabilities::AvailableFilters;
 
@@ -65,6 +66,20 @@ pub(super) fn audio_filter_spec(
         AudioFilterRangeTarget::DeEsser => audio_spec(
             target, "De-esser", enabled, available, value, 35, 0, 100, "%",
         ),
+        AudioFilterRangeTarget::SilenceRemove => audio_spec(
+            target,
+            "Trim silence",
+            enabled,
+            available,
+            value,
+            -50,
+            -80,
+            -10,
+            " dB",
+        ),
+        AudioFilterRangeTarget::DeClick => audio_spec(
+            target, "De-click", enabled, available, value, 50, 0, 100, "%",
+        ),
         AudioFilterRangeTarget::StereoWidth => audio_spec(
             target,
             "Stereo Width",
@@ -76,6 +91,31 @@ pub(super) fn audio_filter_spec(
             200,
             "%",
         ),
+        AudioFilterRangeTarget::Speed => audio_spec(
+            target, "Speed", enabled, available, value, 100, 25, 400, "%",
+        ),
+        AudioFilterRangeTarget::FadeIn => AudioFilterRangeSpec {
+            target,
+            label: "Fade in",
+            value_label: format_tenths_seconds(value),
+            enabled,
+            available,
+            value,
+            default_value: 10,
+            min: 1,
+            max: 300,
+        },
+        AudioFilterRangeTarget::FadeOut => AudioFilterRangeSpec {
+            target,
+            label: "Fade out",
+            value_label: format_tenths_seconds(value),
+            enabled,
+            available,
+            value,
+            default_value: 10,
+            min: 1,
+            max: 300,
+        },
     }
 }
 
@@ -92,7 +132,11 @@ pub(super) const fn audio_filter_available(
         AudioFilterRangeTarget::LowPass => available_filters.lowpass,
         AudioFilterRangeTarget::NoiseReduction => available_filters.afftdn,
         AudioFilterRangeTarget::DeEsser => available_filters.deesser,
+        AudioFilterRangeTarget::SilenceRemove => available_filters.silenceremove,
+        AudioFilterRangeTarget::DeClick => available_filters.adeclick,
         AudioFilterRangeTarget::StereoWidth => available_filters.stereotools,
+        AudioFilterRangeTarget::Speed => available_filters.atempo,
+        AudioFilterRangeTarget::FadeIn | AudioFilterRangeTarget::FadeOut => available_filters.afade,
     }
 }
 
@@ -158,8 +202,24 @@ pub(super) fn apply_audio_filter_range(
         AudioFilterRangeTarget::DeEsser => {
             apply_audio_scalar_filter(config, AudioScalarFilter::DeEsser, enabled, value)
         }
+        AudioFilterRangeTarget::SilenceRemove => {
+            apply_audio_scalar_filter(config, AudioScalarFilter::SilenceRemove, enabled, value)
+        }
+        AudioFilterRangeTarget::DeClick => {
+            apply_audio_scalar_filter(config, AudioScalarFilter::DeClick, enabled, value)
+        }
         AudioFilterRangeTarget::StereoWidth => {
             apply_audio_scalar_filter(config, AudioScalarFilter::StereoWidth, enabled, value)
+        }
+        AudioFilterRangeTarget::Speed => {
+            let speed = u32::try_from(value.max(25)).unwrap_or(25);
+            apply_speed(config, enabled, speed)
+        }
+        AudioFilterRangeTarget::FadeIn => {
+            apply_audio_scalar_filter(config, AudioScalarFilter::FadeInTenths, enabled, value)
+        }
+        AudioFilterRangeTarget::FadeOut => {
+            apply_audio_scalar_filter(config, AudioScalarFilter::FadeOutTenths, enabled, value)
         }
     }
 }
@@ -174,7 +234,12 @@ pub(super) const fn audio_target_id(target: AudioFilterRangeTarget) -> &'static 
         AudioFilterRangeTarget::LowPass => "low-pass",
         AudioFilterRangeTarget::NoiseReduction => "noise-reduction",
         AudioFilterRangeTarget::DeEsser => "de-esser",
+        AudioFilterRangeTarget::SilenceRemove => "silence-remove",
+        AudioFilterRangeTarget::DeClick => "de-click",
         AudioFilterRangeTarget::StereoWidth => "stereo-width",
+        AudioFilterRangeTarget::Speed => "speed",
+        AudioFilterRangeTarget::FadeIn => "fade-in",
+        AudioFilterRangeTarget::FadeOut => "fade-out",
     }
 }
 
@@ -188,7 +253,12 @@ pub(super) const fn audio_slider_id(target: AudioFilterRangeTarget) -> &'static 
         AudioFilterRangeTarget::LowPass => "settings-audio-filter-low-pass-slider",
         AudioFilterRangeTarget::NoiseReduction => "settings-audio-filter-noise-reduction-slider",
         AudioFilterRangeTarget::DeEsser => "settings-audio-filter-de-esser-slider",
+        AudioFilterRangeTarget::SilenceRemove => "settings-audio-filter-silence-remove-slider",
+        AudioFilterRangeTarget::DeClick => "settings-audio-filter-de-click-slider",
         AudioFilterRangeTarget::StereoWidth => "settings-audio-filter-stereo-width-slider",
+        AudioFilterRangeTarget::Speed => "settings-audio-filter-speed-slider",
+        AudioFilterRangeTarget::FadeIn => "settings-audio-filter-fade-in-slider",
+        AudioFilterRangeTarget::FadeOut => "settings-audio-filter-fade-out-slider",
     }
 }
 
@@ -202,7 +272,12 @@ pub(super) const fn audio_handle_id(target: AudioFilterRangeTarget) -> &'static 
         AudioFilterRangeTarget::LowPass => "settings-audio-filter-low-pass-handle",
         AudioFilterRangeTarget::NoiseReduction => "settings-audio-filter-noise-reduction-handle",
         AudioFilterRangeTarget::DeEsser => "settings-audio-filter-de-esser-handle",
+        AudioFilterRangeTarget::SilenceRemove => "settings-audio-filter-silence-remove-handle",
+        AudioFilterRangeTarget::DeClick => "settings-audio-filter-de-click-handle",
         AudioFilterRangeTarget::StereoWidth => "settings-audio-filter-stereo-width-handle",
+        AudioFilterRangeTarget::Speed => "settings-audio-filter-speed-handle",
+        AudioFilterRangeTarget::FadeIn => "settings-audio-filter-fade-in-handle",
+        AudioFilterRangeTarget::FadeOut => "settings-audio-filter-fade-out-handle",
     }
 }
 
@@ -216,7 +291,12 @@ pub(super) const fn audio_slider_label(target: AudioFilterRangeTarget) -> &'stat
         AudioFilterRangeTarget::LowPass => "Low-pass",
         AudioFilterRangeTarget::NoiseReduction => "Noise reduction",
         AudioFilterRangeTarget::DeEsser => "De-esser",
+        AudioFilterRangeTarget::SilenceRemove => "Trim silence",
+        AudioFilterRangeTarget::DeClick => "De-click",
         AudioFilterRangeTarget::StereoWidth => "Stereo width",
+        AudioFilterRangeTarget::Speed => "Speed",
+        AudioFilterRangeTarget::FadeIn => "Fade in",
+        AudioFilterRangeTarget::FadeOut => "Fade out",
     }
 }
 
@@ -225,5 +305,13 @@ pub(super) const fn filter_strength_id(strength: FilterStrength) -> &'static str
         FilterStrength::Low => "low",
         FilterStrength::Medium => "medium",
         FilterStrength::High => "high",
+    }
+}
+
+pub(super) const fn loudnorm_preset_id(preset: LoudnormPreset) -> &'static str {
+    match preset {
+        LoudnormPreset::Web14 => "web14",
+        LoudnormPreset::Standard16 => "standard16",
+        LoudnormPreset::Broadcast23 => "broadcast23",
     }
 }

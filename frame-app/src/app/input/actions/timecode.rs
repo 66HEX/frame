@@ -1,5 +1,6 @@
 use crate::app::input::constants::TIMECODE_PRECISION_SECONDS;
 use crate::app::input::runtime::FrameTextInputKind;
+use crate::app::input::text::clamp_text_range;
 use crate::app::root::FrameRoot;
 use crate::app::{TextInputCancel, TextInputCommit};
 use crate::file_queue::FileItem;
@@ -17,7 +18,7 @@ impl FrameRoot {
         let Some(kind) = self.active_text_input_kind(window) else {
             return;
         };
-        if self.commit_preview_timecode_input(kind, Some(cx)) {
+        if self.commit_active_draft_input(kind, Some(cx)) {
             self.pause_text_input_cursor(cx);
         }
     }
@@ -32,8 +33,19 @@ impl FrameRoot {
             return;
         };
         if self.cancel_preview_timecode_input(kind) {
+            let value = self.text_input_value(kind);
+            let runtime = self.text_input_runtime_mut(kind);
+            runtime.selected_range = clamp_text_range(&value, &runtime.selected_range);
             self.pause_text_input_cursor(cx);
         }
+    }
+
+    pub(in crate::app) fn commit_active_draft_input(
+        &mut self,
+        kind: FrameTextInputKind,
+        cx: Option<&Context<Self>>,
+    ) -> bool {
+        self.commit_preview_timecode_input(kind, cx)
     }
 
     pub(in crate::app) fn cancel_preview_timecode_input(

@@ -304,6 +304,7 @@ fn tiff_palette_stream_seek_should_preserve_a_later_rgba16_frame_and_preview() -
     let options = PreviewFfmpegOptions {
         start_seconds: 0.04,
         end_seconds: None,
+        source_duration_seconds: None,
         source_width: Some(8),
         source_height: Some(4),
         source_is_palette: true,

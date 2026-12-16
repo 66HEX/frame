@@ -6,7 +6,10 @@ use crate::app::inspector::audio_filters::spec::{
     AudioFilterRangeSpec, apply_audio_filter_range, audio_handle_id, audio_slider_id,
     audio_slider_label, audio_target_id,
 };
-use crate::app::inspector::shared::{range_value_for_key, settings_value_badge};
+use crate::app::inspector::shared::{
+    settings_filter_slider_row, settings_filter_subcontrols, signed_range_fraction,
+    signed_range_value_for_key, signed_range_value_from_fraction,
+};
 use crate::app::root::FrameRoot;
 use crate::theme;
 use gpui::prelude::*;
@@ -22,7 +25,12 @@ pub(super) enum AudioFilterRangeTarget {
     LowPass,
     NoiseReduction,
     DeEsser,
+    SilenceRemove,
+    DeClick,
     StereoWidth,
+    Speed,
+    FadeIn,
+    FadeOut,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,10 +48,6 @@ impl Render for AudioFilterRangeDragPreview {
     }
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Range specs are short-lived UI values built inline at call sites."
-)]
 pub(super) fn settings_audio_filter_range_field(
     spec: AudioFilterRangeSpec,
     settings_disabled: bool,
@@ -53,80 +57,67 @@ pub(super) fn settings_audio_filter_range_field(
 ) -> gpui::Div {
     let is_volume = spec.target == AudioFilterRangeTarget::Volume;
     let unavailable = !spec.available;
-    let control_disabled = settings_disabled || unavailable;
-    let slider_disabled = control_disabled || (!is_volume && !spec.enabled);
+    let toggle_disabled = settings_disabled || (unavailable && !spec.enabled);
+    let slider_disabled = settings_disabled || unavailable || (!is_volume && !spec.enabled);
 
+    let toggle = frame_checkbox_row(
+        format!(
+            "settings-audio-filter-{}-toggle",
+            audio_target_id(spec.target)
+        ),
+        spec.label,
+        if unavailable {
+            "This FFmpeg runtime does not provide the required filter."
+        } else {
+            ""
+        },
+        spec.enabled,
+        toggle_disabled || is_volume,
+        palette,
+        window,
+        cx,
+        move |root, _event, _window, cx| {
+            if toggle_disabled || is_volume {
+                return;
+            }
+            if root.update_selected_config(|config| {
+                apply_audio_filter_range(config, spec.target, !spec.enabled, spec.value)
+            }) {
+                cx.notify();
+            }
+        },
+    );
+    let slider = settings_audio_filter_range_slider(
+        spec.value,
+        spec.min,
+        spec.max,
+        slider_disabled,
+        spec.target,
+        palette,
+        window,
+        cx,
+    );
+    let reset = settings_audio_filter_reset(
+        spec.target,
+        spec.default_value,
+        toggle_disabled,
+        palette,
+        window,
+        cx,
+    );
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_1()
+        .child(toggle)
         .child(
-            div()
-                .flex()
-                .items_start()
-                .justify_between()
-                .gap_2()
-                .child(
-                    frame_checkbox_row(
-                        format!(
-                            "settings-audio-filter-{}-toggle",
-                            audio_target_id(spec.target)
-                        ),
-                        spec.label,
-                        if unavailable {
-                            "This FFmpeg runtime does not provide the required filter."
-                        } else {
-                            ""
-                        },
-                        spec.enabled,
-                        control_disabled || is_volume,
-                        palette,
-                        window,
-                        cx,
-                        move |root, _event, _window, cx| {
-                            if control_disabled || is_volume {
-                                return;
-                            }
-                            if root.update_selected_config(|config| {
-                                apply_audio_filter_range(
-                                    config,
-                                    spec.target,
-                                    !spec.enabled,
-                                    spec.value,
-                                )
-                            }) {
-                                cx.notify();
-                            }
-                        },
-                    )
-                    .flex_1(),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(settings_value_badge(spec.value_label.clone(), palette))
-                        .child(settings_audio_filter_reset(
-                            spec.target,
-                            spec.default_value,
-                            control_disabled,
-                            palette,
-                            window,
-                            cx,
-                        )),
-                ),
+            settings_filter_subcontrols().child(settings_filter_slider_row(
+                slider,
+                spec.value_label,
+                reset,
+                palette,
+            )),
         )
-        .child(settings_audio_filter_range_slider(
-            spec.value,
-            spec.min,
-            spec.max,
-            slider_disabled,
-            spec.target,
-            palette,
-            window,
-            cx,
-        ))
 }
 
 #[expect(
@@ -235,43 +226,4 @@ pub(super) fn settings_audio_filter_range_slider(
             },
         ),
     )
-}
-
-pub(super) fn signed_range_fraction(value: i32, min: i32, max: i32) -> f32 {
-    if max <= min {
-        return 0.0;
-    }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "Filter slider ranges are small bounded UI values."
-    )]
-    {
-        ((value.clamp(min, max) - min) as f32) / ((max - min) as f32)
-    }
-}
-
-pub(super) fn signed_range_value_from_fraction(fraction: f64, min: i32, max: i32) -> i32 {
-    if max <= min {
-        return min;
-    }
-    let span = f64::from(max - min);
-    let value = fraction
-        .clamp(0.0, 1.0)
-        .mul_add(span, f64::from(min))
-        .round()
-        .clamp(f64::from(i32::MIN), f64::from(i32::MAX));
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "Value is rounded and clamped into i32 range before casting."
-    )]
-    {
-        value as i32
-    }
-}
-
-pub(super) fn signed_range_value_for_key(value: i32, min: i32, max: i32, key: &str) -> Option<i32> {
-    let offset = u32::try_from(value.clamp(min, max) - min).ok()?;
-    let span = u32::try_from(max - min).ok()?;
-    let next = range_value_for_key(offset, 0, span, key)?;
-    i32::try_from(next).ok().map(|next| next + min)
 }

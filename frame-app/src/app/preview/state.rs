@@ -6,6 +6,7 @@ use crate::preview_engine::{
     PreviewRenderPresentation, PreviewSession, PreviewSessionConfig,
     PreviewSourceKind as EnginePreviewSourceKind,
 };
+use crate::settings::DelogoConfig;
 use gpui::{Bounds, Pixels, Point, RenderImage, ScrollHandle};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -117,6 +118,10 @@ pub(in crate::app) struct PreviewUiState {
     pub(in crate::app) crop_aspect: String,
     pub(in crate::app) crop_options: CropOptionsUiState,
     pub(in crate::app) crop_drag: Option<PreviewCropDragState>,
+    pub(in crate::app) delogo_file_id: Option<String>,
+    pub(in crate::app) delogo_mode: bool,
+    pub(in crate::app) draft_delogo: Option<DelogoDraft>,
+    pub(in crate::app) delogo_drag: Option<PreviewCropDragState>,
     pub(in crate::app) auto_crop: super::auto_crop::AutoCropUiState,
     pub(in crate::app) overlay_file_id: Option<String>,
     pub(in crate::app) overlay: PreviewOverlayState,
@@ -165,6 +170,10 @@ impl Default for PreviewUiState {
             crop_aspect: "free".to_string(),
             crop_options: CropOptionsUiState::default(),
             crop_drag: None,
+            delogo_file_id: None,
+            delogo_mode: false,
+            draft_delogo: None,
+            delogo_drag: None,
             auto_crop: super::auto_crop::AutoCropUiState::default(),
             overlay_file_id: None,
             overlay: PreviewOverlayState::new(),
@@ -374,6 +383,14 @@ impl PreviewOverlayImageDimensions {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::app) struct DelogoDraft {
+    pub(in crate::app) rect: CropRect,
+    pub(in crate::app) delogo: DelogoConfig,
+    pub(in crate::app) frame_width: u32,
+    pub(in crate::app) frame_height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::app) struct PreviewCropDragState {
     pub(in crate::app) handle: DragHandle,
     pub(in crate::app) start_rect: CropRect,
@@ -393,6 +410,7 @@ pub(in crate::app) struct PreviewRuntimeKey {
     pub(in crate::app) audio_hash: u64,
     pub(in crate::app) edit_crop: bool,
     pub(in crate::app) edit_overlay: bool,
+    pub(in crate::app) edit_delogo: bool,
 }
 
 impl PreviewRuntimeKey {

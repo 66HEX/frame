@@ -5,6 +5,7 @@ pub(super) use crop::*;
 pub(super) use crop_options::*;
 #[cfg(test)]
 pub(super) use crop_overlay::*;
+pub(super) use delogo_overlay::*;
 use gpui::prelude::Styled;
 pub(super) use overlay::*;
 pub(super) use panel::*;
@@ -19,6 +20,7 @@ pub(in crate::app) mod auto_crop;
 mod crop;
 mod crop_options;
 mod crop_overlay;
+mod delogo_overlay;
 mod overlay;
 mod panel;
 pub(in crate::app) mod source_export_toolbar;

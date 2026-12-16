@@ -1,9 +1,11 @@
 use crate::app::accessibility::handle_modal_tab_navigation;
 use crate::app::components::FrameStyle;
 use crate::app::components::popover_state::PopoverState;
-use crate::app::components::{frame_text_button, frame_text_button_with_focus};
+use crate::app::components::{
+    frame_checkbox_row_with_focus, frame_text_button, frame_text_button_with_focus,
+};
 use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
-use crate::app::inspector::{settings_hint_text, settings_section};
+use crate::app::inspector::{settings_field, settings_hint_text, settings_section};
 use crate::app::layout::PANEL_HEADER_HEIGHT;
 use crate::app::motion::{
     SETTINGS_DRAWER_EDGE_INSET, drawer_motion, motion_is_hidden, settings_drawer_right_inset,
@@ -42,6 +44,7 @@ pub(in crate::app) struct AppSettingsDrawerProps<'a> {
     pub(in crate::app) ui_scale_scroll_handle: &'a ScrollHandle,
     pub(in crate::app) theme_focuses: AppSettingsSelectFocuses<'a>,
     pub(in crate::app) ui_scale_focuses: AppSettingsSelectFocuses<'a>,
+    pub(in crate::app) preset_audio: PresetAudioControl<'a>,
     pub(in crate::app) auto_update_check: bool,
     pub(in crate::app) update_status: &'a UpdateStatus,
     pub(in crate::app) update_install_ready: bool,
@@ -55,6 +58,14 @@ pub(in crate::app) struct AppSettingsDrawerProps<'a> {
     pub(in crate::app) panel_focus: &'a FocusHandle,
     pub(in crate::app) close_focus: &'a FocusHandle,
     pub(in crate::app) last_focus: &'a FocusHandle,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::app) struct PresetAudioControl<'a> {
+    pub(in crate::app) checked: bool,
+    pub(in crate::app) disabled: bool,
+    pub(in crate::app) focus: &'a FocusHandle,
+    pub(in crate::app) error: Option<&'a str>,
 }
 
 #[derive(Clone, Copy)]
@@ -75,8 +86,6 @@ pub(in crate::app) fn app_settings_drawer(
     cx: &mut Context<FrameRoot>,
 ) -> impl IntoElement {
     let palette = props.palette;
-    let draft_is_dirty =
-        props.draft_max_concurrency.trim() != props.current_max_concurrency.to_string();
     let progress = drawer_motion(props.is_open, window, cx);
     let backdrop_progress =
         surface_motion("app-settings-backdrop-motion", props.is_open, window, cx);
@@ -99,8 +108,8 @@ pub(in crate::app) fn app_settings_drawer(
         .debug_selector(|| "app-settings-drawer".to_owned())
         .absolute()
         .inset_0()
-        .on_key_down(cx.listener(
-            move |root, event: &gpui::KeyDownEvent, window, cx| {
+        .on_key_down(
+            cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "escape" => {
                         if root.settings_ui.theme_popover.is_open() {
@@ -121,8 +130,8 @@ pub(in crate::app) fn app_settings_drawer(
                     }
                     _ => {}
                 }
-            },
-        ))
+            }),
+        )
         .child(
             div()
                 .id("app-settings-backdrop")
@@ -196,14 +205,14 @@ pub(in crate::app) fn app_settings_drawer(
                                 window,
                                 cx,
                             )
-                            .on_click(
-                                cx.listener(|root, _: &ClickEvent, window, cx| {
+                            .on_click(cx.listener(
+                                |root, _: &ClickEvent, window, cx| {
                                     cx.stop_propagation();
                                     root.close_app_settings();
                                     root.restore_focus_after_settings_close(window, cx);
                                     cx.notify();
-                                }),
-                            ),
+                                },
+                            )),
                         )
                         .child(panel_bottom_separator(palette)),
                 )
@@ -224,14 +233,6 @@ pub(in crate::app) fn app_settings_drawer(
                                 .flex()
                                 .flex_col()
                                 .gap_4()
-                                .child(app_settings_output_directory_section(
-                                    props.default_output_directory,
-                                    props.output_directory_error,
-                                    props.output_directory_focus,
-                                    palette,
-                                    window,
-                                    cx,
-                                ))
                                 .child(app_settings_appearance_section(
                                     props.appearance,
                                     props.appearance_error,
@@ -245,32 +246,13 @@ pub(in crate::app) fn app_settings_drawer(
                                     window,
                                     cx,
                                 ))
-                                .child(
-                                    settings_section("Max concurrency", palette)
-                                        .child(app_settings_concurrency_control(
-                                            props.draft_max_concurrency,
-                                            draft_is_dirty,
-                                            props.error,
-                                            props.value_focus,
-                                            palette,
-                                            window,
-                                            cx,
-                                        ))
-                                        .child(settings_hint_text(
-                                            "Controls how many queued conversions can run at the same time.",
-                                            palette,
-                                        )),
-                                )
-                                .when_some(props.error.map(str::to_string), |this, error| {
-                                    this.child(
-                                        div()
-                                            .id("app-settings-max-concurrency-error")
-                                            .role(gpui::Role::Alert)
-                                            .aria_label(error.clone())
-                                            .text_color(color(palette.danger))
-                                            .child(error),
-                                    )
-                                })
+                                .child(app_settings_conversions_section(&props, window, cx))
+                                .child(app_settings_presets_section(
+                                    props.preset_audio,
+                                    palette,
+                                    window,
+                                    cx,
+                                ))
                                 .child(app_settings_updates_section(
                                     props.auto_update_check,
                                     props.update_status,
@@ -292,6 +274,85 @@ pub(in crate::app) fn app_settings_drawer(
         )
 }
 
+fn app_settings_conversions_section(
+    props: &AppSettingsDrawerProps<'_>,
+    window: &mut Window,
+    cx: &mut Context<FrameRoot>,
+) -> gpui::Div {
+    let palette = props.palette;
+    let draft_is_dirty =
+        props.draft_max_concurrency.trim() != props.current_max_concurrency.to_string();
+    settings_section("Conversions", palette)
+        .child(app_settings_output_directory_field(
+            props.default_output_directory,
+            props.output_directory_error,
+            props.output_directory_focus,
+            palette,
+            window,
+            cx,
+        ))
+        .child(
+            settings_field("Parallel conversions", palette)
+                .child(app_settings_concurrency_control(
+                    props.draft_max_concurrency,
+                    draft_is_dirty,
+                    props.error,
+                    props.value_focus,
+                    palette,
+                    window,
+                    cx,
+                ))
+                .child(settings_hint_text(
+                    "Maximum number of files Frame converts at once.",
+                    palette,
+                )),
+        )
+        .when_some(props.error.map(str::to_string), |this, error| {
+            this.child(
+                div()
+                    .id("app-settings-max-concurrency-error")
+                    .role(gpui::Role::Alert)
+                    .aria_label(error.clone())
+                    .text_color(color(palette.danger))
+                    .child(error),
+            )
+        })
+}
+
+fn app_settings_presets_section(
+    control: PresetAudioControl<'_>,
+    palette: &'static theme::ThemePalette,
+    window: &mut Window,
+    cx: &mut Context<FrameRoot>,
+) -> gpui::Div {
+    settings_section("Presets", palette)
+        .child(frame_checkbox_row_with_focus(
+            "app-settings-preset-source-audio",
+            "Enable source audio",
+            "New presets select the first audio track if none is selected.",
+            control.checked,
+            control.disabled,
+            control.focus,
+            palette,
+            window,
+            cx,
+            |root, _, _, cx| {
+                root.toggle_new_preset_audio();
+                cx.notify();
+            },
+        ))
+        .when_some(control.error.map(str::to_owned), |section, error| {
+            section.child(
+                div()
+                    .id("app-settings-preset-audio-error")
+                    .role(gpui::Role::Alert)
+                    .aria_label(error.clone())
+                    .text_color(color(palette.danger))
+                    .child(error),
+            )
+        })
+}
+
 pub(in crate::app) fn app_settings_version_label(
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
@@ -305,7 +366,7 @@ pub(in crate::app) fn app_settings_version_label(
         .child(theme::ui_text_owned(format!("Frame v{FRAME_APP_VERSION}")))
 }
 
-pub(in crate::app) fn app_settings_output_directory_section(
+fn app_settings_output_directory_field(
     default_output_directory: Option<&str>,
     error: Option<&str>,
     focus: &FocusHandle,
@@ -322,7 +383,7 @@ pub(in crate::app) fn app_settings_output_directory_section(
         "Choose default output folder"
     };
 
-    let mut section = settings_section("Output folder", palette)
+    let mut section = settings_field("Output folder", palette)
         .child(
             frame_text_button_with_focus(
                 "app-settings-output-directory",

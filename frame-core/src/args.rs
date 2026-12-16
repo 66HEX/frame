@@ -2,7 +2,9 @@ use crate::trim::{OutputTrim, SubtitleTrimPlan};
 use std::{collections::HashSet, path::Path};
 
 mod alac;
+mod hardware;
 pub use alac::{AlacCopyObserver, CopyAudioOutput, build_alac_copy_observer};
+pub use hardware::VideoRoute;
 
 use crate::audio_rules::{
     AudioStreamCopySource, audio_stream_copy_error_with_source, audio_track_count_error,
@@ -19,11 +21,14 @@ use crate::container::{
 use crate::dimensions::output_dimensions;
 use crate::error::ConversionError;
 use crate::filters::{
-    FrameRateEofAction, VisualFilterContext, VisualFilterProfile, build_audio_filters,
-    build_visual_filter_chain_with_context, build_visual_filter_complex_with_context, has_overlay,
+    FrameRateEofAction, VisualFilterContext, VisualFilterProfile,
+    build_audio_filters_with_duration, build_visual_filter_chain_with_context,
+    build_visual_filter_complex_with_context, has_overlay,
 };
 use crate::input_map::{embedded_subtitle_action, resolve_main_input_map};
-use crate::media_filters::validate_media_filters;
+use crate::media_filters::{
+    active_speed_factor, has_active_lut3d, validate_media_filters, validate_speed_constraints,
+};
 use crate::media_rules::{
     SubtitleStreamAction as SubtitleAction, all_containers, container_supports_audio,
     container_supports_subtitles, is_audio_codec_allowed, is_image_container,
@@ -582,6 +587,20 @@ pub fn validate_stream_copy_compatibility(
     Ok(())
 }
 
+/// Requests two-pass `loudnorm` measurement in the native media worker without
+/// altering standard `ffmpeg` CLI plans produced by [`build_ffmpeg_args`].
+pub fn pin_loudnorm_two_pass(args: &mut Vec<String>) {
+    if !args
+        .windows(2)
+        .any(|pair| pair[0] == "-frame_loudnorm_two_pass")
+    {
+        args.splice(
+            0..0,
+            ["-frame_loudnorm_two_pass".to_owned(), "1".to_owned()],
+        );
+    }
+}
+
 /// Builds probe-aware `FFmpeg` arguments for one conversion.
 ///
 /// # Errors
@@ -644,9 +663,11 @@ fn build_output_args(
 ) -> Result<Vec<String>, ConversionError> {
     validate_audio_encoding_tracks(config, probe)?;
     validate_audio_track_metadata(config)?;
-    let trim = OutputTrim::from_config(config)?;
+    validate_speed_constraints(config)?;
+    let trim = OutputTrim::from_config_with_speed(config)?;
     let subtitle_trim = SubtitleTrimPlan::for_window(config, &trim);
     let mut filter_context = source_filter_context(probe);
+    filter_context.output_duration_seconds = resolve_output_duration_seconds(config, probe, &trim);
     let mut args = Vec::new();
     let has_overlay_input = has_overlay(config) && !config.copies_video();
 
@@ -681,6 +702,14 @@ fn build_output_args(
     let is_gif_output = config.container.eq_ignore_ascii_case("gif");
     let use_overlay = has_overlay_input && !is_audio_only && !is_gif_output;
     validate_stream_copy_compatibility(config, probe)?;
+    validate_fade_out_duration(
+        config,
+        filter_context.output_duration_seconds,
+        is_audio_only,
+        is_video_only,
+        is_image_output,
+        purpose,
+    )?;
     let copy_both = config.copies_video() && config.copies_audio();
     if copy_both {
         args.extend(["-c".to_owned(), "copy".to_owned()]);
@@ -872,7 +901,8 @@ fn build_output_args(
                 args.extend([format!("-ar:a:{output_index}"), rate.to_string()]);
             }
         }
-        let audio_filters = build_audio_filters(config);
+        let audio_filters =
+            build_audio_filters_with_duration(config, filter_context.output_duration_seconds);
         if !audio_filters.is_empty() {
             args.push("-af".to_string());
             args.push(audio_filters.join(","));
@@ -1056,8 +1086,56 @@ fn normalize_gif_dither(dither: &str) -> &'static str {
 fn source_filter_context(probe: &ProbeMetadata) -> VisualFilterContext {
     VisualFilterContext {
         source_is_palette: probe.pixel_format.as_deref() == Some("pal8"),
+        source_frame_rate: probe.frame_rate,
         ..VisualFilterContext::new(probe.width, probe.height)
     }
+}
+
+fn resolve_output_duration_seconds(
+    config: &ConversionConfig,
+    probe: &ProbeMetadata,
+    trim: &OutputTrim,
+) -> Option<f64> {
+    let speed_factor = active_speed_factor(config);
+    let source_window = trim.source_window_seconds().or_else(|| {
+        let total = probe
+            .duration
+            .as_deref()
+            .and_then(|value| crate::utils::parse_time(value.trim()))
+            .filter(|value| value.is_finite() && *value > 0.0)?;
+        let start = trim.input_start_seconds().max(0.0);
+        Some((total - start).max(0.0))
+    });
+    source_window
+        .filter(|duration| duration.is_finite() && *duration > 0.0)
+        .map(|duration| duration / speed_factor)
+}
+
+fn validate_fade_out_duration(
+    config: &ConversionConfig,
+    output_duration_seconds: Option<f64>,
+    is_audio_only: bool,
+    is_video_only: bool,
+    is_image_output: bool,
+    purpose: OutputPurpose,
+) -> Result<(), ConversionError> {
+    let needs_video_fade_out = config.video_filters.fade_out_tenths.enabled
+        && !config.copies_video()
+        && !is_audio_only
+        && !is_image_output
+        && purpose != OutputPurpose::ObserveCopiedAudio;
+    let needs_audio_fade_out = config.audio_filters.fade_out_tenths.enabled
+        && !config.copies_audio()
+        && !is_video_only
+        && !is_image_output
+        && !config.selected_audio_tracks.is_empty();
+    if (needs_video_fade_out || needs_audio_fade_out) && output_duration_seconds.is_none() {
+        return Err(ConversionError::InvalidInput(
+            "Fade-out requires a known output duration (source duration or trim end time)"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn configure_subtitle_clock(
@@ -1114,8 +1192,9 @@ pub fn build_gif_probe_args(
     if !is_gif_minimum_frame_candidate(config) {
         return Ok(None);
     }
-    let trim = OutputTrim::from_config(config)?;
+    let trim = OutputTrim::from_config_with_speed(config)?;
     let mut context = source_filter_context(probe);
+    context.output_duration_seconds = resolve_output_duration_seconds(config, probe, &trim);
     if crate::filters::has_subtitle_burn(config) {
         configure_subtitle_clock(config, probe, &mut context, &[], &[])?;
     }
@@ -1382,7 +1461,7 @@ pub fn validate_task_input(
         }
     }
 
-    OutputTrim::from_config(config)?;
+    OutputTrim::from_config_with_speed(config)?;
 
     if !config.copies_video() && config.resolution == "custom" {
         let w_str = config.custom_width.as_deref().unwrap_or("-1");
@@ -1412,7 +1491,8 @@ pub fn validate_task_input(
         && !is_video_only_container(&config.container)
         && !is_image_container(&config.container)
         && config.video_codec != "prores"
-        && (config.video_codec == "mpeg2video" || config.video_bitrate_mode == "bitrate")
+        && (crate::codec::requires_video_bitrate(&config.video_codec)
+            || config.video_bitrate_mode == "bitrate")
     {
         let bitrate = config.video_bitrate.parse::<f64>().map_err(|_| {
             ConversionError::InvalidInput(format!(
@@ -1552,6 +1632,35 @@ pub fn validate_task_input(
     }
 
     if !config.copies_video()
+        && !is_audio_only
+        && let Some(lut) = config.lut3d.as_ref().filter(|lut| lut.enabled)
+    {
+        let lut_path = Path::new(lut.path.trim());
+        if !lut_path.exists() {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT file does not exist: {}",
+                lut.path
+            )));
+        }
+        if !lut_path.is_file() {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT path is not a file: {}",
+                lut.path
+            )));
+        }
+        let is_cube = lut_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cube"));
+        if !is_cube {
+            return Err(ConversionError::InvalidInput(format!(
+                "3D LUT file must have a .cube extension: {}",
+                lut.path
+            )));
+        }
+    }
+
+    if !config.copies_video()
         && has_custom_pixel_format(config)
         && !is_video_pixel_format_allowed(
             &config.container,
@@ -1591,6 +1700,12 @@ pub fn validate_task_input(
         if has_overlay(config) {
             return Err(ConversionError::InvalidInput(
                 "Overlay requires re-encoding".to_string(),
+            ));
+        }
+
+        if has_active_lut3d(config) {
+            return Err(ConversionError::InvalidInput(
+                "3D LUT requires re-encoding".to_string(),
             ));
         }
 
@@ -2056,6 +2171,11 @@ mod tests {
             flip_vertical: false,
             crop: None,
             overlay: None,
+            lut3d: None,
+            speed: crate::types::FilterValue {
+                enabled: false,
+                value: 100,
+            },
             nvenc_spatial_aq: false,
             nvenc_temporal_aq: false,
             videotoolbox_allow_sw: false,
@@ -2063,6 +2183,7 @@ mod tests {
             pixel_format: "auto".to_string(),
             image_jpeg_quality: 85,
             image_jpeg_huffman: "optimal".to_string(),
+            image_jxl_lossless: true,
             image_webp_lossless: false,
             image_webp_quality: 75,
             image_webp_compression: 4,
@@ -2254,6 +2375,8 @@ mod tests {
         for (container, codec, mode, used) in [
             ("mp4", "libx264", "bitrate", true),
             ("mkv", "mpeg2video", "crf", true),
+            ("mp4", "hevc_vaapi", "crf", true),
+            ("mkv", "hevc_amf", "crf", true),
             ("mov", "prores", "bitrate", false),
             ("png", "png", "bitrate", false),
             ("gif", "gif", "bitrate", false),
@@ -3882,6 +4005,129 @@ mod tests {
 
         let _ = fs::remove_file(path);
         assert!(error.to_string().contains("WebP compression effort"));
+    }
+
+    #[test]
+    fn validate_task_input_checks_lut3d_cube_existence_extension_and_copy_mode() {
+        let input = temporary_input_file("lut3d-input");
+        let cube = temporary_input_file_with_extension("lut3d-look", "cube");
+        let wrong_ext = temporary_input_file_with_extension("lut3d-wrong", "txt");
+
+        let mut config = sample_config("mp4", "libx264");
+        config.lut3d = Some(crate::types::Lut3dConfig {
+            enabled: true,
+            path: cube.to_string_lossy().to_string(),
+            interpolation: crate::types::Lut3dInterpolation::Tetrahedral,
+        });
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_ok());
+
+        config.processing_mode = "copyVideo".to_string();
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_err());
+
+        config.processing_mode = "reencode".to_string();
+        config.container = "mp3".to_string();
+        config.audio_codec = "mp3".to_string();
+        assert!(validate_task_input(&input.to_string_lossy(), &config).is_err());
+
+        config.container = "mp4".to_string();
+        config.audio_codec = "aac".to_string();
+        config.lut3d.as_mut().unwrap().path = wrong_ext.to_string_lossy().to_string();
+        let err = validate_task_input(&input.to_string_lossy(), &config).unwrap_err();
+        assert!(err.to_string().contains(".cube"), "{err}");
+
+        config.lut3d.as_mut().unwrap().path = "/nonexistent/missing.cube".to_string();
+        let err = validate_task_input(&input.to_string_lossy(), &config).unwrap_err();
+        assert!(err.to_string().contains("does not exist"), "{err}");
+
+        let _ = fs::remove_file(input);
+        let _ = fs::remove_file(cube);
+        let _ = fs::remove_file(wrong_ext);
+    }
+
+    #[test]
+    fn build_ffmpeg_args_scales_trim_and_computes_fade_out_duration() {
+        let mut config = sample_config("mp4", "libx264");
+        config.selected_audio_tracks = vec![1];
+        config.start_time = Some("2.0".to_string());
+        config.speed = crate::types::FilterValue {
+            enabled: true,
+            value: 200,
+        };
+        config.video_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 20,
+        };
+        config.audio_filters.fade_out_tenths = crate::types::FilterValue {
+            enabled: true,
+            value: 15,
+        };
+
+        let mut probe = sample_probe();
+        probe.width = Some(640);
+        probe.height = Some(360);
+        probe.frame_rate = Some(24.0);
+
+        // Missing duration rejects fade_out.
+        let err = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap_err();
+        assert!(err.to_string().contains("output duration"), "{err}");
+
+        probe.duration = Some("12.0".to_string());
+        let args = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap();
+        let vf = args.windows(2).find(|pair| pair[0] == "-vf").unwrap()[1].clone();
+        let af = args.windows(2).find(|pair| pair[0] == "-af").unwrap()[1].clone();
+        assert!(args_contains_pair(&args, "-ss", "2.0"));
+        assert!(vf.contains("setpts=0.500000*PTS,fps=24,fade=t=out:st=3.000:d=2.000"));
+        assert!(af.contains("atempo=2.000000,afade=t=out:st=3.500:d=1.500"));
+
+        // End-only trim converts -to into speed-scaled -t and provides window duration.
+        config.start_time = None;
+        config.end_time = Some("6.0".to_string());
+        probe.duration = None;
+        let args = build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).unwrap();
+        assert!(args_contains_pair(&args, "-t", "3.000"));
+        assert!(!args.iter().any(|arg| arg == "-to"));
+        let vf = args.windows(2).find(|pair| pair[0] == "-vf").unwrap()[1].clone();
+        assert!(vf.contains("fade=t=out:st=1.000:d=2.000"));
+
+        // Speed rejects copyAudio when audio tracks are selected, and rejects selectable subtitles.
+        config.set_audio_copy(true);
+        assert!(build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).is_err());
+        config.set_audio_copy(false);
+        probe.subtitle_tracks.push(SubtitleTrack {
+            index: 2,
+            codec: "mov_text".to_string(),
+            ..SubtitleTrack::default()
+        });
+        config.selected_subtitle_tracks = vec![2];
+        assert!(build_ffmpeg_args("in.mp4", "out.mp4", &config, &probe).is_err());
+    }
+
+    #[test]
+    fn build_ffmpeg_args_omits_loudnorm_two_pass_until_pinned() {
+        let mut config = sample_config("wav", "pcm_s16le");
+        config.audio_codec = "pcm_s16le".to_string();
+        config.selected_audio_tracks = vec![1];
+        config.audio_normalize = true;
+        config.audio_filters.loudnorm_preset = crate::types::LoudnormPreset::Broadcast23;
+
+        let mut args = build_ffmpeg_args("in.wav", "out.wav", &config, &sample_probe()).unwrap();
+        assert!(!args.iter().any(|arg| arg == "-frame_loudnorm_two_pass"));
+        assert!(args_contains_pair(
+            &args,
+            "-af",
+            "loudnorm=I=-23:TP=-1.5:LRA=11"
+        ));
+
+        pin_loudnorm_two_pass(&mut args);
+        assert_eq!(args[0], "-frame_loudnorm_two_pass");
+        assert_eq!(args[1], "1");
+        assert_eq!(args[args.len() - 2], "-n");
+        assert_eq!(args[args.len() - 1], "out.wav");
+
+        // Idempotent when called repeatedly.
+        let len_after_first = args.len();
+        pin_loudnorm_two_pass(&mut args);
+        assert_eq!(args.len(), len_after_first);
     }
 
     fn args_contains_pair(args: &[String], key: &str, value: &str) -> bool {

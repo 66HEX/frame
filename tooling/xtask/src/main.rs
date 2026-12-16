@@ -3152,7 +3152,7 @@ jobs:
           exit 1
         }
         test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
-        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-updater/Cargo.toml; do
+        for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-media/Cargo.toml frame-updater/Cargo.toml; do
           package="${manifest%/Cargo.toml}"
           version="$(sed -n '/^\[package\]$/,/^\[/s/^version = "\([^"]*\)"$/\1/p' "$manifest" | head -n1)"
           if [[ "$version" != "$TAG" ]]; then
@@ -4182,6 +4182,7 @@ fn nixpkgs_release_jobs(prepare_needs: Option<&str>, version_expression: &str) -
           # Preserve downstream changes, including nixfmt's shared cargoFlags list.
           perl -0pi -e 's/(cargo(?:Build|Test)?Flags\s*=\s*\[[^\]]*?"frame-app")(?![^\]]*"frame-media")/$1 "--package" "frame-media"/gs' "$package_path"
           perl -0pi -e 's/(\bbuildInputs\s*=\s*\[)(?![^\]]*\bffmpeg\b)/$1 ffmpeg/gs' "$package_path"
+          perl -0pi -e 's/(\bbuildInputs\s*=\s*\[[^\]]*?)(?<!\()\bffmpeg\b(?!\.override)/$1(ffmpeg.override { withJxl = true; })/s' "$package_path"
           sed -i '/--prefix PATH : [$]{lib.makeBinPath \[ ffmpeg \]}/d; /--set FRAME_USE_SYSTEM_MEDIA_TOOLS 1/d' "$package_path"
           grep -q '"frame-media"' "$package_path"
         else
@@ -4228,7 +4229,7 @@ fn nixpkgs_release_jobs(prepare_needs: Option<&str>, version_expression: &str) -
           ];
 
           buildInputs = [
-            ffmpeg
+            (ffmpeg.override { withJxl = true; })
             alsa-lib
             fontconfig
             freetype
@@ -4324,7 +4325,7 @@ fn nixpkgs_release_jobs(prepare_needs: Option<&str>, version_expression: &str) -
         nix-shell -I nixpkgs="$PWD" -p nixfmt-rfc-style --run "nixfmt $package_path maintainers/maintainer-list.nix"
         nix-build -A "$NIXPKGS_PACKAGE"
         source_dir="$(nix-build --no-out-link -A "$NIXPKGS_PACKAGE.src")"
-        media_libs="$(nix-build --no-out-link -A ffmpeg.lib)"
+        media_libs="$(nix-build --no-out-link -E 'let pkgs = import ./. {}; in (pkgs.ffmpeg.override { withJxl = true; }).lib')"
         python3 "$source_dir/script/media-worker.py" verify --target x86_64-unknown-linux-gnu \
           --package-root result --bin-dir result/bin --lib-dir "$media_libs/lib"
         nix-build lib/tests/maintainers.nix
@@ -4369,7 +4370,7 @@ fn nixpkgs_release_jobs(prepare_needs: Option<&str>, version_expression: &str) -
       run: |
         nix-build -A "$NIXPKGS_PACKAGE"
         source_dir="$(nix-build --no-out-link -A "$NIXPKGS_PACKAGE.src")"
-        media_libs="$(nix-build --no-out-link -A ffmpeg.lib)"
+        media_libs="$(nix-build --no-out-link -E 'let pkgs = import ./. {}; in (pkgs.ffmpeg.override { withJxl = true; }).lib')"
         python3 "$source_dir/script/media-worker.py" verify --target aarch64-unknown-linux-gnu \
           --package-root result --bin-dir result/bin --lib-dir "$media_libs/lib"
     timeout-minutes: 90
@@ -5234,7 +5235,7 @@ mod tests {
             "release::resolve_and_verify_signed_tag",
             ".verification.verified",
             "git merge-base --is-ancestor",
-            "for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-updater/Cargo.toml",
+            "for manifest in frame-app/Cargo.toml frame-core/Cargo.toml frame-media/Cargo.toml frame-updater/Cargo.toml",
             "$package version $version does not match signed tag $TAG",
             "actions/workflows/ci.yml/runs",
             "A manual release must be dispatched from the exact requested tag ref",
@@ -5606,7 +5607,7 @@ mod tests {
         let metainfo =
             include_str!("../../../packaging/flathub/io.github._66HEX.Frame.metainfo.xml");
 
-        assert!(metainfo.contains(r#"<release version="0.35.0" date="2026-11-15" />"#));
+        assert!(metainfo.contains(r#"<release version="0.36.0" date="2026-12-16" />"#));
     }
 
     #[test]

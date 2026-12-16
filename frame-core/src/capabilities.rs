@@ -18,8 +18,13 @@ pub struct AvailableEncoders {
     pub hevc_videotoolbox: bool,
     pub hevc_nvenc: bool,
     pub av1_nvenc: bool,
+    pub h264_vaapi: bool,
+    pub hevc_vaapi: bool,
+    pub av1_vaapi: bool,
+    pub hevc_amf: bool,
     pub libfdk_aac: bool,
     pub libmp3lame: bool,
+    pub libjxl: bool,
 }
 
 #[derive(serde::Serialize, Clone, Debug, Default, Eq, PartialEq)]
@@ -50,6 +55,22 @@ pub struct AvailableFilters {
     pub volume: bool,
     pub stereotools: bool,
     pub alimiter: bool,
+    pub lut3d: bool,
+    pub cas: bool,
+    pub atadenoise: bool,
+    pub nlmeans: bool,
+    pub deblock: bool,
+    pub fieldmatch: bool,
+    pub decimate: bool,
+    pub lenscorrection: bool,
+    pub delogo: bool,
+    pub setpts: bool,
+    pub fade: bool,
+    pub atempo: bool,
+    pub afade: bool,
+    pub dynaudnorm: bool,
+    pub silenceremove: bool,
+    pub adeclick: bool,
 }
 
 #[must_use]
@@ -76,8 +97,13 @@ pub fn parse_available_encoders(ffmpeg_encoders_stdout: impl AsRef<str>) -> Avai
         hevc_videotoolbox: encoder_list_contains(stdout, "hevc_videotoolbox"),
         hevc_nvenc: encoder_list_contains(stdout, "hevc_nvenc"),
         av1_nvenc: encoder_list_contains(stdout, "av1_nvenc"),
+        h264_vaapi: encoder_list_contains(stdout, "h264_vaapi"),
+        hevc_vaapi: encoder_list_contains(stdout, "hevc_vaapi"),
+        av1_vaapi: encoder_list_contains(stdout, "av1_vaapi"),
+        hevc_amf: encoder_list_contains(stdout, "hevc_amf"),
         libfdk_aac: encoder_list_contains(stdout, "libfdk_aac"),
         libmp3lame: encoder_list_contains(stdout, "libmp3lame"),
+        libjxl: encoder_list_contains(stdout, "libjxl"),
     }
 }
 
@@ -108,6 +134,22 @@ pub fn parse_available_filters(ffmpeg_filters_stdout: impl AsRef<str>) -> Availa
         volume: filter_list_contains(stdout, "volume"),
         stereotools: filter_list_contains(stdout, "stereotools"),
         alimiter: filter_list_contains(stdout, "alimiter"),
+        lut3d: filter_list_contains(stdout, "lut3d"),
+        cas: filter_list_contains(stdout, "cas"),
+        atadenoise: filter_list_contains(stdout, "atadenoise"),
+        nlmeans: filter_list_contains(stdout, "nlmeans"),
+        deblock: filter_list_contains(stdout, "deblock"),
+        fieldmatch: filter_list_contains(stdout, "fieldmatch"),
+        decimate: filter_list_contains(stdout, "decimate"),
+        lenscorrection: filter_list_contains(stdout, "lenscorrection"),
+        delogo: filter_list_contains(stdout, "delogo"),
+        setpts: filter_list_contains(stdout, "setpts"),
+        fade: filter_list_contains(stdout, "fade"),
+        atempo: filter_list_contains(stdout, "atempo"),
+        afade: filter_list_contains(stdout, "afade"),
+        dynaudnorm: filter_list_contains(stdout, "dynaudnorm"),
+        silenceremove: filter_list_contains(stdout, "silenceremove"),
+        adeclick: filter_list_contains(stdout, "adeclick"),
     }
 }
 
@@ -161,7 +203,12 @@ Encoders:
  V....D h264_nvenc NVIDIA NVENC H.264 encoder
  V....D hevc_nvenc NVIDIA NVENC hevc encoder
  V....D av1_nvenc NVIDIA NVENC av1 encoder
+ V..... h264_vaapi H.264 (VA-API)
+ V..... hevc_vaapi HEVC (VA-API)
+ V..... av1_vaapi AV1 (VA-API)
+ V..... hevc_amf HEVC (AMD AMF)
  A..... libfdk_aac Fraunhofer FDK AAC
+ V....D libjxl JPEG XL encoder
  A..... libmp3lame libmp3lame MP3
  V.S... mpeg2video MPEG-2 video
  A....D mp2 MP2 (MPEG audio layer 2)
@@ -183,8 +230,13 @@ Encoders:
                 hevc_videotoolbox: true,
                 hevc_nvenc: true,
                 av1_nvenc: true,
+                h264_vaapi: true,
+                hevc_vaapi: true,
+                av1_vaapi: true,
+                hevc_amf: true,
                 libfdk_aac: true,
                 libmp3lame: true,
+                libjxl: true,
             }
         );
     }
@@ -227,6 +279,22 @@ Filters:
  T.C volume            A->A       Change input volume.
  ... stereotools       A->A       Apply stereo tools.
  ... alimiter          A->A       Audio lookahead limiter.
+ T.. lut3d             V->V       Adjust colors using a 3D LUT.
+ T.. cas               V->V       Contrast Adaptive Sharpen.
+ T.. atadenoise        V->V       Apply an Adaptive Temporal Averaging Denoiser.
+ T.. nlmeans           V->V       Non-local means denoiser.
+ T.. deblock           V->V       Deblock video.
+ ... fieldmatch        N->V       Field matching for inverse telecine.
+ ... decimate          N->V       Decimate frames (post field matching filter).
+ T.. lenscorrection    V->V       Rectify the image by correcting for lens distortion.
+ ... delogo            V->V       Remove logo from input video.
+ ... setpts            V->V       Set PTS for the output video frame.
+ ... fade              V->V       Fade in/out input video.
+ T.. atempo            A->A       Adjust audio tempo.
+ T.. afade             A->A       Fade in/out input audio.
+ T.. dynaudnorm        A->A       Dynamic Audio Normalizer.
+ T.. silenceremove     A->A       Remove silence.
+ T.. adeclick          A->A       Remove impulsive noise from input audio.
 ";
 
         let actual = parse_available_filters(stdout);
@@ -256,6 +324,22 @@ Filters:
                 volume: true,
                 stereotools: true,
                 alimiter: true,
+                lut3d: true,
+                cas: true,
+                atadenoise: true,
+                nlmeans: true,
+                deblock: true,
+                fieldmatch: true,
+                decimate: true,
+                lenscorrection: true,
+                delogo: true,
+                setpts: true,
+                fade: true,
+                atempo: true,
+                afade: true,
+                dynaudnorm: true,
+                silenceremove: true,
+                adeclick: true,
             }
         );
     }
@@ -266,6 +350,23 @@ Filters:
 Filters:
  ... not_lutyuv             V->V should not match
  ... deesser_extra      A->A should not match
+ ... not_lut3d          V->V should not match
+ ... lut3d_extra        V->V should not match
+ ... cas_opencl         V->V should not match
+ ... atadenoise_extra   V->V should not match
+ ... nlmeans_opencl     V->V should not match
+ ... deblock_extra      V->V should not match
+ ... fieldmatch_extra   V->V should not match
+ ... decimate_extra     V->V should not match
+ ... lenscorrection_opencl V->V should not match
+ ... delogo_extra       V->V should not match
+ ... setpts_extra       V->V should not match
+ ... fade_extra         V->V should not match
+ ... atempo_extra       A->A should not match
+ ... afade_extra        A->A should not match
+ ... dynaudnorm_extra   A->A should not match
+ ... silenceremove_extra A->A should not match
+ ... adeclick_extra     A->A should not match
 ";
 
         let actual = parse_available_filters(stdout);

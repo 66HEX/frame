@@ -600,6 +600,7 @@ fn rounded_overlay_test_root(path: &std::path::Path) -> FrameRoot {
         &frame_core::preview::PreviewFfmpegOptions {
             start_seconds: 0.0,
             end_seconds: None,
+            source_duration_seconds: None,
             source_width: Some(400),
             source_height: Some(4),
             source_is_palette: false,
@@ -647,6 +648,7 @@ fn normalized_test_overlay_size(root: &FrameRoot) -> (f64, f64) {
         settings: &settings,
         crop: root.preview_crop_render_state(metadata.as_ref(), config),
         overlay: root.preview_overlay_render_state(),
+        delogo: root.preview_delogo_render_state(),
         canvas: root.preview_canvas_render_state(),
         playback: root.preview_playback_state(),
         presentation: root.preview_ui.rendered_presentation,

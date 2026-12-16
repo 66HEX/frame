@@ -21,6 +21,7 @@ impl FrameRoot {
             metadata_entry,
             !self.preview_ui.crop_mode,
             !self.preview_ui.overlay.overlay_mode(),
+            !self.preview_ui.delogo_mode,
             preview_dimensions,
         )
     }
@@ -107,6 +108,7 @@ impl FrameRoot {
         request.config.request_token = generation;
         self.end_preview_crop_drag();
         self.end_preview_overlay_drag();
+        self.end_preview_delogo_drag();
         self.preview_ui.pending_runtime_key = Some(key.clone());
         let cancelled = session.as_ref().map_or_else(
             || Arc::new(AtomicBool::new(false)),
@@ -185,6 +187,7 @@ impl FrameRoot {
         }
         self.end_preview_crop_drag();
         self.end_preview_overlay_drag();
+        self.end_preview_delogo_drag();
         false
     }
 
@@ -197,6 +200,7 @@ impl FrameRoot {
                     && self.preview_ui.render_image.is_some()
                     && desired.edit_crop == self.preview_ui.crop_mode
                     && desired.edit_overlay == self.preview_ui.overlay.overlay_mode()
+                    && desired.edit_delogo == self.preview_ui.delogo_mode
             })
     }
 
@@ -225,6 +229,7 @@ impl FrameRoot {
         self.preview_ui.static_fixture_file_id = None;
         self.end_preview_crop_drag();
         self.end_preview_overlay_drag();
+        self.end_preview_delogo_drag();
         self.preview_ui.active_preview_dimensions = None;
         self.preview_ui.preview_dimensions_debounce_until = None;
         self.preview_ui.runtime_key = None;

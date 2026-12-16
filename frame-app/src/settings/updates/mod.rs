@@ -22,11 +22,14 @@ pub use images::{
     apply_image_webp_lossless, apply_image_webp_preset, apply_image_webp_quality,
 };
 pub use metadata::{apply_metadata_field, apply_metadata_mode};
-pub use normalize::{initialize_output_config, normalize_output_config, normalize_video_config};
+pub use normalize::{
+    initialize_output_config, normalize_delogo_config, normalize_output_config,
+    normalize_video_config, post_crop_frame_dimensions,
+};
 pub use output::{
     apply_output_container, apply_processing_mode, apply_trim_times, sanitize_output_name,
 };
-pub use presets::apply_preset;
+pub use presets::{apply_preset, preset_default_audio_track};
 pub use subtitles::{
     add_external_subtitle_tracks, apply_external_subtitle_default, apply_external_subtitle_forced,
     apply_external_subtitle_language, apply_external_subtitle_title, apply_subtitle_burn_path,

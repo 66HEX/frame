@@ -294,8 +294,10 @@ static void free_track(ConvertTrack *t) {
     av_frame_free(&t->cadence.current);
     av_bsf_free(&t->bsf);
     frame_render_close(&t->render);
+    av_buffer_unref(&t->route.device);
     avcodec_free_context(&t->encoder);
     avcodec_free_context(&t->subdecoder);
+    av_freep(&t->loudnorm_af);
 }
 
 static int64_t stream_end_us(const AVFormatContext *input, const AVStream *stream) {
@@ -419,6 +421,7 @@ static int analyze_video(ConvertPlan *p, const AVFormatContext *out, ConvertTrac
     // mapped clock facts, but give the analysis encoder its own filter graph,
     // stream descriptor and cadence. Only the final pass opens the destination.
     ConvertTrack first = *video;
+    first.loudnorm_af = NULL;
     first.analysis_io = io;
     p->video_pass = 1;
     int64_t video_duration = output_duration(p, video, 1);
@@ -474,11 +477,53 @@ static int convert(ConvertPlan *p, AVFormatContext **outp, ConvertTrack *tracks,
         for (int k = 0; k < *count - 1; ++k)
             track->ordinal += tracks[k].kind == track->kind;
     }
-    const int64_t duration = output_duration(p, tracks, *count);
+    const char *loudnorm_two_pass = frame_plan_opt(p, "frame_loudnorm_two_pass");
+    if (loudnorm_two_pass && strcmp(loudnorm_two_pass, "1"))
+        return AVERROR(EINVAL);
+    if (p->preflight) {
+        for (int i = 0; i < *count; ++i) {
+            ConvertTrack *t = &tracks[i];
+            if (t->kind != 'v')
+                continue;
+            if ((err = configure_track(p, t, out)) < 0)
+                return err;
+            if (!t->encoder)
+                return AVERROR(EINVAL);
+            // Some codecs only allocate their hardware session on first send.
+            // Drain the first filtered picture independently of encoder delay.
+            t->frame_limit = 1;
+            err = frame_read_encoded(t, t->next);
+            if (err < 0)
+                return err;
+            if (t->next->size <= 0)
+                return AVERROR_INVALIDDATA;
+            const FrameHardwareRoute *r = &t->route;
+            // All strings originate from libav registries or the typed route,
+            // including the numeric render node/adapter ID.
+            printf("{\"encoder\":\"%s\",\"decoder\":\"%s\",\"filters\":\"%s\","
+                   "\"upload\":%s,\"device\":\"%s\",\"format\":\"%s\",\"fallback\":",
+                   t->encoder->codec->name, r->decoder, r->filters, r->upload ? "true" : "false",
+                   r->device_name, av_get_pix_fmt_name(r->sample_format));
+            if (r->fallback)
+                printf("\"%s\"}\n", r->fallback);
+            else
+                puts("null}");
+            return fflush(stdout) ? AVERROR(EIO) : 0;
+        }
+        return AVERROR_STREAM_NOT_FOUND;
+    }
     const char *two_pass = frame_plan_opt(p, "frame_two_pass");
+    if (two_pass && strcmp(two_pass, "1"))
+        return AVERROR(EINVAL);
+    if (loudnorm_two_pass) {
+        for (int i = 0; i < *count; ++i) {
+            if (tracks[i].kind == 'a' &&
+                (err = frame_analyze_loudnorm(p, &tracks[i], out)) < 0)
+                return err;
+        }
+    }
+    const int64_t duration = output_duration(p, tracks, *count);
     if (two_pass) {
-        if (strcmp(two_pass, "1"))
-            return AVERROR(EINVAL);
         if ((err = analyze_video(p, out, tracks, *count, duration, io)) < 0)
             return err;
     } else {
@@ -496,6 +541,13 @@ static int convert(ConvertPlan *p, AVFormatContext **outp, ConvertTrack *tracks,
             return 0;
         if (err < 0)
             return err;
+        const ConvertTrack *t = &tracks[i];
+        if (t->kind == 'v' && t->encoder &&
+            (frame_plan_opt(p, "hwaccel") || t->route.device || frame_plan_opt(p, "frame_decoder")))
+            fprintf(stderr, "Video route: decoder=%s filters=%s samples=%s upload=%s encoder=%s device=%s%s%s\n",
+                    t->route.decoder, t->route.filters, av_get_pix_fmt_name(t->route.sample_format),
+                    t->route.upload ? "yes" : "no", t->encoder->codec->name, t->route.device_name,
+                    t->route.fallback ? " fallback=" : "", t->route.fallback ? t->route.fallback : "");
     }
     if (!*count)
         return AVERROR_STREAM_NOT_FOUND;
@@ -513,8 +565,15 @@ static int convert(ConvertPlan *p, AVFormatContext **outp, ConvertTrack *tracks,
     return err;
 }
 
-int frame_convert(int argc, const char *const *argv, void *io) {
-    ConvertPlan p = {0};
+typedef struct {
+    unsigned first_adapter;
+    int host_filters, retry;
+} RouteAttempt;
+
+static int execute(int argc, const char *const *argv, void *io, int preflight, RouteAttempt *attempt) {
+    ConvertPlan p = {.preflight = preflight, .host_filters = attempt->host_filters,
+                     .first_adapter = attempt->first_adapter};
+    attempt->retry = 0;
     AVIOContext *pb = NULL;
     AVFormatContext *out = NULL;
     ConvertTrack *tracks = NULL;
@@ -532,6 +591,19 @@ int frame_convert(int argc, const char *const *argv, void *io) {
     }
     for (int i = 0; i < count; ++i) {
         ConvertTrack *t = &tracks[i];
+        if (err < 0 && preflight && t->route.filters) {
+            if (!p.host_filters && !frame_plan_opt(&p, "frame_filters") &&
+                strcmp(t->route.filters, "cpu")) {
+                attempt->host_filters = attempt->retry = 1;
+                attempt->first_adapter = t->route.adapter_index;
+            } else if (t->route.device && !frame_plan_opt(&p, "frame_device")) {
+                // The small registry probe may work while the actual export
+                // dimensions/profile exceed this GPU's limits. Try the next GPU.
+                attempt->first_adapter = t->route.adapter_index + 1;
+                attempt->host_filters = 0;
+                attempt->retry = 1;
+            }
+        }
         free_track(t);
     }
     av_free(tracks);
@@ -552,5 +624,14 @@ int frame_convert(int argc, const char *const *argv, void *io) {
     av_free(p.sources);
     av_free(p.options);
     av_free(p.vpx_stats);
+    return err;
+}
+
+int frame_convert(int argc, const char *const *argv, void *io, int preflight) {
+    RouteAttempt attempt = {0};
+    int err;
+    do {
+        err = execute(argc, argv, io, preflight, &attempt);
+    } while (attempt.retry);
     return err;
 }

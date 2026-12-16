@@ -75,6 +75,7 @@ pub struct FrameRoot {
     pub(in crate::app) preview_ui: PreviewUiState,
     pub(in crate::app) next_file_sequence: u64,
     pub(in crate::app) persistence: Option<AppPersistence>,
+    pub(in crate::app) new_presets_enable_source_audio: bool,
     pub(in crate::app) auto_update_check: bool,
     pub(in crate::app) update_channel: UpdateChannel,
     pub(in crate::app) skipped_update_version: Option<String>,
@@ -273,6 +274,7 @@ impl FrameRoot {
             preview_ui: PreviewUiState::default(),
             next_file_sequence: 0,
             persistence,
+            new_presets_enable_source_audio: persisted_settings.new_presets_enable_source_audio,
             auto_update_check: persisted_settings.auto_update_check,
             update_channel: persisted_settings.update_channel,
             skipped_update_version: persisted_settings.skipped_update_version,
@@ -312,7 +314,25 @@ impl FrameRoot {
             .file_queue
             .selected_file_mut()
             .is_some_and(|file| update(&mut file.config));
-        changed | self.suspend_unsupported_preview_overlay()
+        changed
+            | self.suspend_unsupported_preview_overlay()
+            | self.suspend_unsupported_preview_delogo()
+    }
+    pub(super) fn update_selected_config_with_metadata(
+        &mut self,
+        update: impl FnOnce(&mut ConversionConfig, Option<&SourceMetadata>) -> bool,
+    ) -> bool {
+        if self.update_installation_in_progress() {
+            return false;
+        }
+        let metadata = self.selected_source_metadata();
+        let changed = self
+            .file_queue
+            .selected_file_mut()
+            .is_some_and(|file| update(&mut file.config, metadata.as_ref()));
+        changed
+            | self.suspend_unsupported_preview_overlay()
+            | self.suspend_unsupported_preview_delogo()
     }
     pub(super) fn normalize_selected_config(&mut self, metadata: Option<&SourceMetadata>) -> bool {
         self.update_selected_config(|config| normalize_output_config(config, metadata))
@@ -330,6 +350,7 @@ impl FrameRoot {
             self.max_concurrency,
             self.default_output_directory.clone(),
             &self.presets,
+            self.new_presets_enable_source_audio,
             self.auto_update_check,
             self.update_channel,
             self.skipped_update_version.clone(),

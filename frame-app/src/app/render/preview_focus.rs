@@ -3,7 +3,9 @@ use crate::app::input::FrameTextInputKind;
 use crate::app::model::ActiveView;
 use crate::app::preview::actions::source_export::SourceFrameExportRenderState;
 use crate::app::preview::state::CropSelect;
-use crate::app::preview::{PreviewCropRenderState, PreviewOverlayRenderState};
+use crate::app::preview::{
+    PreviewCropRenderState, PreviewDelogoRenderState, PreviewOverlayRenderState,
+};
 use crate::app::root::FrameRoot;
 use crate::preview::{ASPECT_OPTIONS, PreviewControlAvailability, PreviewMediaKind};
 use gpui::{Context, FocusHandle, RenderImage, Window};
@@ -26,6 +28,9 @@ pub(super) struct PreviewFocusHandles {
     pub(super) overlay_toolbar_panel_focus: FocusHandle,
     pub(super) overlay_toolbar_first_focus: FocusHandle,
     pub(super) overlay_toolbar_last_focus: FocusHandle,
+    pub(super) delogo_toolbar_panel_focus: FocusHandle,
+    pub(super) delogo_toolbar_first_focus: FocusHandle,
+    pub(super) delogo_toolbar_last_focus: FocusHandle,
 }
 
 #[derive(Clone, Copy)]
@@ -34,6 +39,7 @@ pub(super) struct PreviewFocusContext<'a> {
     pub(super) preview_availability: &'a PreviewControlAvailability,
     pub(super) preview_crop: &'a PreviewCropRenderState,
     pub(super) preview_overlay: &'a PreviewOverlayRenderState,
+    pub(super) preview_delogo: &'a PreviewDelogoRenderState,
     pub(super) preview_render_image: &'a Option<Arc<RenderImage>>,
     pub(super) app_root_focus: &'a FocusHandle,
 }
@@ -54,6 +60,7 @@ impl FrameRoot {
             preview_availability,
             preview_crop,
             preview_overlay,
+            preview_delogo,
             preview_render_image,
             app_root_focus,
         } = input;
@@ -67,11 +74,13 @@ impl FrameRoot {
         let preview_viewport_pan_enabled = preview_render_image.is_some()
             && preview_visual_controls_enabled
             && !preview_crop.crop_mode
-            && !preview_overlay.overlay_mode;
+            && !preview_overlay.overlay_mode
+            && !preview_delogo.delogo_mode;
         let preview_transport_enabled = !preview_availability.trim_disabled
             && self.preview_ui.playback.duration() > 0.0
             && !preview_crop.crop_mode
-            && !preview_overlay.overlay_mode;
+            && !preview_overlay.overlay_mode
+            && !preview_delogo.delogo_mode;
         let preview_viewport_enabled = preview_viewport_pan_enabled || preview_transport_enabled;
         let preview_viewport_focus = self.ensure_focus(
             FrameFocusKey::Control("preview-viewport".to_string()),
@@ -172,8 +181,25 @@ impl FrameRoot {
             overlay_toolbar_active,
             cx,
         );
+        let delogo_toolbar_active = preview_delogo.delogo_mode && preview_delogo.draft.is_some();
+        let delogo_toolbar_panel_focus = self.ensure_focus(
+            FrameFocusKey::Control("preview-delogo-toolbar".to_string()),
+            false,
+            cx,
+        );
+        let delogo_toolbar_first_focus = self.ensure_focus(
+            FrameFocusKey::Control("preview-delogo-cancel".to_string()),
+            delogo_toolbar_active,
+            cx,
+        );
+        let delogo_toolbar_last_focus = self.ensure_focus(
+            FrameFocusKey::Control("preview-delogo-done".to_string()),
+            delogo_toolbar_active,
+            cx,
+        );
         if !crop_toolbar_active
             && !overlay_toolbar_active
+            && !delogo_toolbar_active
             && (crop_toolbar_first_focus.is_focused(window)
                 || crop_toolbar_last_focus.is_focused(window))
         {
@@ -185,6 +211,7 @@ impl FrameRoot {
         }
         if !overlay_toolbar_active
             && !crop_toolbar_active
+            && !delogo_toolbar_active
             && (overlay_toolbar_first_focus.is_focused(window)
                 || overlay_toolbar_last_focus.is_focused(window))
         {
@@ -194,26 +221,44 @@ impl FrameRoot {
                 app_root_focus.focus(window, cx);
             }
         }
+        if !delogo_toolbar_active
+            && !crop_toolbar_active
+            && !overlay_toolbar_active
+            && (delogo_toolbar_first_focus.is_focused(window)
+                || delogo_toolbar_last_focus.is_focused(window))
+            && !self.focus_registered_control("settings-video-delogo-edit", window, cx)
+        {
+            app_root_focus.focus(window, cx);
+        }
         if !preview_viewport_enabled && preview_viewport_focus.is_focused(window) {
             app_root_focus.focus(window, cx);
         }
         // Editing toolbars are non-modal. Focus their first control only when
         // opening; subsequent Tab presses must also reach the canvas handles.
         let edit_modes =
-            window.use_keyed_state("preview-edit-focus-modes", cx, |_, _| (false, false));
-        let (entering_crop, entering_overlay) = edit_modes.update(cx, |previous, _| {
-            let entering = (
-                crop_toolbar_active && !previous.0,
-                overlay_toolbar_active && !previous.1,
-            );
-            *previous = (crop_toolbar_active, overlay_toolbar_active);
-            entering
-        });
+            window.use_keyed_state("preview-edit-focus-modes", cx, |_, _| (false, false, false));
+        let (entering_crop, entering_overlay, entering_delogo) =
+            edit_modes.update(cx, |previous, _| {
+                let entering = (
+                    crop_toolbar_active && !previous.0,
+                    overlay_toolbar_active && !previous.1,
+                    delogo_toolbar_active && !previous.2,
+                );
+                *previous = (
+                    crop_toolbar_active,
+                    overlay_toolbar_active,
+                    delogo_toolbar_active,
+                );
+                entering
+            });
         if entering_crop {
             crop_toolbar_first_focus.focus(window, cx);
         }
         if entering_overlay {
             overlay_toolbar_first_focus.focus(window, cx);
+        }
+        if entering_delogo {
+            delogo_toolbar_first_focus.focus(window, cx);
         }
         PreviewFocusHandles {
             source_frame_export_focus,
@@ -232,6 +277,9 @@ impl FrameRoot {
             overlay_toolbar_panel_focus,
             overlay_toolbar_first_focus,
             overlay_toolbar_last_focus,
+            delogo_toolbar_panel_focus,
+            delogo_toolbar_first_focus,
+            delogo_toolbar_last_focus,
         }
     }
 }

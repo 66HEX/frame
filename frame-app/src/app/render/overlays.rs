@@ -1,7 +1,7 @@
 use crate::app::accessibility::FrameFocusKey;
 use crate::app::input::FrameTextInputKind;
 use crate::app::preferences::view::{
-    AppSettingsDrawerProps, AppSettingsSelectFocuses, app_settings_drawer,
+    AppSettingsDrawerProps, AppSettingsSelectFocuses, PresetAudioControl, app_settings_drawer,
 };
 use crate::app::queue::drop_overlay::drag_drop_overlay;
 use crate::app::root::FrameRoot;
@@ -94,6 +94,12 @@ impl FrameRoot {
                 true,
                 cx,
             );
+            let preset_audio_disabled = self.update_installation_in_progress();
+            let preset_audio_focus = self.ensure_focus(
+                FrameFocusKey::Control("app-settings-preset-source-audio".to_string()),
+                !preset_audio_disabled,
+                cx,
+            );
             let auto_update_focus = self.ensure_focus(
                 FrameFocusKey::Control("app-settings-auto-update-check".to_string()),
                 true,
@@ -177,6 +183,12 @@ impl FrameRoot {
                         trigger: &ui_scale_trigger_focus,
                         panel: &ui_scale_panel_focus,
                         options: &ui_scale_option_focuses,
+                    },
+                    preset_audio: PresetAudioControl {
+                        checked: self.new_presets_enable_source_audio,
+                        disabled: preset_audio_disabled,
+                        error: self.settings_ui.preset_audio_error.as_deref(),
+                        focus: &preset_audio_focus,
                     },
                     auto_update_check: self.auto_update_check,
                     update_status: &self.update_ui.status,
