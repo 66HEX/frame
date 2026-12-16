@@ -20,7 +20,7 @@ See [batch conversion](/docs/batch-conversion) for the queue workflow.
 
 ## A source file cannot be read
 
-If Frame shows **Preview unavailable** and **Failed to read source metadata**, it could not inspect the source. The error details can include a failed FFprobe process.
+If Frame shows **Preview unavailable** and **Failed to read source metadata**, it could not inspect the source. Check the conversion log for details.
 
 Check that the original file opens in a media player and that its download or copy finished. A supported filename extension does not guarantee valid media inside the file. Try a known working source to distinguish a file problem from an installation problem.
 
@@ -44,7 +44,7 @@ Selectable subtitles also require support in the player. If they must always be 
 
 ## Hardware encoding fails
 
-A hardware encoder needs a compatible device and runtime. macOS uses VideoToolbox options; supported Windows machines can use NVIDIA NVENC. Linux bundles use software encoders.
+Check that your GPU and driver support the selected codec and bit depth. If hardware decoding is unavailable for a source, Frame can decode it on the CPU and still use the GPU for encoding. Check the log to see which steps used the GPU.
 
 Try the corresponding software encoder to isolate the problem. Include the encoder name and the relevant log message when reporting a failure.
 

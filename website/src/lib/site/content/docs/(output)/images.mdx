@@ -8,7 +8,7 @@ Frame supports still-image conversion and animated GIF output. Select a source, 
 
 ## Still-image formats
 
-Supported image inputs include PNG, JPEG, WebP, BMP, TIFF, AVIF, HEIC, and HEIF. Output formats are PNG, JPEG, WebP, BMP, and TIFF.
+Supported image inputs include PNG, JPEG, WebP, BMP, TIFF, AVIF, HEIC, and HEIF. Output formats are PNG, JPEG, JPEG XL, WebP, BMP, and TIFF. JPEG XL supports lossless and lossy export, transparency, and 16-bit images.
 
 AVIF, HEIC, and HEIF are input formats in the current app; they are not output options.
 
@@ -16,12 +16,13 @@ AVIF, HEIC, and HEIF are input formats in the current app; they are not output o
 
 The **Images** section changes with the output format:
 
-| Format | Available controls                                        |
-| ------ | --------------------------------------------------------- |
-| JPEG   | Quality and Huffman mode                                  |
-| WebP   | Lossy or lossless mode, quality, compression, and presets |
-| PNG    | Compression and prediction                                |
-| TIFF   | Compression selection                                     |
+| Format  | Available controls                                        |
+| ------- | --------------------------------------------------------- |
+| JPEG    | Quality and Huffman mode                                  |
+| JPEG XL | Lossless or lossy compression                             |
+| WebP    | Lossy or lossless mode, quality, compression, and presets |
+| PNG     | Compression and prediction                                |
+| TIFF    | Compression selection                                     |
 
 Choose the format for the destination. JPEG is useful for photographs, while PNG is a common choice for graphics that need lossless storage. WebP can be useful when the receiving application supports it.
 

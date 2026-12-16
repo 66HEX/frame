@@ -42,7 +42,9 @@ Frame also supports frame-rate conversion, scaling, and pixel-format selection. 
 
 ## Hardware encoding
 
-macOS bundles include VideoToolbox H.264 and HEVC encoders. Windows bundles include NVIDIA NVENC options for supported hardware. Linux bundles use software encoders.
+On macOS, VideoToolbox supports H.264 and HEVC. On Windows, NVIDIA NVENC supports H.264, HEVC and AV1, and AMD AMF supports HEVC. On Linux, VA-API supports H.264, HEVC and AV1.
+
+Before starting a hardware export, Frame tests the first frame with your filters. If a filter needs the CPU, you can review the proposed settings before the batch starts. The GPU can still encode the result.
 
 The app detects encoder capabilities at startup. A hardware option requires a compatible machine and runtime; its availability and quality settings can differ from a software encoder.
 

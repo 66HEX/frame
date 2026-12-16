@@ -42,7 +42,7 @@ export const faqItems = [
 	{
 		question: 'Do I need to install FFmpeg?',
 		answer:
-			'The published desktop packages include FFmpeg and FFprobe. Download Frame for your operating system and follow the installation guide. Building from source has a separate setup step.'
+			'No. The desktop packages include the media libraries Frame needs. Flatpak and Nix provide them through their own packages.'
 	},
 	{
 		question: 'Can I convert several files at once?',
@@ -52,6 +52,6 @@ export const faqItems = [
 	{
 		question: 'Does Frame support hardware encoding?',
 		answer:
-			'Frame can use VideoToolbox on macOS and NVIDIA NVENC on Windows when the codec and hardware support it. The Linux packages use software encoders. Available options depend on your system.'
+			'Yes. Frame supports VideoToolbox on macOS, NVIDIA NVENC and AMD AMF on Windows, and VA-API on Linux. Available codecs depend on your GPU and driver.'
 	}
 ];
