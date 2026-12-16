@@ -495,7 +495,7 @@ static int parse_json_number(const char *json, const char *key, double min_val, 
         } else if (*end && *end != ',' && *end != '}' && !isspace((unsigned char)*end)) {
             return 0;
         }
-        if (!isfinite(val) || val < min_val || val > max_val)
+        if (isnan(val) || val < min_val || val > max_val)
             return 0;
         *out = val;
         return 1;
@@ -588,7 +588,14 @@ int frame_analyze_loudnorm(const ConvertPlan *p, ConvertTrack *t, const AVFormat
     }
     if (err >= 0 && captured) {
         LoudnormStats stats;
-        if (parse_loudnorm_stats(captured, &stats)) {
+        // Below-gate audio can have undefined integrated loudness. Only a
+        // true peak of -inf confirms silence, for which gain is undefined.
+        double peak;
+        if (parse_json_number(captured, "input_tp", -INFINITY, -INFINITY, &peak)) {
+            t->loudnorm_af = av_asprintf("%.*sanull%s", (int)seg_start, af, af + seg_end);
+            if (!t->loudnorm_af)
+                err = AVERROR(ENOMEM);
+        } else if (parse_loudnorm_stats(captured, &stats)) {
             char measured[256];
             int n = snprintf(measured, sizeof(measured),
                              "measured_I=%.2f:measured_LRA=%.2f:measured_TP=%.2f:"

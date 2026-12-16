@@ -659,36 +659,44 @@ fn two_pass_loudnorm_preserves_surrounding_filters_and_trim() {
 }
 
 #[test]
-fn silence_falls_back_to_one_pass_loudnorm_and_preflight_skips_audio_analysis() {
+fn silence_bypasses_loudnorm_and_preflight_skips_audio_analysis() {
     let dir = tempfile::tempdir().unwrap();
     let silent = dir.path().join("silence.wav");
-    let out_wav = dir.path().join("out.wav");
     silence(&silent, 1);
-    let result = Command::new(env!("CARGO_BIN_EXE_frame-media"))
-        .env_remove("PATH")
-        .args(["convert", "-i"])
-        .arg(&silent)
-        .args([
-            "-map",
-            "0:a:0",
-            "-af",
-            "loudnorm=I=-16:TP=-1.5:LRA=11",
-            "-frame_loudnorm_two_pass",
-            "1",
-            "-c:a",
-            "pcm_s16le",
-        ])
-        .arg(&out_wav)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    let decoded = decode_f32_mono(&out_wav, "0:0", 8000);
-    assert!(!decoded.is_empty());
-    assert!(decoded.iter().all(|&s| s.abs() < 1e-6));
+    for (filter, samples) in [
+        ("loudnorm=I=-16:TP=-1.5:LRA=11", 8000),
+        (
+            "atrim=duration=0.8,loudnorm=I=-16:TP=-1.5:LRA=11,atrim=start=0.2",
+            4800,
+        ),
+    ] {
+        let out_wav = dir.path().join(format!("out-{samples}.wav"));
+        let result = Command::new(env!("CARGO_BIN_EXE_frame-media"))
+            .env_remove("PATH")
+            .args(["convert", "-i"])
+            .arg(&silent)
+            .args([
+                "-map",
+                "0:a:0",
+                "-af",
+                filter,
+                "-frame_loudnorm_two_pass",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+            ])
+            .arg(&out_wav)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let decoded = decode_f32_mono(&out_wav, "0:0", 8000);
+        assert_eq!(decoded.len(), samples);
+        assert!(decoded.iter().all(|&s| s.abs() < 1e-6));
+    }
 
     // Preflight checks only the video route and must accept -frame_loudnorm_two_pass 1.
     let video = dir.path().join("tiny.y4m");
