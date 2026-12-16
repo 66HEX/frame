@@ -616,16 +616,13 @@ fn video_filter_subcontrols_stay_indented_within_panel_width() {
             let child = cx.debug_bounds(child_id).unwrap();
             assert!(
                 child.left() > parent.left() + px(12.0),
-                "{child_id} should be visibly indented under {parent_id}: child={child:?}, parent={parent:?}"
+                "missing indentation"
             );
             assert!(
                 child.right() <= panel_bounds.right() - px(16.0),
-                "{child_id} overflows right panel edge at min window width: child={child:?}, panel={panel_bounds:?}"
+                "panel overflow"
             );
-            assert!(
-                child.top() >= previous_bottom,
-                "{child_id} overlaps preceding row under {parent_id}: child={child:?}, prev_bottom={previous_bottom:?}"
-            );
+            assert!(child.top() >= previous_bottom, "overlapping filter rows");
             previous_bottom = child.bottom();
         }
     }
