@@ -1,0 +1,71 @@
+---
+import '$lib/site/theme.css';
+import { ClientRouter } from 'astro:transitions';
+import { contentUiDefaults } from '$lib/site/content-ui';
+import { siteConfig } from '$lib/site/site';
+
+interface Props {
+	noIndex?: boolean;
+}
+
+const { noIndex = false } = Astro.props;
+const themeConfig = contentUiDefaults.theme;
+const themeColors = siteConfig.themeColor;
+---
+
+<!doctype html>
+<html lang={siteConfig.language}>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content={themeColors.light} data-theme-color-meta />
+		<script is:inline define:vars={{ themeConfig, themeColors }}>
+			(() => {
+				const resolveDark = () => {
+					let stored;
+					try {
+						stored = localStorage.getItem(themeConfig.storageKey);
+					} catch {}
+					const theme = stored === 'light' || stored === 'dark' ? stored : themeConfig.defaultMode;
+					return (
+						theme === 'dark' ||
+						(theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+					);
+				};
+
+				const applyToDocument = (doc) => {
+					const dark = resolveDark();
+					doc.documentElement.classList.toggle('dark', dark);
+					doc.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+					const meta = doc.querySelector('meta[data-theme-color-meta]');
+					if (meta) meta.setAttribute('content', dark ? themeColors.dark : themeColors.light);
+				};
+
+				applyToDocument(document);
+
+				if (!window.__frameThemeSwapBound) {
+					window.__frameThemeSwapBound = true;
+					document.addEventListener('astro:before-swap', (event) => {
+						applyToDocument(event.newDocument);
+					});
+				}
+			})();
+		</script>
+
+		<meta property="og:site_name" content={siteConfig.name} />
+		<meta property="og:locale" content={siteConfig.locale} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="icon" type="image/svg+xml" href={siteConfig.assets.favicon} />
+		<link rel="apple-touch-icon" sizes="180x180" href={siteConfig.assets.appleTouchIcon} />
+		<link rel="manifest" href="/site.webmanifest" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content={siteConfig.name} />
+		{noIndex && <meta name="robots" content="noindex, nofollow" />}
+		<slot name="head" />
+		<ClientRouter />
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>

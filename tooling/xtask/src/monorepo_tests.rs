@@ -237,6 +237,16 @@ fn native_required_checks_run_for_website_changes() {
     for name in ["cargo xtask ci", "cargo check windows", "cargo check macos"] {
         assert!(workflow.contains(&format!("name: {name}")));
     }
+    for required_gate in [
+        "python3 script/ci-changes.py --github-output",
+        "needs.changes.outputs.native == 'true'",
+        "needs.changes.outputs.native != 'true'",
+    ] {
+        assert!(
+            workflow.contains(required_gate),
+            "missing gate {required_gate}"
+        );
+    }
     for forbidden in ["paths:", "paths-ignore:", "pnpm", "node-version"] {
         assert!(!workflow.contains(forbidden), "unexpected {forbidden}");
     }
@@ -249,9 +259,11 @@ fn codeql_scans_both_languages_with_distinct_checks_and_categories() {
         "name: codeql rust",
         "languages: rust",
         "category: /language:rust",
+        "steps.changes.outputs.codeql_rust == 'true'",
         "name: codeql website",
         "languages: javascript-typescript",
         "category: /language:javascript-typescript/website",
+        "steps.changes.outputs.codeql_website == 'true'",
         "config: |\n          paths:\n            - website",
     ] {
         assert!(workflow.contains(required), "missing {required}");

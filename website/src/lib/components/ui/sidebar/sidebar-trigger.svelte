@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { mergeProps } from "bits-ui";
+	import { mergeProps } from 'bits-ui';
 	import { SidebarLeftClosedIcon, SidebarLeftIcon } from '$lib/icons';
 	import { ActionTooltip } from '$lib/components/action-tooltip';
 	import { IconTransition } from '$lib/components/icon-transition';
 	import { contentUiDefaults } from '$lib/site/content-ui';
 	import { keyboardShortcuts } from '$lib/site/keyboard-shortcuts';
-	import { Button } from "$lib/components/ui/button/index.js";
-	import { cn } from "$lib/utils.js";
-	import { useSidebar } from "./context.svelte.js";
-	import type { ComponentProps } from "svelte";
+	import { Button } from '$lib/components/ui/button/index.js';
+	import { cn } from '$lib/utils.js';
+	import { useSidebar } from './context.svelte.js';
+	import type { ComponentProps } from 'svelte';
 
 	let {
 		ref = $bindable(null),
@@ -21,7 +21,9 @@
 
 	const sidebar = useSidebar();
 	const isOpen = $derived(sidebar.isMobile ? sidebar.openMobile : sidebar.open);
-	const label = $derived(isOpen ? contentUiDefaults.shell.hideSidebar : contentUiDefaults.shell.showSidebar);
+	const label = $derived(
+		isOpen ? contentUiDefaults.shell.hideSidebar : contentUiDefaults.shell.showSidebar
+	);
 
 	function toggleSidebar(event: MouseEvent) {
 		onclick?.(event);
@@ -50,7 +52,7 @@
 				inactiveIcon={SidebarLeftClosedIcon}
 				activeIcon={SidebarLeftIcon}
 				class="size-[18px]"
-				iconClass="size-[18px] cn-rtl-flip"
+				iconClass="cn-rtl-flip size-[18px]"
 				size={18}
 			/>
 		</Button>

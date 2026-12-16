@@ -1,0 +1,168 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import CopyCodeButton from '$lib/components/code-block/CopyCodeButton.svelte';
+import HorizontalScrollArea from '$lib/components/scroll-area/HorizontalScrollArea.svelte';
+import Card from '$lib/components/ui/card/card.svelte';
+import FrameworkReactIcon from '$lib/icons/FrameworkReactIcon.svelte';
+import FrameworkSvelteIcon from '$lib/icons/FrameworkSvelteIcon.svelte';
+import FrameworkVueIcon from '$lib/icons/FrameworkVueIcon.svelte';
+import LanguageBashIcon from '$lib/icons/LanguageBashIcon.svelte';
+import LanguageCssIcon from '$lib/icons/LanguageCssIcon.svelte';
+import LanguageDotenvIcon from '$lib/icons/LanguageDotenvIcon.svelte';
+import LanguageHtmlIcon from '$lib/icons/LanguageHtmlIcon.svelte';
+import LanguageJavaScriptIcon from '$lib/icons/LanguageJavaScriptIcon.svelte';
+import LanguageJsonIcon from '$lib/icons/LanguageJsonIcon.svelte';
+import LanguageMarkdownIcon from '$lib/icons/LanguageMarkdownIcon.svelte';
+import LanguageTypeScriptIcon from '$lib/icons/LanguageTypeScriptIcon.svelte';
+import LanguageWebGlIcon from '$lib/icons/LanguageWebGlIcon.svelte';
+import LanguageWebGpuIcon from '$lib/icons/LanguageWebGpuIcon.svelte';
+import { cn } from '$lib/utils';
+
+interface Props extends HTMLAttributes<'pre'> {
+	'data-raw-code'?: string;
+	'data-language'?: string;
+}
+
+const {
+	'data-raw-code': rawCode = '',
+	'data-language': rawLang = 'text',
+	tabindex: _tabindex,
+	class: preClass,
+	style: preStyle,
+	...preProps
+} = Astro.props;
+
+const language = rawLang.toLowerCase();
+const fileName = inferFileName(language);
+
+const languageIcons: Record<string, typeof LanguageBashIcon> = {
+	svelte: FrameworkSvelteIcon,
+	react: FrameworkReactIcon,
+	jsx: FrameworkReactIcon,
+	tsx: FrameworkReactIcon,
+	vue: FrameworkVueIcon,
+	typescript: LanguageTypeScriptIcon,
+	ts: LanguageTypeScriptIcon,
+	javascript: LanguageJavaScriptIcon,
+	js: LanguageJavaScriptIcon,
+	css: LanguageCssIcon,
+	html: LanguageHtmlIcon,
+	json: LanguageJsonIcon,
+	dotenv: LanguageDotenvIcon,
+	env: LanguageDotenvIcon,
+	wgsl: LanguageWebGpuIcon,
+	glsl: LanguageWebGlIcon,
+	markdown: LanguageMarkdownIcon,
+	md: LanguageMarkdownIcon,
+	bash: LanguageBashIcon,
+	shell: LanguageBashIcon,
+	sh: LanguageBashIcon
+};
+
+const LanguageIcon = languageIcons[language];
+
+function inferFileName(value: string) {
+	if (value === 'svelte') return 'Example.svelte';
+	if (value === 'react' || value === 'jsx' || value === 'tsx') return 'Example.tsx';
+	if (value === 'vue') return 'Example.vue';
+	if (value === 'typescript' || value === 'ts') return 'example.ts';
+	if (value === 'javascript' || value === 'js') return 'example.js';
+	if (value === 'css') return 'styles.css';
+	if (value === 'html') return 'index.html';
+	if (value === 'json') return 'components.json';
+	if (value === 'dotenv' || value === 'env') return '.env.local';
+	if (value === 'wgsl') return 'shader.wgsl';
+	if (value === 'glsl') return 'shader.glsl';
+	if (value === 'markdown' || value === 'md') return 'README.md';
+	if (value === 'bash' || value === 'shell' || value === 'sh') return 'Terminal';
+	return 'Example';
+}
+---
+
+<Card
+	size="sm"
+	class="my-6 gap-0 bg-muted px-1 pt-0 pb-1 transition-shadow has-[[data-scrollable]:focus-visible]:ring-[3px] has-[[data-scrollable]:focus-visible]:ring-ring/50 has-[[data-scrollable]:focus-visible]:outline-1"
+>
+	<div class="relative flex h-11 items-center px-4">
+		{LanguageIcon && (
+			<span
+				class="relative me-2 flex size-4 shrink-0 items-center justify-center text-muted-foreground"
+				aria-hidden="true"
+			>
+				<LanguageIcon size={16} />
+			</span>
+		)}
+
+		<span class="min-w-0 truncate pe-10 text-sm font-medium text-foreground">{fileName}</span>
+
+		<CopyCodeButton
+			client:visible
+			value={rawCode}
+			label="Copy code to clipboard"
+			size="icon-sm"
+			class="absolute right-2"
+		/>
+	</div>
+
+	<div class="rounded-lg border border-border bg-card">
+		<div class="code-block group/code-block relative gap-0 rounded-lg bg-transparent py-0 shadow-none ring-0">
+			<div class="code-content with-line-numbers">
+				<HorizontalScrollArea
+					client:visible
+					label={`${language} code example`}
+					class="code-scroll-area w-full min-w-0"
+				>
+					<pre
+						{...preProps}
+						data-language={rawLang}
+						tabindex={-1}
+						style={preStyle}
+						class={cn(preClass)}
+					><slot /></pre>
+				</HorizontalScrollArea>
+			</div>
+		</div>
+	</div>
+</Card>
+
+<style>
+	:global(.dark) .code-content :global(:is(.astro-code, .shiki)),
+	:global(.dark) .code-content :global(:is(.astro-code, .shiki) span) {
+		color: var(--shiki-dark) !important;
+	}
+
+	.code-content :global(:is(.astro-code, .shiki)) {
+		margin: 0;
+		overflow: visible;
+		padding: 0.75rem;
+		background-color: transparent !important;
+		font-family: var(--font-mono);
+		font-size: 0.8125rem;
+		line-height: 1.5rem;
+	}
+
+	.code-content :global(:is(.astro-code, .shiki) code) {
+		display: block;
+		width: max-content;
+		min-width: 100%;
+	}
+
+	.code-content :global(:is(.astro-code, .shiki) .line) {
+		counter-increment: line;
+	}
+
+	.code-content.with-line-numbers :global(:is(.astro-code, .shiki) code) {
+		counter-reset: line;
+	}
+
+	.code-content.with-line-numbers :global(:is(.astro-code, .shiki) .line::before) {
+		display: inline-block;
+		width: 1rem;
+		margin-inline-end: 1rem;
+		color: currentColor;
+		text-align: end;
+		content: counter(line);
+		opacity: 0.25;
+		user-select: none;
+	}
+</style>

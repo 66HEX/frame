@@ -8,6 +8,7 @@ yarn.lock
 .astro/
 dist
 build
+.astro
 .svelte-kit
 .turbo
 .wrangler

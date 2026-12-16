@@ -21,26 +21,67 @@ on:
       - master
 permissions:
   contents: read
+env:
+  CARGO_INCREMENTAL: 0
 concurrency:
   group: ci-${{ inputs.native_media_runner && inputs.native_media_runner != 'full' && inputs.native_media_runner || github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  cargo_xtask_ci:
+  changes:
     if: (inputs.native_media_runner || 'full') == 'full'
-    name: cargo xtask ci
+    name: changes
     runs-on: ubuntu-22.04
+    outputs:
+      native: ${{ steps.detect.outputs.native }}
+      workflows: ${{ steps.detect.outputs.workflows }}
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        fetch-depth: 2
+        persist-credentials: false
+    - name: ci::detect_changes
+      id: detect
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    timeout-minutes: 5
+  cargo_xtask_ci:
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full'
+    name: cargo xtask ci
+    runs-on: ubuntu-22.04
+    steps:
+    - name: ci::skip_native_notice
+      if: needs.changes.outputs.native != 'true' && needs.changes.outputs.workflows != 'true'
+      run: echo 'Skipping native Rust and media checks (no native/workflow changes).'
+    - name: steps::checkout_repo
+      if: needs.changes.outputs.native == 'true' || needs.changes.outputs.workflows == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
         persist-credentials: false
     - name: steps::setup_rust
+      if: needs.changes.outputs.native == 'true' || needs.changes.outputs.workflows == 'true'
       shell: bash
       run: |
         rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
         rustup default 1.95.0
         test "$(rustc --version | awk '{print $2}')" = "1.95.0"
+    - name: security::validate_workflow_syntax
+      if: needs.changes.outputs.native == 'true' || needs.changes.outputs.workflows == 'true'
+      run: |
+        mkdir -p target/actionlint
+        curl --fail --location --proto '=https' --tlsv1.2 \
+          --output target/actionlint/actionlint.tar.gz \
+          https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+        echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  target/actionlint/actionlint.tar.gz' | sha256sum --check --strict
+        tar --extract --gzip --file target/actionlint/actionlint.tar.gz --directory target/actionlint actionlint
+        target/actionlint/actionlint -color
+    - name: ci::check_workflows_only
+      if: needs.changes.outputs.native != 'true' && needs.changes.outputs.workflows == 'true'
+      run: cargo xtask workflows --check && git diff --check
     - name: steps::setup_linux
+      if: needs.changes.outputs.native == 'true'
       run: |
         ubuntu_archive='https://archive.ubuntu.com/ubuntu'
         if ! getent ahosts archive.ubuntu.com >/dev/null; then
@@ -50,50 +91,72 @@ jobs:
         sudo find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -E -i "s|mirror\+file:/etc/apt/apt-mirrors\.txt|${ubuntu_archive}/|g;s|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|${ubuntu_archive}|g" {} +
         sudo apt-get update
         sudo apt-get install -y clang desktop-file-utils libasound2-dev libdrm-dev libfontconfig1-dev libfreetype6-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+    - name: steps::restore_cargo_cache
+      id: cargo-cache
+      if: needs.changes.outputs.native == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-v1-linux-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
+        restore-keys: cargo-v1-linux-ci-${{ runner.os }}-${{ runner.arch }}-
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS')
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
-      if: runner.os == 'macOS'
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: ci::setup_media_sdk
+      if: needs.changes.outputs.native == 'true'
       run: python script/media-worker.py setup-ci
     - name: ci::save_sdk_cache
-      if: runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true'
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
         key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
     - name: ci::build_media_worker
+      if: needs.changes.outputs.native == 'true'
       run: cargo build --locked --package frame-media
     - name: ci::test_media_worker
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked --package frame-media
-    - name: ci::build_app_qa
-      run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
-    - name: ci::test_worker_packaging
-      env:
-        FRAME_TEST_QA_RELOCATION: '1'
-      run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
-    - name: security::validate_workflow_syntax
-      run: |
-        mkdir -p target/actionlint
-        curl --fail --location --proto '=https' --tlsv1.2 \
-          --output target/actionlint/actionlint.tar.gz \
-          https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-        echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  target/actionlint/actionlint.tar.gz' | sha256sum --check --strict
-        tar --extract --gzip --file target/actionlint/actionlint.tar.gz --directory target/actionlint actionlint
-        target/actionlint/actionlint -color
     - name: security::install_cargo_deny
-      run: cargo install cargo-deny --version 0.20.2 --locked
-    - name: security::cargo_deny
-      run: cargo deny check
-    - name: security::install_cargo_audit
-      run: cargo install cargo-audit --version 0.22.2 --locked
-    - name: security::cargo_audit
+      if: needs.changes.outputs.native == 'true'
       run: |
-        cargo audit --deny unmaintained --deny unsound --no-yanked \
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+          --output target/tools/cargo-deny.tar.gz \
+          https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz
+        echo '9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f  target/tools/cargo-deny.tar.gz' | sha256sum --check --strict
+        tar --extract --gzip --file target/tools/cargo-deny.tar.gz --directory target/tools \
+          --strip-components=1 cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny
+    - name: security::cargo_deny
+      if: needs.changes.outputs.native == 'true'
+      run: PATH="$PWD/target/tools:$PATH" cargo deny check
+    - name: security::install_cargo_audit
+      if: needs.changes.outputs.native == 'true'
+      run: |
+        mkdir -p target/tools
+        curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+          --output target/tools/cargo-audit.tgz \
+          https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.2/cargo-audit-x86_64-unknown-linux-musl-v0.22.2.tgz
+        echo '7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428  target/tools/cargo-audit.tgz' | sha256sum --check --strict
+        tar --extract --gzip --file target/tools/cargo-audit.tgz --directory target/tools \
+          --strip-components=1 cargo-audit-x86_64-unknown-linux-musl-v0.22.2/cargo-audit
+    - name: security::cargo_audit
+      if: needs.changes.outputs.native == 'true'
+      run: |
+        PATH="$PWD/target/tools:$PATH" cargo audit --deny unmaintained --deny unsound --no-yanked \
           --ignore RUSTSEC-2024-0384 \
           --ignore RUSTSEC-2024-0436 \
           --ignore RUSTSEC-2026-0192 \
@@ -105,22 +168,61 @@ jobs:
           --ignore RUSTSEC-2026-0372 \
           --ignore RUSTSEC-2026-0543
     - name: ci::run_documented_gate
+      if: needs.changes.outputs.native == 'true'
       run: cargo xtask ci
+    - name: steps::restore_ffmpeg_cache
+      id: ffmpeg-cache
+      if: needs.changes.outputs.native == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-9.0.2-600677a454476aca
     - name: ci::setup_ffmpeg
+      if: needs.changes.outputs.native == 'true'
       run: cargo xtask setup-ffmpeg
+    - name: steps::save_ffmpeg_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.ffmpeg-cache.outputs.cache-hit != 'true')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
     - name: ci::test_media_conversions
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
-    - name: ci::test_app
-      run: cargo test --locked -p frame-app --lib -- --test-threads=1
     - name: ci::test_conversion_runner
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
     - name: ci::test_frame_export
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
+    - name: ci::build_app_qa
+      if: needs.changes.outputs.native == 'true'
+      run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
+    - name: ci::test_worker_packaging
+      if: needs.changes.outputs.native == 'true'
+      env:
+        FRAME_TEST_QA_RELOCATION: '1'
+      run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
     - name: ci::test_app_package_pipeline
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1
+    - name: steps::prune_cargo_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true')
+      shell: bash
+      run: python script/ci-cargo-cache.py
+    - name: steps::save_cargo_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
     timeout-minutes: 150
   cargo_check_macos:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     name: cargo check macos
     runs-on: macos-15
     steps:
@@ -134,14 +236,29 @@ jobs:
         rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
         rustup default 1.95.0
         test "$(rustc --version | awk '{print $2}')" = "1.95.0"
+    - name: steps::restore_cargo_cache
+      id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-v1-macos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
+        restore-keys: cargo-v1-macos-${{ runner.os }}-${{ runner.arch }}-
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: ci::setup_media_sdk
       run: python script/media-worker.py setup-ci
     - name: ci::save_sdk_cache
@@ -154,26 +271,51 @@ jobs:
       run: cargo build --locked --package frame-media
     - name: ci::test_media_worker
       run: cargo test --locked --package frame-media
+    - name: ci::check_macos
+      run: cargo check --manifest-path frame-app/Cargo.toml --locked
+    - name: steps::restore_ffmpeg_cache
+      id: ffmpeg-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-9.0.2-600677a454476aca
+    - name: ci::setup_ffmpeg
+      run: cargo xtask setup-ffmpeg
+    - name: steps::save_ffmpeg_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+    - name: ci::test_media_conversions
+      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
+    - name: ci::test_app
+      run: cargo test --locked -p frame-app --lib
+    - name: ci::test_conversion_runner
+      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
+    - name: ci::test_frame_export
+      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
     - name: ci::build_app_qa
       run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
     - name: ci::test_worker_packaging
       env:
         FRAME_TEST_QA_RELOCATION: '1'
       run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
-    - name: ci::check_macos
-      run: cargo check --manifest-path frame-app/Cargo.toml --locked
-    - name: ci::setup_ffmpeg
-      run: cargo xtask setup-ffmpeg
-    - name: ci::test_media_conversions
-      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
-    - name: ci::test_app
-      run: cargo test --locked -p frame-app --lib -- --test-threads=1
-    - name: ci::test_conversion_runner
-      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
-    - name: ci::test_frame_export
-      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
     - name: ci::test_app_package_pipeline
       run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1
+    - name: steps::prune_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: python script/ci-cargo-cache.py
+    - name: steps::save_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
     - name: ci::upload_worker_crash_reports
       if: failure() && runner.os == 'macOS'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -185,70 +327,135 @@ jobs:
         if-no-files-found: warn
     timeout-minutes: 150
   cargo_check_windows:
+    needs: changes
     if: (inputs.native_media_runner || 'full') == 'full'
     name: cargo check windows
     runs-on: windows-2022
     steps:
+    - name: ci::skip_native_notice
+      if: needs.changes.outputs.native != 'true'
+      shell: pwsh
+      run: Write-Output 'Skipping Windows native checks (no native code changes).'
     - name: steps::checkout_repo
+      if: needs.changes.outputs.native == 'true'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
     - name: steps::setup_rust
+      if: needs.changes.outputs.native == 'true'
       shell: bash
       run: |
         rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
         rustup default 1.95.0
         test "$(rustc --version | awk '{print $2}')" = "1.95.0"
+    - name: steps::restore_cargo_cache
+      id: cargo-cache
+      if: needs.changes.outputs.native == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-v1-windows-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
+        restore-keys: cargo-v1-windows-${{ runner.os }}-${{ runner.arch }}-
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS')
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
-      if: runner.os == 'macOS'
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: ci::setup_media_sdk
+      if: needs.changes.outputs.native == 'true'
       run: python script/media-worker.py setup-ci
     - name: ci::save_sdk_cache
-      if: runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true'
+      if: (needs.changes.outputs.native == 'true') && (runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
         key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
     - name: ci::build_media_worker
+      if: needs.changes.outputs.native == 'true'
       run: cargo build --locked --package frame-media
     - name: ci::test_media_worker
+      if: needs.changes.outputs.native == 'true'
       run: cargo test --locked --package frame-media
+    - name: ci::check_windows
+      if: needs.changes.outputs.native == 'true'
+      run: cargo check --manifest-path frame-app/Cargo.toml --locked
+    - name: steps::restore_ffmpeg_cache
+      id: ffmpeg-cache
+      if: needs.changes.outputs.native == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-9.0.2-600677a454476aca
+    - name: ci::setup_ffmpeg
+      if: needs.changes.outputs.native == 'true'
+      run: cargo xtask setup-ffmpeg
+    - name: steps::save_ffmpeg_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.ffmpeg-cache.outputs.cache-hit != 'true')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+    - name: ci::test_media_conversions
+      if: needs.changes.outputs.native == 'true'
+      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
+    - name: ci::test_app
+      if: needs.changes.outputs.native == 'true'
+      run: cargo test --locked -p frame-app --lib
+    - name: ci::test_conversion_runner
+      if: needs.changes.outputs.native == 'true'
+      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
+    - name: ci::test_frame_export
+      if: needs.changes.outputs.native == 'true'
+      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
     - name: ci::build_app_qa
+      if: needs.changes.outputs.native == 'true'
       run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
     - name: ci::test_worker_packaging
+      if: needs.changes.outputs.native == 'true'
       env:
         FRAME_TEST_QA_RELOCATION: '1'
       run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
-    - name: ci::check_windows
-      run: cargo check --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --locked
+    - name: ci::test_app_package_pipeline
+      if: needs.changes.outputs.native == 'true'
+      run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1
     - name: ci::build_windows_release
+      if: needs.changes.outputs.native == 'true'
       run: cargo build --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked
     - name: ci::verify_windows_gui_subsystem
+      if: needs.changes.outputs.native == 'true'
       shell: pwsh
       run: ./script/check-windows-subsystem.ps1 -Path ./target/x86_64-pc-windows-msvc/release/frame.exe
     - name: ci::test_windows_process_launch
-      run: 'cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --locked --lib process_launch::windows_tests:: -- --test-threads=1'
-    - name: ci::setup_ffmpeg
-      run: cargo xtask setup-ffmpeg
-    - name: ci::test_media_conversions
-      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
-    - name: ci::test_app
-      run: cargo test --locked -p frame-app --lib -- --test-threads=1
-    - name: ci::test_conversion_runner
-      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
-    - name: ci::test_frame_export
-      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
-    - name: ci::test_app_package_pipeline
-      run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1
+      if: needs.changes.outputs.native == 'true'
+      run: 'cargo test --manifest-path frame-app/Cargo.toml --target x86_64-pc-windows-msvc --release --config profile.release.lto=false --config profile.release.codegen-units=16 --locked --lib process_launch::windows_tests:: -- --test-threads=1'
+    - name: steps::prune_cargo_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true')
+      shell: bash
+      run: python script/ci-cargo-cache.py
+    - name: steps::save_cargo_cache
+      if: (needs.changes.outputs.native == 'true') && (github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true')
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
     timeout-minutes: 150
   media_other_architectures:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -276,14 +483,29 @@ jobs:
         sudo find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -E -i "s|mirror\+file:/etc/apt/apt-mirrors\.txt|${ubuntu_archive}/|g;s|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|${ubuntu_archive}|g" {} +
         sudo apt-get update
         sudo apt-get install -y clang desktop-file-utils libasound2-dev libdrm-dev libfontconfig1-dev libfreetype6-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+    - name: steps::restore_cargo_cache
+      id: cargo-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-v1-other-${{ matrix.os }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'vendor/gpui-ce/Cargo.toml', 'vendor/gpui-ce/Cargo.lock', 'vendor/gpui-ce/crates/**') }}
+        restore-keys: cargo-v1-other-${{ matrix.os }}-${{ runner.os }}-${{ runner.arch }}-
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: ci::setup_media_sdk
       run: python script/media-worker.py setup-ci
     - name: ci::save_sdk_cache
@@ -296,24 +518,49 @@ jobs:
       run: cargo build --locked --package frame-media
     - name: ci::test_media_worker
       run: cargo test --locked --package frame-media
+    - name: steps::restore_ffmpeg_cache
+      id: ffmpeg-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-9.0.2-600677a454476aca
+    - name: ci::setup_ffmpeg
+      run: cargo xtask setup-ffmpeg
+    - name: steps::save_ffmpeg_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frame-app/resources/binaries
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+    - name: ci::test_media_conversions
+      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
+    - name: ci::test_app
+      run: cargo test --locked -p frame-app --lib
+    - name: ci::test_conversion_runner
+      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
+    - name: ci::test_frame_export
+      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
     - name: ci::build_app_qa
       run: cargo build --locked --package frame-app --features qa-harness --bin frame-qa
     - name: ci::test_worker_packaging
       env:
         FRAME_TEST_QA_RELOCATION: '1'
       run: python -B -m unittest discover -s script/tests -p test_media_worker.py -v
-    - name: ci::setup_ffmpeg
-      run: cargo xtask setup-ffmpeg
-    - name: ci::test_media_conversions
-      run: cargo test --locked -p frame-core --test media_integration -- --ignored --test-threads=1
-    - name: ci::test_app
-      run: cargo test --locked -p frame-app --lib -- --test-threads=1
-    - name: ci::test_conversion_runner
-      run: cargo test --locked -p frame-app --lib conversion_runner -- --ignored --test-threads=1
-    - name: ci::test_frame_export
-      run: cargo test --locked -p frame-app --lib frame_export -- --ignored --test-threads=1
     - name: ci::test_app_package_pipeline
       run: cargo test --locked -p frame-app --features qa-harness --test qa_harness -- --include-ignored --test-threads=1
+    - name: steps::prune_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: python script/ci-cargo-cache.py
+    - name: steps::save_cargo_cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
     - name: ci::upload_worker_crash_reports
       if: failure() && runner.os == 'macOS'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -349,14 +596,19 @@ jobs:
         sudo find /etc/apt -maxdepth 2 -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -E -i "s|mirror\+file:/etc/apt/apt-mirrors\.txt|${ubuntu_archive}/|g;s|https?://(azure\.)?archive\.ubuntu\.com/ubuntu|${ubuntu_archive}|g" {} +
         sudo apt-get update
         sudo apt-get install -y clang desktop-file-utils libasound2-dev libdrm-dev libfontconfig1-dev libfreetype6-dev libx11-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
     - name: ci::setup_media_sdk
       run: python script/media-worker.py setup-ci
     - name: ci::save_sdk_cache
@@ -384,7 +636,8 @@ jobs:
         if-no-files-found: warn
     timeout-minutes: 150
   flathub_package:
-    if: (inputs.native_media_runner || 'full') == 'full'
+    needs: changes
+    if: (inputs.native_media_runner || 'full') == 'full' && needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:

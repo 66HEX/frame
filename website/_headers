@@ -10,3 +10,8 @@
 /docs/og/*
   Content-Type: image/png
   Cache-Control: public, max-age=3600
+
+/docs/raw/*
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: public, max-age=3600
+  X-Robots-Tag: noindex

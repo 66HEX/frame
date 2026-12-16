@@ -194,20 +194,44 @@ jobs:
           --require-hashes \
           --target target/dmgbuild \
           --requirement packaging/macos/dmgbuild-requirements.txt
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
+    - name: steps::restore_cargo_bundle_cache
+      id: cargo-bundle-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: cargo-bundle-${{ runner.os }}-${{ runner.arch }}-0.11.0
     - name: steps::install_cargo_bundle
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
       run: cargo install cargo-bundle --version 0.11.0 --locked
+    - name: steps::save_cargo_bundle_cache
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: ${{ steps.cargo-bundle-cache.outputs.cache-primary-key }}
     - name: ./script/bundle-mac
       env:
         PYTHONPATH: target/dmgbuild
       run: ./script/bundle-mac x86_64-apple-darwin
+    - name: ci::save_sdk_cache
+      if: runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/media-sdk/archives
+        key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
     - name: run_bundling::upload_artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -249,20 +273,44 @@ jobs:
           --require-hashes \
           --target target/dmgbuild \
           --requirement packaging/macos/dmgbuild-requirements.txt
+    - name: steps::media_sdk_cache_key
+      id: sdk-cache-key
+      if: runner.os == 'macOS'
+      shell: bash
+      run: echo "os_major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
     - name: steps::restore_sdk_cache
       id: sdk-cache
       if: runner.os == 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/media-sdk/archives
-        key: libav-macos-${{ runner.arch }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
-        restore-keys: libav-macos-${{ runner.arch }}-
+        key: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-${{ hashFiles('packaging/media/**', 'script/media-worker.py') }}
+        restore-keys: libav-macos-${{ runner.arch }}-os${{ steps.sdk-cache-key.outputs.os_major }}-
+    - name: steps::restore_cargo_bundle_cache
+      id: cargo-bundle-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: cargo-bundle-${{ runner.os }}-${{ runner.arch }}-0.11.0
     - name: steps::install_cargo_bundle
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
       run: cargo install cargo-bundle --version 0.11.0 --locked
+    - name: steps::save_cargo_bundle_cache
+      if: steps.cargo-bundle-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/cargo-bundle
+        key: ${{ steps.cargo-bundle-cache.outputs.cache-primary-key }}
     - name: ./script/bundle-mac
       env:
         PYTHONPATH: target/dmgbuild
       run: ./script/bundle-mac aarch64-apple-darwin
+    - name: ci::save_sdk_cache
+      if: runner.os == 'macOS' && steps.sdk-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/media-sdk/archives
+        key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
     - name: run_bundling::upload_artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

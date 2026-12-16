@@ -1,0 +1,67 @@
+---
+import LandingLayout from '../layouts/LandingLayout.astro';
+import HeroSection from '../components/landing/HeroSection.astro';
+import PreviewSection from '../components/landing/PreviewSection.astro';
+import WorkflowSection from '../components/landing/WorkflowSection.astro';
+import DetailsSection from '../components/landing/DetailsSection.astro';
+import LocalSection from '../components/landing/LocalSection.astro';
+import DownloadSection from '../components/landing/DownloadSection.astro';
+import FaqSection from '../components/landing/FaqSection.astro';
+import { siteConfig } from '$lib/site/site';
+
+const siteOrigin = new URL(siteConfig.url).origin;
+const canonicalUrl = new URL('/', siteOrigin).href;
+const homeTitle = 'Frame — Every format. One workspace.';
+const homeDescription = siteConfig.description;
+const homeKeywords = siteConfig.keywords.join(', ');
+const sharedOgImage = new URL(siteConfig.ogImage, siteOrigin).href;
+const homeStructuredData = JSON.stringify({
+	'@context': 'https://schema.org',
+	'@type': 'SoftwareApplication',
+	name: siteConfig.name,
+	alternateName: siteConfig.shortName,
+	url: canonicalUrl,
+	applicationCategory: 'MultimediaApplication',
+	operatingSystem: 'macOS, Windows, Linux',
+	description: homeDescription,
+	image: sharedOgImage,
+	offers: {
+		'@type': 'Offer',
+		price: '0',
+		priceCurrency: 'USD'
+	},
+	provider: {
+		'@type': 'Person',
+		name: siteConfig.author
+	}
+});
+---
+
+<LandingLayout>
+	<Fragment slot="head">
+		<title>{homeTitle}</title>
+		<meta name="description" content={homeDescription} />
+		<meta name="keywords" content={homeKeywords} />
+		<meta name="author" content={siteConfig.author} />
+		<link rel="canonical" href={canonicalUrl} />
+		<meta property="og:title" content={homeTitle} />
+		<meta property="og:description" content={homeDescription} />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={canonicalUrl} />
+		<meta property="og:image" content={sharedOgImage} />
+		<meta property="og:image:alt" content={`${siteConfig.name} logomark`} />
+		<meta property="og:image:type" content="image/png" />
+		<meta name="twitter:title" content={homeTitle} />
+		<meta name="twitter:description" content={homeDescription} />
+		<meta name="twitter:image" content={sharedOgImage} />
+		<script is:inline type="application/ld+json" set:html={homeStructuredData} />
+	</Fragment>
+
+	<HeroSection />
+	<PreviewSection />
+	<WorkflowSection />
+	<DetailsSection />
+	<LocalSection />
+	<DownloadSection />
+	<FaqSection />
+</LandingLayout>

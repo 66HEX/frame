@@ -1,0 +1,14 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'h1'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<h1
+	{...rest}
+	class={cn('font-heading text-title-4 font-semibold text-balance text-foreground', className)}
+>
+	<slot />
+</h1>

@@ -1,0 +1,22 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"singleQuote": true,
+	"trailingComma": "none",
+	"printWidth": 100,
+	"astro": true,
+	"svelte": true,
+	"sortTailwindcss": {
+		"stylesheet": "./src/lib/site/theme.css",
+		"functions": ["cn", "clsx", "cva", "tv"],
+		"attributes": ["activeClass", "arrowClasses", "iconClass", "scrollbarXClasses", "viewportClass"]
+	},
+	"ignorePatterns": [
+		".astro/**",
+		".wrangler/**",
+		"dist/**",
+		"pnpm-lock.yaml",
+		"**/NOTICE.md",
+		"src/lib/icons/nucleo-copyright-notice.html"
+	]
+}

@@ -12,8 +12,26 @@ https://nucleoapp.com/
 </script>
 
 <IconRoot {...props}>
-	<line x1="2.75" y1="9" x2="15.25" y2="9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" data-color="color-2">
+	<line
+		x1="2.75"
+		y1="9"
+		x2="15.25"
+		y2="9"
+		fill="none"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+		data-color="color-2"
+	>
 	</line>
-	<polyline points="7 13.25 2.75 9 7 4.75" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+	<polyline
+		points="7 13.25 2.75 9 7 4.75"
+		fill="none"
+		stroke="currentColor"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		stroke-width="1.5"
+	>
 	</polyline>
 </IconRoot>

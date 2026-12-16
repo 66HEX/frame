@@ -1,0 +1,13 @@
+---
+import DocsScreenshotIsland from '$lib/features/docs/DocsScreenshot.svelte';
+
+interface Props {
+	scene: string;
+	alt: string;
+	caption: string;
+}
+
+const props = Astro.props;
+---
+
+<DocsScreenshotIsland client:visible {...props} />

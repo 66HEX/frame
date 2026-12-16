@@ -1,0 +1,12 @@
+---
+import Separator from '$lib/components/ui/separator/separator.svelte';
+import { cn } from '$lib/utils';
+
+interface Props {
+	class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<Separator class={cn('my-12', className)} />

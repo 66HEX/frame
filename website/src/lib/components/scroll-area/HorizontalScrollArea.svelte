@@ -29,5 +29,7 @@
 		className
 	)}
 >
-	{@render children()}
+	<div class="w-max min-w-full">
+		{@render children()}
+	</div>
 </ScrollArea>

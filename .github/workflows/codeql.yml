@@ -22,14 +22,25 @@ jobs:
     - name: steps::checkout_repo
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        fetch-depth: 2
         persist-credentials: false
+    - name: security::detect_changes
+      id: changes
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: security::skip_codeql_notice
+      if: steps.changes.outputs.codeql_rust != 'true'
+      run: echo 'Skipping CodeQL Rust scan (no Rust changes).'
     - name: security::initialize_codeql
+      if: steps.changes.outputs.codeql_rust == 'true'
       uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         languages: rust
         build-mode: none
         queries: security-extended
     - name: security::analyze_code
+      if: steps.changes.outputs.codeql_rust == 'true'
       uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         category: /language:rust
@@ -42,7 +53,17 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+        fetch-depth: 2
+    - name: security::detect_changes
+      id: changes
+      env:
+        CI_BEFORE_SHA: ${{ github.event.before }}
+      run: python3 script/ci-changes.py --github-output
+    - name: security::skip_codeql_website_notice
+      if: steps.changes.outputs.codeql_website != 'true'
+      run: echo 'Skipping CodeQL website scan (no website changes).'
     - name: security::initialize_codeql_website
+      if: steps.changes.outputs.codeql_website == 'true'
       uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         languages: javascript-typescript
@@ -52,6 +73,7 @@ jobs:
           paths:
             - website
     - name: security::analyze_website
+      if: steps.changes.outputs.codeql_website == 'true'
       uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         category: /language:javascript-typescript/website

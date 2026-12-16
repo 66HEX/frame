@@ -1,0 +1,14 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'ul'>;
+const { class: className, ...rest } = Astro.props;
+---
+
+<ul
+	{...rest}
+	class={cn('mt-4 max-w-prose list-disc space-y-2 ps-5 marker:text-muted-foreground/70', className)}
+>
+	<slot />
+</ul>

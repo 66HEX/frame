@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { fromAction } from 'svelte/attachments';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { cn } from '$lib/utils';
-	import { page } from '$app/state';
 	import { ChevronDownIcon, TableOfContentsIcon } from '$lib/icons';
 	import { Popover } from 'bits-ui';
 	import { ScrollArea } from '$lib/components/ui/scroll-area';
@@ -30,6 +30,7 @@
 		groupTitle: string;
 		scrollContainerId?: string;
 		headings?: ContentTocHeading[];
+		pathname?: string;
 	};
 
 	const props = $props();
@@ -79,7 +80,18 @@
 	let pulsingDotIds = $state<string[]>([]);
 	const linksWrapperId = 'toc-links-wrapper';
 
-	const currentPath = $derived(page.url.pathname);
+	let activeLocation = $state(
+		typeof window !== 'undefined' ? window.location.pathname : ((props as Props).pathname ?? '')
+	);
+	const currentPath = $derived((props as Props).pathname ?? activeLocation);
+
+	onMount(() => {
+		const updatePath = () => {
+			activeLocation = window.location.pathname;
+		};
+		document.addEventListener('astro:page-load', updatePath);
+		return () => document.removeEventListener('astro:page-load', updatePath);
+	});
 
 	function getScrollContainer() {
 		if (typeof document === 'undefined') return window;

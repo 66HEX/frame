@@ -1,4 +1,3 @@
-import type { IconComponent } from '$lib/icons';
 import type { DeepPartial, SectionUiConfig } from '$lib/site/content-ui';
 
 export type ContentData =
@@ -9,7 +8,7 @@ export type ContentData =
 	| ContentData[]
 	| { [key: string]: ContentData };
 
-/** Shared by Markdown frontmatter and a Svelte page's module-level metadata export. */
+/** Shared by Markdown frontmatter across content collections and registry checks. */
 export type ContentFrontmatter = {
 	title?: string;
 	description?: string;
@@ -30,7 +29,7 @@ export type ContentFrontmatter = {
 export type ContentSectionConfig = {
 	id: string;
 	label: string;
-	icon: IconComponent;
+	iconName: string;
 	layout: 'article' | 'workspace';
 	ui?: DeepPartial<SectionUiConfig>;
 };

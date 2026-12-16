@@ -1,0 +1,19 @@
+---
+import Section from './Section.astro';
+import SectionHeader from './SectionHeader.astro';
+import OutputDetails from './OutputDetails.astro';
+---
+
+<Section aria-labelledby="details-title" divided>
+	<SectionHeader
+		id="details-title"
+		description="A format is only the beginning. Choose what your output keeps, how it sounds, and which information comes along."
+	>
+		<Fragment slot="title">
+			Every detail.
+			<br />
+			Still in your hands.
+		</Fragment>
+	</SectionHeader>
+	<OutputDetails />
+</Section>

@@ -57,10 +57,30 @@ def fetch_sdk(target):
     return destination
 
 
+BREW_FORMULAE = (
+    "autoconf",
+    "autoconf-archive",
+    "automake",
+    "libtool",
+    "nasm",
+    "ninja",
+    "pkgconf",
+)
+
+
 def mac_sdk(target):
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        subprocess.run(["brew", "install", "autoconf", "autoconf-archive", "automake",
-                        "libtool", "nasm", "ninja", "pkgconf"], check=True)
+        installed = set(
+            subprocess.check_output(["brew", "list", "--formula", "-1"], text=True).split()
+        )
+        missing = [formula for formula in BREW_FORMULAE if formula not in installed]
+        if missing:
+            env = dict(
+                os.environ,
+                HOMEBREW_NO_AUTO_UPDATE="1",
+                HOMEBREW_NO_INSTALL_CLEANUP="1",
+            )
+            subprocess.run(["brew", "install", *missing], check=True, env=env)
     version = json.loads((PORTS / "vcpkg.json").read_text())["builtin-baseline"]
     checkout = CACHE / f"vcpkg-{version}"
     if not checkout.exists():

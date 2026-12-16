@@ -158,7 +158,9 @@ export class MediaLightbox {
 				);
 				for (const layer of [this.#options.elements().overlay, this.#options.elements().content]) {
 					if (layer) {
-						this.#animations.push(layer.animate([{ opacity }, { opacity: nextOpen ? 1 : 0 }], timing));
+						this.#animations.push(
+							layer.animate([{ opacity }, { opacity: nextOpen ? 1 : 0 }], timing)
+						);
 					}
 				}
 				await Promise.allSettled(this.#animations.map((animation) => animation.finished));

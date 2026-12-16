@@ -1,0 +1,18 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { cn } from '$lib/utils';
+
+type Props = HTMLAttributes<'a'>;
+
+const { class: className, ...props } = Astro.props;
+---
+
+<a
+	class={cn(
+		'inline-flex min-h-10 items-center gap-2 text-small text-muted-foreground transition-colors hover:text-foreground',
+		className
+	)}
+	{...props}
+>
+	<slot />
+</a>

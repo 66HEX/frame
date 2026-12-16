@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import * as Sidebar from '$lib/components/ui/sidebar';
 
 	type NavigationItem = {
@@ -33,11 +32,7 @@
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton tooltipContent={item.title} isActive={item.isActive ?? false}>
 								{#snippet child({ props })}
-									<a
-										href={resolve(item.url.slice(1) as `${string}/${string}`)}
-										aria-current={item.isActive ? 'page' : undefined}
-										{...props}
-									>
+									<a href={item.url} aria-current={item.isActive ? 'page' : undefined} {...props}>
 										<span>{item.title}</span>
 									</a>
 								{/snippet}

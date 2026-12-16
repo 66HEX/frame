@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { Select as SelectPrimitive } from "bits-ui";
+	import { Select as SelectPrimitive } from 'bits-ui';
+	import { usePortalTo } from '$lib/stores/portal-target.svelte';
 
-	let { ...restProps }: SelectPrimitive.PortalProps = $props();
+	let { to, ...restProps }: SelectPrimitive.PortalProps = $props();
+	const resolvedTo = usePortalTo(() => to);
 </script>
 
-<SelectPrimitive.Portal {...restProps} />
+<SelectPrimitive.Portal to={resolvedTo()} {...restProps} />

@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { ActionTooltip } from '$lib/components/action-tooltip';
 	import { IconTransition } from '$lib/components/icon-transition';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { keyboardShortcuts, matchesKeyboardShortcut } from '$lib/site/keyboard-shortcuts';
 	import { contentUiDefaults } from '$lib/site/content-ui';
@@ -92,11 +93,13 @@
 {/snippet}
 
 {#if showTooltip}
-	<ActionTooltip content={tooltipLabel} shortcut={keyboardShortcuts.theme.display} side="left">
-		{#snippet trigger({ props })}
-			{@render themeButton(props)}
-		{/snippet}
-	</ActionTooltip>
+	<Tooltip.Provider delayDuration={350} skipDelayDuration={100}>
+		<ActionTooltip content={tooltipLabel} shortcut={keyboardShortcuts.theme.display} side="left">
+			{#snippet trigger({ props })}
+				{@render themeButton(props)}
+			{/snippet}
+		</ActionTooltip>
+	</Tooltip.Provider>
 {:else}
 	{@render themeButton()}
 {/if}
