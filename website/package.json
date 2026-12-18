@@ -36,7 +36,7 @@
 		"bits-ui": "^2.21.0",
 		"github-slugger": "^2.0.0",
 		"oxfmt": "^0.80.0",
-		"oxlint": "^1.95.0",
+		"oxlint": "^1.96.0",
 		"playwright-core": "1.65.1",
 		"rehype-slug": "^6.0.0",
 		"shadcn-svelte": "1.8.1",
