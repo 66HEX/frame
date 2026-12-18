@@ -33,7 +33,7 @@
 		"@types/node": "^26.6.6",
 		"@types/unist": "^3.0.3",
 		"astro": "^7.4.13",
-		"bits-ui": "^2.21.0",
+		"bits-ui": "^2.22.0",
 		"github-slugger": "^2.0.0",
 		"oxfmt": "^0.80.0",
 		"oxlint": "^1.95.0",
