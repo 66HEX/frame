@@ -16,7 +16,7 @@
 		"prepare": "astro sync"
 	},
 	"dependencies": {
-		"@takumi-rs/image-response": "2.21.0",
+		"@takumi-rs/image-response": "2.22.1",
 		"clsx": "^2.1.1",
 		"pixi.js": "8.23.0",
 		"tailwind-merge": "^3.7.1",
