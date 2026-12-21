@@ -75,7 +75,7 @@ jobs:
         fi
     - name: steps::install_nix
       if: steps.token.outputs.configured == 'true'
-      uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       with:
         install_url: https://releases.nixos.org/nix/nix-2.35.6/install
         extra_nix_config: |
@@ -317,7 +317,7 @@ jobs:
       NIXPKGS_PACKAGE: frame-media-converter
     steps:
     - name: steps::install_nix
-      uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       with:
         install_url: https://releases.nixos.org/nix/nix-2.35.6/install
         extra_nix_config: |
