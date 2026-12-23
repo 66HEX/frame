@@ -137,3 +137,41 @@ fn settings_drawer_escape_closes_the_nested_select_before_the_drawer() {
     assert!(!root.read_with(cx, |root, _| root.settings_ui.is_open));
     assert_eq!(focus(cx), trigger);
 }
+
+#[test]
+fn settings_shortcut_toggles_drawer_and_restores_focus() {
+    for (fixture, label) in [
+        (VisualFixture::WorkspaceEmpty, "Open file"),
+        (VisualFixture::SettingsVideo, "Settings"),
+    ] {
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(&mut app, fixture, ScalePreset::Percent100);
+        cx.update(|window, _| window.set_a11y_forced(true));
+        press(cx, "secondary-,");
+        assert!(root.read_with(cx, |root, _| root.settings_ui.is_open));
+        assert_eq!(
+            keyboard_tests::focused_node(cx)["aria"]["label"],
+            "Close settings"
+        );
+        click(cx, "app-settings-theme");
+        assert!(root.read_with(cx, |root, _| root.settings_ui.theme_popover.is_open()));
+        press(cx, "secondary-,");
+        assert!(!root.read_with(cx, |root, _| root.settings_ui.is_open));
+        assert_eq!(keyboard_tests::focused_node(cx)["aria"]["label"], label);
+        press(cx, "secondary-,");
+        assert!(root.read_with(cx, |root, _| root.settings_ui.is_open));
+    }
+}
+
+#[test]
+fn settings_shortcut_does_not_open_behind_update_dialog() {
+    let mut app = TestAppContext::single();
+    let (root, cx) = test_window(
+        &mut app,
+        VisualFixture::UpdateAvailable,
+        ScalePreset::Percent100,
+    );
+    press(cx, "secondary-,");
+    assert!(root.read_with(cx, |root, _| root.update_ui.dialog_open));
+    assert!(!root.read_with(cx, |root, _| root.settings_ui.is_open));
+}
