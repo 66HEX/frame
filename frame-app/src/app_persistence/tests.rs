@@ -141,7 +141,7 @@ fn save_round_trips_max_concurrency_and_custom_presets() {
         appearance: AppearanceSettings {
             ui_scale: ScalePreset::Percent125,
             color_theme: ColorTheme::Light,
-            language: Locale::Russian,
+            language: Language::Fixed(crate::appearance::Locale::Russian),
         },
         max_concurrency: 4,
         default_output_directory: Some(PathBuf::from("/tmp/frame-output")),
@@ -300,7 +300,7 @@ fn language_defaults_without_resetting_other_settings() {
         let settings = serde_json::from_str::<PersistedAppSettings>(&json)
             .unwrap()
             .into_app_settings();
-        assert_eq!(settings.appearance.language, Locale::English);
+        assert_eq!(settings.appearance.language, Language::default());
         assert_eq!(settings.appearance.ui_scale, ScalePreset::Percent125);
         assert_eq!(settings.max_concurrency, 5);
     }

@@ -137,3 +137,51 @@ fn settings_drawer_escape_closes_the_nested_select_before_the_drawer() {
     assert!(!root.read_with(cx, |root, _| root.settings_ui.is_open));
     assert_eq!(focus(cx), trigger);
 }
+
+#[cfg(feature = "localization-preview")]
+#[test]
+fn settings_drawer_language_updates_accessible_names_and_restores_focus() {
+    use crate::appearance::{Language, Locale};
+    let mut app = TestAppContext::single();
+    let (root, cx) = test_window(
+        &mut app,
+        VisualFixture::AppSettings,
+        ScalePreset::Percent100,
+    );
+    cx.update(|window, _| window.set_a11y_forced(true));
+    click(cx, "app-settings-language");
+    press(cx, "end");
+    press(cx, "enter");
+    assert_eq!(
+        root.read_with(cx, |root, _| root.appearance.language),
+        Language::Fixed(Locale::Russian)
+    );
+    assert_eq!(keyboard_tests::focused_node(cx)["aria"]["label"], "Язык");
+    press(cx, "enter");
+    press(cx, "home");
+    assert_eq!(
+        keyboard_tests::focused_node(cx)["aria"]["label"],
+        "Системный"
+    );
+    press(cx, "escape");
+    assert!(root.read_with(cx, |root, _| root.settings_ui.is_open));
+    assert_eq!(keyboard_tests::focused_node(cx)["aria"]["label"], "Язык");
+    click(cx, "app-settings-language");
+    click(cx, "app-settings-language-option-en");
+    assert_eq!(
+        keyboard_tests::focused_node(cx)["aria"]["label"],
+        "Language"
+    );
+}
+
+#[cfg(not(feature = "localization-preview"))]
+#[test]
+fn settings_drawer_hides_language_without_preview() {
+    let mut app = TestAppContext::single();
+    let (_, cx) = test_window(
+        &mut app,
+        VisualFixture::AppSettings,
+        ScalePreset::Percent100,
+    );
+    assert!(cx.debug_bounds("app-settings-language").is_none());
+}

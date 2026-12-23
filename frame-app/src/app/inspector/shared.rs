@@ -7,7 +7,7 @@ use gpui::div;
 use gpui::prelude::{IntoElement, ParentElement, Styled};
 
 pub(in crate::app) fn settings_field_label(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     frame_label(theme::ui_text(label), palette)

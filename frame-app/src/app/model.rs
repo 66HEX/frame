@@ -21,6 +21,8 @@ pub fn active_view_from_env_value(value: Option<&str>) -> ActiveView {
 pub enum VisualFixture {
     AppSettings,
     AppSettingsThemeOpen,
+    #[cfg(feature = "localization-preview")]
+    AppSettingsLanguageOpen,
     AppSettingsUiOpen,
     LogsActive,
     PreviewCrop,
@@ -61,6 +63,8 @@ pub fn visual_fixture_from_env_value(value: Option<&str>) -> Option<VisualFixtur
     match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         Some("app-settings") => Some(VisualFixture::AppSettings),
         Some("app-settings-theme-open") => Some(VisualFixture::AppSettingsThemeOpen),
+        #[cfg(feature = "localization-preview")]
+        Some("app-settings-language-open") => Some(VisualFixture::AppSettingsLanguageOpen),
         Some("app-settings-ui-open") => Some(VisualFixture::AppSettingsUiOpen),
         Some("logs-active") => Some(VisualFixture::LogsActive),
         Some("preview-crop-options") => Some(VisualFixture::PreviewCropOptions),

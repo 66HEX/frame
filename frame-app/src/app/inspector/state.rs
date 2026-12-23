@@ -29,9 +29,13 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) appearance_error: Option<String>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_popover: PopoverState,
     pub(in crate::app) app_settings_scroll_handle: ScrollHandle,
     pub(in crate::app) theme_scroll_handle: ScrollHandle,
     pub(in crate::app) ui_scale_scroll_handle: ScrollHandle,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_scroll_handle: ScrollHandle,
     pub(in crate::app) audio_editor: Option<(String, u32)>,
     pub(in crate::app) custom_audio_rate: bool,
     pub(in crate::app) preset_name_draft: String,
@@ -53,9 +57,13 @@ impl Default for SettingsUiState {
             appearance_error: None,
             theme_popover: PopoverState::Hidden,
             ui_scale_popover: PopoverState::Hidden,
+            #[cfg(feature = "localization-preview")]
+            language_popover: PopoverState::Hidden,
             app_settings_scroll_handle: ScrollHandle::new(),
             theme_scroll_handle: ScrollHandle::new(),
             ui_scale_scroll_handle: ScrollHandle::new(),
+            #[cfg(feature = "localization-preview")]
+            language_scroll_handle: ScrollHandle::new(),
             audio_editor: None,
             custom_audio_rate: false,
             preset_name_draft: String::new(),

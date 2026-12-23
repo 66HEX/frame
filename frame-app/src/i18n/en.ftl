@@ -1,3 +1,6 @@
+appearance-language = Language
+appearance-language-system = System
+
 recovery-loading = Loading saved queue…
 recovery-checking = Checking the previous workspace.
 recovery-title = Restore prepared queue?

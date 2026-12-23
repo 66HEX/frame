@@ -1,4 +1,4 @@
-use crate::appearance::{AppearanceSettings, ColorTheme, Locale, ScalePreset};
+use crate::appearance::{AppearanceSettings, ColorTheme, Language, ScalePreset};
 use crate::settings::PresetDefinition;
 use directories::{BaseDirs, ProjectDirs};
 use frame_core::types::DEFAULT_MAX_CONCURRENCY;
@@ -329,7 +329,7 @@ impl PersistedAppSettings {
             appearance: AppearanceSettings {
                 ui_scale: ScalePreset::from_percent(self.ui_scale_percent).unwrap_or_default(),
                 color_theme: ColorTheme::from_persisted(self.color_theme.as_deref()),
-                language: Locale::from_persisted(self.language.as_deref()),
+                language: Language::from_persisted(self.language.as_deref()),
             },
             max_concurrency: valid_max_concurrency(self.max_concurrency),
             default_output_directory: self.default_output_directory,

@@ -1,3 +1,6 @@
+appearance-language = Язык
+appearance-language-system = Системный
+
 recovery-loading = Загрузка сохранённой очереди…
 recovery-checking = Проверяем предыдущий сеанс.
 recovery-title = Восстановить подготовленную очередь?

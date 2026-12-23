@@ -11,7 +11,6 @@ use crate::app::inspector::subtitles::state::{
 use crate::app::layout::CONTENT_PADDING;
 use crate::app::logs::view::logs_view;
 use crate::app::model::ActiveView;
-use crate::app::preferences::state::AppearancePopover;
 use crate::app::preview;
 use crate::app::preview::{
     PreviewEditToolbarFocus, PreviewEditToolbarFocuses, PreviewPanelProps,
@@ -524,12 +523,8 @@ impl Render for FrameRoot {
                         root.close_subtitle_popover();
                         cx.notify();
                     }
-                    if root.settings_ui.theme_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::Theme);
-                        cx.notify();
-                    }
-                    if root.settings_ui.ui_scale_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
+                    if let Some(popover) = root.active_appearance_popover() {
+                        root.close_app_settings_appearance_popover(popover);
                         cx.notify();
                     }
                 }),

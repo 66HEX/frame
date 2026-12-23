@@ -1,7 +1,58 @@
 use super::*;
+use strum::IntoEnumIterator;
 
 #[test]
-fn catalogs_resolve_every_label_without_fallback() {
+fn every_catalog_matches_the_typed_messages_without_fallback() {
+    for locale in Locale::iter() {
+        let bundle = locale.bundle().expect("valid catalog with unique keys");
+        let resource = FluentResource::try_new(locale.source().to_owned()).unwrap();
+        let mut keys = resource
+            .entries()
+            .filter_map(|entry| match entry {
+                fluent_syntax::ast::Entry::Message(message) => Some(message.id.name),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let mut expected = Message::iter().map(Message::id).collect::<Vec<_>>();
+        keys.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(keys, expected, "{locale:?}");
+        for message in Message::iter() {
+            assert!(
+                message
+                    .format(bundle)
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{locale:?}: {}",
+                message.id()
+            );
+        }
+    }
+}
+
+#[test]
+fn system_language_respects_priority_regions_and_manual_overrides() {
+    for (tags, expected) in [
+        (&["fr", "RU-ru", "en-US"][..], Locale::Russian),
+        (&["en_GB", "ru"], Locale::English),
+        (&["ru_RU.UTF-8"], Locale::Russian),
+        (&["rust", "fr", "C"], Locale::English),
+        (&[], Locale::English),
+    ] {
+        assert_eq!(
+            Language::System.resolve(|| Locale::preferred(tags)),
+            expected
+        );
+    }
+    for locale in Locale::iter() {
+        let fixed = Language::Fixed(locale);
+        assert_eq!(fixed.resolve(|| panic!("unexpected OS query")), locale);
+        assert_eq!(Language::from_persisted(Some(fixed.code())), fixed);
+    }
+    assert_eq!(Language::from_persisted(Some("system")), Language::System);
+}
+
+#[test]
+fn english_recovery_labels_preserve_original_copy() {
     let labels = [
         (Message::RecoveryLoading, "Loading saved queue…"),
         (
@@ -17,18 +68,8 @@ fn catalogs_resolve_every_label_without_fallback() {
         (Message::Continue, "Continue"),
         (Message::RecoveryClose, "Close recovery dialog"),
     ];
-    for locale in [Locale::English, Locale::Russian] {
-        assert_eq!(Locale::from_persisted(Some(locale.code())), locale);
-        let bundle = locale.bundle().expect("valid catalog with unique keys");
-        for (message, english) in labels {
-            let value = message
-                .format(bundle)
-                .unwrap_or_else(|| panic!("unresolved {}", message.id()));
-            assert!(!value.trim().is_empty());
-            if locale == Locale::English {
-                assert_eq!(value, english);
-            }
-        }
+    for (message, english) in labels {
+        assert_eq!(Locale::English.text(message), english);
     }
 }
 

@@ -72,7 +72,7 @@ struct RecoveryPresentation {
 
 impl FrameRoot {
     fn recovery_dialog_view(&self) -> Option<RecoveryView> {
-        let language = self.appearance.language;
+        let language = self.appearance.language.locale();
         if self.recovery_loading() {
             Some(RecoveryView {
                 title: language.text(Message::RecoveryLoading),
@@ -175,7 +175,7 @@ impl FrameRoot {
             }
             footer = footer.child(recovery_button(
                 *action,
-                self.appearance.language,
+                self.appearance.language.locale(),
                 &focus,
                 enabled,
                 palette,
@@ -214,7 +214,7 @@ impl FrameRoot {
             panel = panel.child(
                 frame_dialog_close_button(
                     "recovery-close",
-                    &self.appearance.language.text(close_label),
+                    &self.appearance.language.locale().text(close_label),
                     open,
                     &close,
                     palette,

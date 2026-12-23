@@ -39,11 +39,17 @@ pub(in crate::app) struct AppSettingsDrawerProps<'a> {
     pub(in crate::app) appearance_error: Option<&'a str>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_popover: PopoverState,
     pub(in crate::app) scroll_handle: &'a ScrollHandle,
     pub(in crate::app) theme_scroll_handle: &'a ScrollHandle,
     pub(in crate::app) ui_scale_scroll_handle: &'a ScrollHandle,
-    pub(in crate::app) theme_focuses: AppSettingsSelectFocuses<'a>,
-    pub(in crate::app) ui_scale_focuses: AppSettingsSelectFocuses<'a>,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_scroll_handle: &'a ScrollHandle,
+    pub(in crate::app) theme_focuses: &'a AppSettingsSelectFocuses,
+    pub(in crate::app) ui_scale_focuses: &'a AppSettingsSelectFocuses,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_focuses: &'a AppSettingsSelectFocuses,
     pub(in crate::app) preset_audio: PresetAudioControl<'a>,
     pub(in crate::app) auto_update_check: bool,
     pub(in crate::app) update_status: &'a UpdateStatus,
@@ -68,11 +74,10 @@ pub(in crate::app) struct PresetAudioControl<'a> {
     pub(in crate::app) error: Option<&'a str>,
 }
 
-#[derive(Clone, Copy)]
-pub(in crate::app) struct AppSettingsSelectFocuses<'a> {
-    pub(in crate::app) trigger: &'a FocusHandle,
-    pub(in crate::app) panel: &'a FocusHandle,
-    pub(in crate::app) options: &'a [FocusHandle],
+pub(in crate::app) struct AppSettingsSelectFocuses {
+    pub(in crate::app) trigger: FocusHandle,
+    pub(in crate::app) panel: FocusHandle,
+    pub(in crate::app) options: Vec<FocusHandle>,
 }
 
 #[expect(
@@ -92,6 +97,8 @@ pub(in crate::app) fn app_settings_drawer(
     let right_inset = settings_drawer_right_inset(progress);
     let first_focus = props.close_focus.clone();
     let last_focus = props.last_focus.clone();
+    #[cfg(feature = "localization-preview")]
+    let language_trigger_focus = props.language_focuses.trigger.clone();
     let theme_trigger_focus = props.theme_focuses.trigger.clone();
     let ui_scale_trigger_focus = props.ui_scale_focuses.trigger.clone();
 
@@ -112,12 +119,15 @@ pub(in crate::app) fn app_settings_drawer(
             cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "escape" => {
-                        if root.settings_ui.theme_popover.is_open() {
-                            root.close_app_settings_appearance_popover(AppearancePopover::Theme);
-                            theme_trigger_focus.focus(window, cx);
-                        } else if root.settings_ui.ui_scale_popover.is_open() {
-                            root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
-                            ui_scale_trigger_focus.focus(window, cx);
+                        if let Some(popover) = root.active_appearance_popover() {
+                            root.close_app_settings_appearance_popover(popover);
+                            let trigger = match popover {
+                                AppearancePopover::Theme => &theme_trigger_focus,
+                                AppearancePopover::UiScale => &ui_scale_trigger_focus,
+                                #[cfg(feature = "localization-preview")]
+                                AppearancePopover::Language => &language_trigger_focus,
+                            };
+                            trigger.focus(window, cx);
                         } else {
                             root.close_app_settings();
                             root.restore_focus_after_settings_close(window, cx);
@@ -173,12 +183,8 @@ pub(in crate::app) fn app_settings_drawer(
                 .occlude()
                 .on_click(cx.listener(|root, _: &ClickEvent, _window, cx| {
                     cx.stop_propagation();
-                    if root.settings_ui.ui_scale_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
-                        cx.notify();
-                    }
-                    if root.settings_ui.theme_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::Theme);
+                    if let Some(popover) = root.active_appearance_popover() {
+                        root.close_app_settings_appearance_popover(popover);
                         cx.notify();
                     }
                 }))
@@ -233,19 +239,7 @@ pub(in crate::app) fn app_settings_drawer(
                                 .flex()
                                 .flex_col()
                                 .gap_4()
-                                .child(app_settings_appearance_section(
-                                    props.appearance,
-                                    props.appearance_error,
-                                    props.theme_popover,
-                                    props.ui_scale_popover,
-                                    props.theme_scroll_handle,
-                                    props.ui_scale_scroll_handle,
-                                    props.theme_focuses,
-                                    props.ui_scale_focuses,
-                                    palette,
-                                    window,
-                                    cx,
-                                ))
+                                .child(app_settings_appearance_section(&props, window, cx))
                                 .child(app_settings_conversions_section(&props, window, cx))
                                 .child(app_settings_presets_section(
                                     props.preset_audio,

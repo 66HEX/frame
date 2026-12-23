@@ -19,7 +19,7 @@ required-features = ["qa-harness"]
 
 [features]
 qa-harness = []
-localization-preview = []
+localization-preview = ["dep:sys-locale"]
 
 [dependencies]
 cpal = "0.18.1"
@@ -38,6 +38,7 @@ serde_json = "1.0.150"
 tempfile = "3.27"
 semver = "1.0.27"
 smallvec = "1.15.1"
+sys-locale = { version = "0.3", optional = true }
 sysinfo = "0.40.3"
 thiserror = "2.0.18"
 
@@ -56,6 +57,8 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAc
 raw-window-handle = "0.6"
 
 [dev-dependencies]
+fluent-syntax = "0.12"
+strum = { version = "0.28", features = ["derive"] }
 csscolorparser = "0.9.0"
 gpui = { package = "gpui-ce", git = "https://github.com/gpui-ce/gpui-ce", rev = "bc577476a0eb55173ef985585cfb487f75ab1cab", features = ["test-support"] }
 

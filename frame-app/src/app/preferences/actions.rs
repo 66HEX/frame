@@ -16,8 +16,9 @@ impl FrameRoot {
         self.settings_ui.output_directory_error = None;
         self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
-        self.settings_ui.theme_popover = PopoverState::Hidden;
-        self.settings_ui.ui_scale_popover = PopoverState::Hidden;
+        for &popover in AppearancePopover::ALL {
+            *self.appearance_popover_state_mut(popover) = PopoverState::Hidden;
+        }
     }
 
     pub(in crate::app) fn close_app_settings(&mut self) {
@@ -26,8 +27,9 @@ impl FrameRoot {
         self.settings_ui.output_directory_error = None;
         self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
-        self.close_app_settings_appearance_popover(AppearancePopover::Theme);
-        self.close_app_settings_appearance_popover(AppearancePopover::UiScale);
+        for &popover in AppearancePopover::ALL {
+            self.close_app_settings_appearance_popover(popover);
+        }
         self.text_input_ui
             .focuses
             .clear(FrameTextInputKind::MaxConcurrency);
@@ -43,6 +45,8 @@ impl FrameRoot {
         match popover {
             AppearancePopover::Theme => self.settings_ui.theme_popover,
             AppearancePopover::UiScale => self.settings_ui.ui_scale_popover,
+            #[cfg(feature = "localization-preview")]
+            AppearancePopover::Language => self.settings_ui.language_popover,
         }
     }
 
@@ -96,18 +100,37 @@ impl FrameRoot {
         match popover {
             AppearancePopover::Theme => &mut self.settings_ui.theme_popover,
             AppearancePopover::UiScale => &mut self.settings_ui.ui_scale_popover,
+            #[cfg(feature = "localization-preview")]
+            AppearancePopover::Language => &mut self.settings_ui.language_popover,
         }
     }
 
     const fn hide_other_appearance_popover(&mut self, popover: AppearancePopover) {
-        match popover {
-            AppearancePopover::Theme => {
-                self.settings_ui.ui_scale_popover = PopoverState::Hidden;
-            }
-            AppearancePopover::UiScale => {
-                self.settings_ui.theme_popover = PopoverState::Hidden;
-            }
+        if !matches!(popover, AppearancePopover::Theme) {
+            self.settings_ui.theme_popover = PopoverState::Hidden;
         }
+        if !matches!(popover, AppearancePopover::UiScale) {
+            self.settings_ui.ui_scale_popover = PopoverState::Hidden;
+        }
+        #[cfg(feature = "localization-preview")]
+        if !matches!(popover, AppearancePopover::Language) {
+            self.settings_ui.language_popover = PopoverState::Hidden;
+        }
+    }
+
+    pub(in crate::app) fn active_appearance_popover(&self) -> Option<AppearancePopover> {
+        AppearancePopover::ALL
+            .iter()
+            .copied()
+            .find(|&popover| self.appearance_popover_state(popover).is_open())
+    }
+
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) fn set_language(&mut self, language: crate::appearance::Language) -> bool {
+        self.set_appearance(AppearanceSettings {
+            language,
+            ..self.appearance
+        })
     }
 
     pub(in crate::app) const fn finish_app_settings_close(&mut self) -> bool {

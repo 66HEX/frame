@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 type Bundle = FluentBundle<FluentResource>;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Locale {
     #[default]
     English,
@@ -13,11 +14,18 @@ pub enum Locale {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Message {
+#[cfg_attr(test, derive(strum::EnumIter))]
+pub enum Message {
+    #[cfg(any(test, feature = "localization-preview"))]
+    Language,
+    #[cfg(any(test, feature = "localization-preview"))]
+    SystemLanguage,
     RecoveryLoading,
     RecoveryChecking,
     RecoveryTitle,
-    RecoveryDescription { count: usize },
+    RecoveryDescription {
+        count: usize,
+    },
     RecoveryUnavailable,
     Cancel,
     RecoveryRestore,
@@ -30,6 +38,10 @@ pub(crate) enum Message {
 impl Message {
     const fn id(self) -> &'static str {
         match self {
+            #[cfg(any(test, feature = "localization-preview"))]
+            Self::Language => "appearance-language",
+            #[cfg(any(test, feature = "localization-preview"))]
+            Self::SystemLanguage => "appearance-language-system",
             Self::RecoveryLoading => "recovery-loading",
             Self::RecoveryChecking => "recovery-checking",
             Self::RecoveryTitle => "recovery-title",
@@ -56,8 +68,73 @@ impl Message {
     }
 }
 
-impl Locale {
+/// The saved preference is independent of the language resolved on this machine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Language {
+    System,
+    Fixed(Locale),
+}
+
+impl Default for Language {
+    fn default() -> Self {
+        Self::Fixed(Locale::English)
+    }
+}
+
+impl Language {
     pub(crate) fn from_persisted(value: Option<&str>) -> Self {
+        match value {
+            Some("system") => Self::System,
+            _ => Self::Fixed(Locale::from_persisted(value)),
+        }
+    }
+
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Fixed(locale) => locale.code(),
+        }
+    }
+
+    pub(crate) fn locale(self) -> Locale {
+        self.resolve(|| {
+            #[cfg(feature = "localization-preview")]
+            {
+                static SYSTEM: LazyLock<Locale> =
+                    LazyLock::new(|| Locale::preferred(sys_locale::get_locales()));
+                *SYSTEM
+            }
+            #[cfg(not(feature = "localization-preview"))]
+            Locale::English
+        })
+    }
+
+    fn resolve(self, system: impl FnOnce() -> Locale) -> Locale {
+        match self {
+            Self::System => system(),
+            Self::Fixed(locale) => locale,
+        }
+    }
+}
+
+impl Locale {
+    #[cfg(any(test, feature = "localization-preview"))]
+    fn preferred(tags: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        tags.into_iter()
+            .find_map(|tag| {
+                let primary = tag.as_ref().split(['-', '_', '.', '@']).next()?;
+                if primary.eq_ignore_ascii_case("ru") {
+                    Some(Self::Russian)
+                } else if primary.eq_ignore_ascii_case("en") {
+                    Some(Self::English)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default()
+    }
+
+    fn from_persisted(value: Option<&str>) -> Self {
         match value {
             Some("ru") => Self::Russian,
             _ => Self::English,
@@ -71,11 +148,18 @@ impl Locale {
         }
     }
 
+    const fn source(self) -> &'static str {
+        match self {
+            Self::English => include_str!("en.ftl"),
+            Self::Russian => include_str!("ru.ftl"),
+        }
+    }
+
     fn bundle(self) -> Option<&'static Bundle> {
         static EN: LazyLock<Option<Bundle>> =
-            LazyLock::new(|| Locale::English.load(include_str!("en.ftl")));
+            LazyLock::new(|| Locale::English.load(Locale::English.source()));
         static RU: LazyLock<Option<Bundle>> =
-            LazyLock::new(|| Locale::Russian.load(include_str!("ru.ftl")));
+            LazyLock::new(|| Locale::Russian.load(Locale::Russian.source()));
         match self {
             Self::English => EN.as_ref(),
             Self::Russian => RU.as_ref(),

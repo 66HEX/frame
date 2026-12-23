@@ -7,7 +7,7 @@ use crate::app::preferences::state::AppearancePopover;
 use crate::app::preview::state::CropSelect;
 use crate::app::root::FrameRoot;
 use crate::app::updates::state::UpdateStatus;
-use crate::appearance::{AppearanceSettings, ScalePreset};
+use crate::appearance::ScalePreset;
 use crate::file_queue::{FileItem, FileQueue, FileStatus};
 use crate::preview::CropRect;
 use crate::settings::{
@@ -50,18 +50,23 @@ const UPDATE_AVAILABLE_RELEASE_NOTES: &str = r"
 ";
 
 impl FrameRoot {
+    fn open_appearance_fixture(&mut self, popover: AppearancePopover) {
+        self.open_app_settings();
+        self.open_app_settings_appearance_popover(popover);
+    }
+
     pub(super) fn apply_visual_fixture(&mut self, fixture: Option<VisualFixture>) {
         match fixture {
             Some(VisualFixture::AppSettings) => self.open_app_settings(),
             Some(VisualFixture::AppSettingsThemeOpen) => {
-                self.open_app_settings();
-                self.open_app_settings_appearance_popover(AppearancePopover::Theme);
+                self.open_appearance_fixture(AppearancePopover::Theme);
+            }
+            #[cfg(feature = "localization-preview")]
+            Some(VisualFixture::AppSettingsLanguageOpen) => {
+                self.open_appearance_fixture(AppearancePopover::Language);
             }
             Some(VisualFixture::AppSettingsUiOpen) => {
-                self.appearance = AppearanceSettings {
-                    ui_scale: ScalePreset::Percent200,
-                    ..self.appearance
-                };
+                self.appearance.ui_scale = ScalePreset::Percent200;
                 self.open_app_settings();
                 self.toggle_app_settings_appearance_popover(AppearancePopover::UiScale);
             }
