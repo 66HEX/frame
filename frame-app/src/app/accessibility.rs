@@ -180,7 +180,12 @@ impl FrameRoot {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.focus_registered_control("titlebar-settings", window, cx)
+        let control = if self.file_queue.files().is_empty() {
+            "welcome-open-file"
+        } else {
+            "titlebar-settings"
+        };
+        self.focus_registered_control(control, window, cx)
     }
 
     pub(in crate::app) fn restore_focus_after_update_dialog_close(

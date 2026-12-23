@@ -2,12 +2,40 @@ use crate::app::components::popover_state::PopoverState;
 use crate::app::input::FrameTextInputKind;
 use crate::app::preferences::state::AppearancePopover;
 use crate::app::root::FrameRoot;
-use crate::app::{DecreaseUiScale, IncreaseUiScale, ResetUiScale};
+use crate::app::{DecreaseUiScale, IncreaseUiScale, ResetUiScale, ToggleAppSettings};
 use crate::appearance::{AppearanceSettings, ColorTheme, ScalePreset};
 use crate::native_dialogs::{output_folder_dialog, pick_output_folder};
 use gpui::{Context, Window};
 
 impl FrameRoot {
+    pub(in crate::app) fn toggle_app_settings(
+        &mut self,
+        _: &ToggleAppSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Do not open or close settings behind a blocking overlay.
+        if window.has_active_prompt()
+            || self.recovery_blocks_workspace()
+            || self.encoding_stats_dialog.presence.is_present()
+            || (!self.source_frame_export_running()
+                && self.preview_ui.source_export.dialog.is_present())
+            || self.drag_drop_ui.is_present
+            || self.update_ui.dialog_present
+            || self.update_installation_in_progress()
+        {
+            return;
+        }
+
+        if self.settings_ui.is_open {
+            self.close_app_settings();
+            self.restore_focus_after_settings_close(window, cx);
+        } else {
+            self.open_app_settings();
+        }
+        cx.notify();
+    }
+
     pub(in crate::app) fn open_app_settings(&mut self) {
         self.settings_ui.is_open = true;
         self.settings_ui.is_present = true;

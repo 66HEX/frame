@@ -509,6 +509,7 @@ impl Render for FrameRoot {
             .line_height(gpui::relative(theme::metrics::TEXT_LINE_HEIGHT))
             .font_weight(theme::TEXT_WEIGHT_REGULAR)
             .font_features(assets::frame_font_features())
+            .on_action(cx.listener(Self::toggle_app_settings))
             .on_action(cx.listener(Self::increase_ui_scale))
             .on_action(cx.listener(Self::decrease_ui_scale))
             .on_action(cx.listener(Self::reset_ui_scale))

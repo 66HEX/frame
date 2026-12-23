@@ -42,6 +42,7 @@ actions!(
     frame_app,
     [
         Quit,
+        ToggleAppSettings,
         TextInputBackspace,
         TextInputDelete,
         TextInputLeft,

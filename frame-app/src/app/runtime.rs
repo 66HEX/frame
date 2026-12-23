@@ -5,7 +5,7 @@ use crate::app::{
     DecreaseUiScale, IncreaseUiScale, Quit, ResetUiScale, TextInputBackspace, TextInputCancel,
     TextInputCommit, TextInputCopy, TextInputCut, TextInputDelete, TextInputEnd, TextInputHome,
     TextInputLeft, TextInputPaste, TextInputRight, TextInputSelectAll, TextInputSelectLeft,
-    TextInputSelectRight,
+    TextInputSelectRight, ToggleAppSettings,
 };
 use crate::app_info::FRAME_APP_ID;
 use gpui::prelude::*;
@@ -29,6 +29,7 @@ pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("secondary-,", ToggleAppSettings, None),
         KeyBinding::new(
             "backspace",
             TextInputBackspace,
@@ -76,7 +77,11 @@ pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
     ]);
     cx.set_menus(vec![Menu {
         name: name.into(),
-        items: vec![MenuItem::action("Quit", Quit)],
+        items: vec![
+            MenuItem::action("Settings…", ToggleAppSettings),
+            MenuItem::separator(),
+            MenuItem::action("Quit", Quit),
+        ],
         disabled: false,
     }]);
     cx.on_window_closed(|cx, _| {
