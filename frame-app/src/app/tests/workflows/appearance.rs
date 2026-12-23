@@ -35,6 +35,7 @@ fn ui_scale_selection_persists() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent125,
             color_theme: crate::appearance::ColorTheme::Dark,
+            ..AppearanceSettings::default()
         }
     );
 }
@@ -56,6 +57,7 @@ fn color_theme_selection_persists_without_changing_ui_scale() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent150,
             color_theme: crate::appearance::ColorTheme::Light,
+            ..AppearanceSettings::default()
         }
     );
 }

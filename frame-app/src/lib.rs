@@ -13,6 +13,7 @@ pub mod conversion_runner;
 pub mod file_filters;
 pub mod file_queue;
 pub(crate) mod frame_export;
+mod i18n;
 pub mod native_dialogs;
 pub mod notifications;
 pub(crate) mod numeric;

@@ -1,5 +1,7 @@
 //! Runtime appearance settings shared by persistence and the GPUI application.
 
+pub use crate::i18n::Locale;
+
 /// The base size of one Frame rem at 100% UI scale.
 pub const BASE_REM_PX: f32 = 16.0;
 
@@ -174,6 +176,7 @@ pub fn scale_preset_from_env_value(value: Option<&str>) -> Option<ScalePreset> {
 pub struct AppearanceSettings {
     pub ui_scale: ScalePreset,
     pub color_theme: ColorTheme,
+    pub language: Locale,
 }
 
 #[must_use]
@@ -197,6 +200,7 @@ mod tests {
             AppearanceSettings {
                 ui_scale: ScalePreset::Percent100,
                 color_theme: ColorTheme::Dark,
+                language: Locale::English,
             }
         );
     }

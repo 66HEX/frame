@@ -1,4 +1,4 @@
-use crate::appearance::{AppearanceSettings, ColorTheme, ScalePreset};
+use crate::appearance::{AppearanceSettings, ColorTheme, Locale, ScalePreset};
 use crate::settings::PresetDefinition;
 use directories::{BaseDirs, ProjectDirs};
 use frame_core::types::DEFAULT_MAX_CONCURRENCY;
@@ -281,6 +281,8 @@ struct PersistedAppSettings {
     ui_scale_percent: u16,
     #[serde(deserialize_with = "deserialize_optional_string")]
     color_theme: Option<String>,
+    #[serde(deserialize_with = "deserialize_optional_string")]
+    language: Option<String>,
     max_concurrency: usize,
     default_output_directory: Option<PathBuf>,
     custom_presets: Vec<PresetDefinition>,
@@ -310,6 +312,7 @@ impl PersistedAppSettings {
             version: APP_SETTINGS_VERSION,
             ui_scale_percent: settings.appearance.ui_scale.percent(),
             color_theme: Some(settings.appearance.color_theme.persisted().to_string()),
+            language: Some(settings.appearance.language.code().to_owned()),
             max_concurrency: valid_max_concurrency(settings.max_concurrency),
             default_output_directory: settings.default_output_directory.clone(),
             custom_presets: normalize_custom_presets(settings.custom_presets.clone()),
@@ -326,6 +329,7 @@ impl PersistedAppSettings {
             appearance: AppearanceSettings {
                 ui_scale: ScalePreset::from_percent(self.ui_scale_percent).unwrap_or_default(),
                 color_theme: ColorTheme::from_persisted(self.color_theme.as_deref()),
+                language: Locale::from_persisted(self.language.as_deref()),
             },
             max_concurrency: valid_max_concurrency(self.max_concurrency),
             default_output_directory: self.default_output_directory,
@@ -345,6 +349,7 @@ impl Default for PersistedAppSettings {
             version: APP_SETTINGS_VERSION,
             ui_scale_percent: ScalePreset::Percent100.percent(),
             color_theme: None,
+            language: None,
             max_concurrency: DEFAULT_MAX_CONCURRENCY,
             default_output_directory: None,
             custom_presets: Vec::new(),

@@ -53,6 +53,7 @@ fn new_with_persistence_hydrates_appearance_before_rendering() {
             appearance: AppearanceSettings {
                 ui_scale: ScalePreset::Percent175,
                 color_theme: crate::appearance::ColorTheme::Light,
+                language: crate::appearance::Locale::Russian,
             },
             ..AppSettings::default()
         })
@@ -65,6 +66,7 @@ fn new_with_persistence_hydrates_appearance_before_rendering() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent175,
             color_theme: crate::appearance::ColorTheme::Light,
+            language: crate::appearance::Locale::Russian,
         }
     );
 }

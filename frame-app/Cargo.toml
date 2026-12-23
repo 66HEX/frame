@@ -19,10 +19,12 @@ required-features = ["qa-harness"]
 
 [features]
 qa-harness = []
+localization-preview = []
 
 [dependencies]
 cpal = "0.18.1"
 directories = "6.0.0"
+fluent-bundle = "0.16"
 frame-core = { path = "../frame-core" }
 frame-updater = { path = "../frame-updater" }
 gpui = { package = "gpui-ce", git = "https://github.com/gpui-ce/gpui-ce", rev = "bc577476a0eb55173ef985585cfb487f75ab1cab" }
