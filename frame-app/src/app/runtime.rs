@@ -7,7 +7,7 @@ use crate::app::{
     TextInputLeft, TextInputPaste, TextInputRight, TextInputSelectAll, TextInputSelectLeft,
     TextInputSelectRight,
 };
-use crate::app_info::FRAME_APP_ID;
+use crate::app_info::{FRAME_APP_ID, FRAME_APP_NAME};
 use crate::i18n::{Locale, Message};
 use gpui::prelude::*;
 use gpui::{
@@ -130,6 +130,22 @@ pub(super) fn sync_native_menu_language(cx: &mut App, locale: Locale) {
     cx.set_global(NativeMenuState { name, locale });
 }
 
+/// Initializes Frame before opening its main application window.
+///
+/// # Panics
+/// Panics when GPUI cannot create the main window.
+pub fn launch_frame_app(cx: &mut App) {
+    launch_with_window(cx, open_frame_window);
+}
+
+fn launch_with_window(cx: &mut App, open: impl FnOnce(&mut App)) {
+    // GPUI synchronously draws the first frame during open_window. Register
+    // the native menu state before rendering so it resolves the loaded locale
+    // on that first frame instead of waiting for a later redraw.
+    init_app(cx, FRAME_APP_NAME);
+    open(cx);
+}
+
 /// Opens Frame's main application window.
 ///
 /// # Panics
@@ -222,5 +238,38 @@ mod ui_scale_keybinding_tests {
 
         #[cfg(not(target_os = "macos"))]
         assert!(keystroke.modifiers.control && !keystroke.modifiers.platform);
+    }
+}
+
+#[cfg(all(test, feature = "localization-preview"))]
+mod tests {
+    use super::*;
+    use crate::appearance::Language;
+    use gpui::TestAppContext;
+
+    #[test]
+    fn initial_window_draw_synchronizes_the_native_menu_locale() {
+        for language in [Language::Fixed(Locale::Russian), Language::System] {
+            let app = TestAppContext::single();
+            app.update(|cx| {
+                launch_with_window(cx, |cx| {
+                    assert_eq!(cx.global::<NativeMenuState>().locale, Locale::English);
+                    let mut options = frame_window_options(Bounds::centered(
+                        None,
+                        size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT)),
+                        cx,
+                    ));
+                    options.show = false;
+                    options.focus = false;
+                    let mut root = FrameRoot::new_snapshot(Locale::English);
+                    root.appearance.language = language;
+                    cx.open_window(options, |_, cx| cx.new(|_| root))
+                        .expect("open headless startup fixture");
+                    // open_window has drawn the first frame already; no later
+                    // refresh, persisted user settings, or OS menu is required.
+                    assert_eq!(cx.global::<NativeMenuState>().locale, language.locale());
+                });
+            });
+        }
     }
 }
