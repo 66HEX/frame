@@ -84,6 +84,7 @@ fn video_and_image_fields_follow_explicit_language() {
                     "Частота кадров",
                     "Видеокодер",
                     "Формат пикселей",
+                    "Скорость кодирования",
                 ],
                 (VisualFixture::SettingsVideo, false) => &[
                     "Resolution",
@@ -91,6 +92,7 @@ fn video_and_image_fields_follow_explicit_language() {
                     "Framerate",
                     "Video encoder",
                     "Pixel format",
+                    "Encoding speed",
                 ],
                 (_, true) => &[
                     "Разрешение",
