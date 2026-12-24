@@ -26,6 +26,8 @@ fn window(
         crate::app::init_app(cx, "Apply to all test");
         cx.set_reduce_motion(true);
         let mut root = batch_root();
+        root.appearance.language =
+            crate::appearance::Language::Fixed(crate::appearance::Locale::English);
         add_target(&mut root, "target", FileStatus::Idle, SourceKind::Video);
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;
