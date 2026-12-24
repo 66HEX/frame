@@ -2,7 +2,7 @@ appearance-language = Язык
 appearance-language-system = Системный
 
 recovery-loading = Загрузка сохранённой очереди…
-recovery-checking = Проверяем предыдущий сеанс.
+recovery-checking = Проверка предыдущего сеанса.
 recovery-title = Восстановить подготовленную очередь?
 # $count — число подготовленных файлов. «Позже» — надпись на кнопке.
 recovery-description =
