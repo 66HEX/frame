@@ -14,6 +14,7 @@ use crate::app::inspector::subtitles::tracks::{
     settings_external_subtitles_section, settings_subtitle_track_button,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{ConversionConfig, SourceMetadata, subtitle_track_options};
 use crate::theme;
 use gpui::prelude::*;
@@ -21,6 +22,7 @@ use gpui::{Context, FocusHandle, ScrollHandle, Window};
 
 #[derive(Clone, Copy)]
 pub(in crate::app) struct SettingsSubtitlesTabState<'a> {
+    pub(in crate::app) locale: Locale,
     pub(in crate::app) config: &'a ConversionConfig,
     pub(in crate::app) metadata: Option<&'a SourceMetadata>,
     pub(in crate::app) settings_disabled: bool,
@@ -63,7 +65,7 @@ pub(super) struct SettingsSubtitleStyleState<'a> {
 }
 
 pub(super) struct SettingsSubtitleColorFieldSpec<'a> {
-    pub(super) label: &'static str,
+    pub(super) label: &'a str,
     pub(super) id: &'static str,
     pub(super) value: String,
     pub(super) disabled: bool,
@@ -112,9 +114,11 @@ pub(in crate::app) fn settings_subtitles_tab(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let palette = state.palette;
+    let locale = state.locale;
     let content = crate::app::components::frame_field_group().child(
-        settings_field("Subtitle type", palette)
-            .child(settings_subtitle_mode_grid(state.mode, palette, window, cx)),
+        settings_field(&locale.text(Message::SubtitleType), palette).child(
+            settings_subtitle_mode_grid(locale, state.mode, palette, window, cx),
+        ),
     );
 
     match state.mode {
@@ -128,6 +132,7 @@ pub(in crate::app) fn settings_subtitles_tab(
 }
 
 pub(super) fn settings_subtitle_mode_grid(
+    locale: Locale,
     mode: SettingsSubtitleMode,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -136,27 +141,33 @@ pub(super) fn settings_subtitle_mode_grid(
     let choices = [
         (
             SettingsSubtitleMode::Selectable,
-            "Selectable",
+            Message::SubtitleSelectable,
             "settings-subtitle-mode-selectable",
         ),
         (
             SettingsSubtitleMode::BurnIn,
-            "Burn-in",
+            Message::SubtitleBurnIn,
             "settings-subtitle-mode-burn-in",
         ),
     ]
     .into_iter()
     .map(|(candidate, label, id)| {
-        FrameOption::new(id, label, mode == candidate, true, move |root, _, cx| {
-            if root.select_subtitle_mode(candidate) {
-                cx.notify();
-            }
-        })
+        FrameOption::new(
+            id,
+            locale.text(label),
+            mode == candidate,
+            true,
+            move |root, _, cx| {
+                if root.select_subtitle_mode(candidate) {
+                    cx.notify();
+                }
+            },
+        )
     })
     .collect();
     frame_option_field(
         "subtitle-type",
-        "Subtitle type",
+        locale.text(Message::SubtitleType),
         choices,
         palette,
         window,
@@ -170,6 +181,7 @@ pub(super) fn settings_selectable_subtitles_content(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let palette = state.palette;
+    let locale = state.locale;
     let speed_active = state.config.speed.enabled && state.config.speed.value != 100;
     let has_selectable_subtitles = !state.config.selected_subtitle_tracks.is_empty()
         || !state.config.external_subtitle_tracks.is_empty();
@@ -177,18 +189,16 @@ pub(super) fn settings_selectable_subtitles_content(
     if speed_active {
         let notice = if has_selectable_subtitles {
             settings_warning_text(
-                &format!(
-                    "Playback speed is {}%, which cannot be used with selectable subtitle tracks. Reset Speed to 100% or switch to Burn-in subtitles.",
-                    state.config.speed.value
-                ),
+                &locale.text(Message::SubtitleSpeedWarning {
+                    speed: state.config.speed.value.to_string(),
+                }),
                 palette,
             )
         } else {
             settings_hint_text(
-                &format!(
-                    "Playback speed is {}%. Selectable subtitle tracks cannot be combined with speed changes; use Burn-in subtitles or reset Speed to 100%.",
-                    state.config.speed.value
-                ),
+                &locale.text(Message::SubtitleSpeedHint {
+                    speed: state.config.speed.value.to_string(),
+                }),
                 palette,
             )
         };
@@ -208,17 +218,20 @@ pub(super) fn settings_selectable_subtitles_content(
     );
     if track_options.is_empty() {
         return content.child(
-            settings_field("Source tracks", palette)
-                .child(settings_hint_text("No subtitles", palette)),
+            settings_field(&locale.text(Message::AudioSourceTracks), palette).child(
+                settings_hint_text(&locale.text(Message::SubtitleNoSubtitles), palette),
+            ),
         );
     }
 
     let mut list = crate::app::components::frame_list_group();
     for option in track_options {
-        list = list.child(settings_subtitle_track_button(option, palette, window, cx));
+        list = list.child(settings_subtitle_track_button(
+            locale, option, palette, window, cx,
+        ));
     }
 
-    content.child(settings_field("Source tracks", palette).child(list))
+    content.child(settings_field(&locale.text(Message::AudioSourceTracks), palette).child(list))
 }
 
 pub(super) fn settings_burn_in_subtitles_content(
@@ -228,11 +241,13 @@ pub(super) fn settings_burn_in_subtitles_content(
 ) -> gpui::Div {
     let config = state.config;
     let palette = state.palette;
+    let locale = state.locale;
     let copy_mode = config.processing_mode.copies_video();
     let burn_in_disabled =
         state.settings_disabled || copy_mode || !state.available_filters.subtitles;
-    let mut burn_in_section = settings_field("Burn-in file", palette)
+    let mut burn_in_section = settings_field(&locale.text(Message::SubtitleBurnFile), palette)
         .child(settings_subtitle_file_button(
+            locale,
             SettingsSubtitleMode::BurnIn,
             !burn_in_disabled,
             state.focuses.burn_file,
@@ -241,18 +256,19 @@ pub(super) fn settings_burn_in_subtitles_content(
             cx,
         ))
         .child(settings_hint_text(
-            if copy_mode {
-                "Burn-in subtitles are disabled in stream copy mode."
+            &locale.text(if copy_mode {
+                Message::SubtitleBurnCopyDisabled
             } else if !state.available_filters.subtitles {
-                "This media runtime does not support subtitle burn-in."
+                Message::SubtitleBurnUnavailable
             } else {
-                "Burning in subtitles will force video re-encoding."
-            },
+                Message::SubtitleBurnReencode
+            }),
             palette,
         ));
 
     if config.subtitle_burn_path.is_some() {
         burn_in_section = burn_in_section.child(settings_subtitle_burn_file_row(
+            locale,
             config,
             state.settings_disabled || copy_mode,
             palette,
@@ -268,25 +284,28 @@ pub(super) fn settings_burn_in_subtitles_content(
     }
 
     content.child(
-        settings_field("Style", palette).child(settings_subtitle_style_controls(
-            SettingsSubtitleStyleState {
-                config,
-                disabled: burn_in_disabled,
-                subtitle_fonts: state.subtitle_fonts,
-                focuses: state.focuses,
-                color_focuses: state.color_focuses,
-                active_popover: state.active_popover,
-                rendered_popover: state.rendered_popover,
-                font_select_scroll_handle: state.font_select_scroll_handle,
-                font_size_select_scroll_handle: state.font_size_select_scroll_handle,
-                font_color_draft: state.font_color_draft,
-                outline_color_draft: state.outline_color_draft,
-                font_color_hsv_draft: state.font_color_hsv_draft,
-                outline_color_hsv_draft: state.outline_color_hsv_draft,
-                palette,
-            },
-            window,
-            cx,
-        )),
+        settings_field(&locale.text(Message::SubtitleStyle), palette).child(
+            settings_subtitle_style_controls(
+                locale,
+                SettingsSubtitleStyleState {
+                    config,
+                    disabled: burn_in_disabled,
+                    subtitle_fonts: state.subtitle_fonts,
+                    focuses: state.focuses,
+                    color_focuses: state.color_focuses,
+                    active_popover: state.active_popover,
+                    rendered_popover: state.rendered_popover,
+                    font_select_scroll_handle: state.font_select_scroll_handle,
+                    font_size_select_scroll_handle: state.font_size_select_scroll_handle,
+                    font_color_draft: state.font_color_draft,
+                    outline_color_draft: state.outline_color_draft,
+                    font_color_hsv_draft: state.font_color_hsv_draft,
+                    outline_color_hsv_draft: state.outline_color_hsv_draft,
+                    palette,
+                },
+                window,
+                cx,
+            ),
+        ),
     )
 }

@@ -16,6 +16,69 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    SubtitleType,
+    SubtitleSelectable,
+    SubtitleBurnIn,
+    SubtitleExternalFiles,
+    SubtitleAddFile,
+    SubtitleAddFiles,
+    SubtitleBurnFile,
+    SubtitleBurnCopyDisabled,
+    SubtitleBurnUnavailable,
+    SubtitleBurnReencode,
+    SubtitleClearFile,
+    SubtitleDefaultFont,
+    SubtitleEmbedded,
+    SubtitleExternalFile,
+    SubtitleFont,
+    SubtitleForced,
+    SubtitlePreserveHint,
+    SubtitleNoExternalFiles,
+    SubtitleNoSubtitles,
+    SubtitleOutlineColor,
+    SubtitlePosition,
+    SubtitleSize,
+    SubtitleStyleHint,
+    SubtitleStyle,
+    SubtitleFontHue,
+    SubtitleFontSv,
+    SubtitleFontSize,
+    SubtitleFontA11y,
+    SubtitleOutlineHue,
+    SubtitleOutlineSv,
+    SubtitleTextColor,
+    SubtitleDvbEncoder,
+    SubtitleFormatCannotEmbed,
+    SubtitleUseBurn,
+    SubtitleDvbTrack,
+    SubtitleBottom,
+    SubtitleMiddle,
+    SubtitleTop,
+    SubtitleLanguageA11y,
+    SubtitleTitleA11y,
+    SubtitleFontHex,
+    SubtitleOutlineHex,
+    SubtitleChooseFile,
+    SubtitleChooseExternal,
+    SubtitleFiles,
+    SubtitleSpeedWarning {
+        speed: String,
+    },
+    SubtitleSpeedHint {
+        speed: String,
+    },
+    SubtitleRemoveExternal {
+        index: String,
+    },
+    SubtitleSvValue {
+        saturation: String,
+        brightness: String,
+    },
+    SubtitleIncompatible {
+        codec: String,
+        container: String,
+    },
+
     TrackExclude,
     TrackInclude,
     AudioFilterLevels,
@@ -576,6 +639,56 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::SubtitleType => "subtitle-type",
+            Self::SubtitleSelectable => "subtitle-selectable",
+            Self::SubtitleBurnIn => "subtitle-burn-in",
+            Self::SubtitleExternalFiles => "subtitle-external-files",
+            Self::SubtitleAddFile => "subtitle-add-file",
+            Self::SubtitleAddFiles => "subtitle-add-files",
+            Self::SubtitleBurnFile => "subtitle-burn-file",
+            Self::SubtitleBurnCopyDisabled => "subtitle-burn-copy-disabled",
+            Self::SubtitleBurnUnavailable => "subtitle-burn-unavailable",
+            Self::SubtitleBurnReencode => "subtitle-burn-reencode",
+            Self::SubtitleClearFile => "subtitle-clear-file",
+            Self::SubtitleDefaultFont => "subtitle-default-font",
+            Self::SubtitleEmbedded => "subtitle-embedded",
+            Self::SubtitleExternalFile => "subtitle-external-file",
+            Self::SubtitleFont => "subtitle-font",
+            Self::SubtitleForced => "subtitle-forced",
+            Self::SubtitlePreserveHint => "subtitle-preserve-hint",
+            Self::SubtitleNoExternalFiles => "subtitle-no-external-files",
+            Self::SubtitleNoSubtitles => "subtitle-no-subtitles",
+            Self::SubtitleOutlineColor => "subtitle-outline-color",
+            Self::SubtitlePosition => "subtitle-position",
+            Self::SubtitleSize => "subtitle-size",
+            Self::SubtitleStyleHint => "subtitle-style-hint",
+            Self::SubtitleStyle => "subtitle-style",
+            Self::SubtitleFontHue => "subtitle-font-hue",
+            Self::SubtitleFontSv => "subtitle-font-sv",
+            Self::SubtitleFontSize => "subtitle-font-size",
+            Self::SubtitleFontA11y => "subtitle-font-a11y",
+            Self::SubtitleOutlineHue => "subtitle-outline-hue",
+            Self::SubtitleOutlineSv => "subtitle-outline-sv",
+            Self::SubtitleTextColor => "subtitle-text-color",
+            Self::SubtitleDvbEncoder => "subtitle-dvb-encoder",
+            Self::SubtitleFormatCannotEmbed => "subtitle-format-cannot-embed",
+            Self::SubtitleUseBurn => "subtitle-use-burn",
+            Self::SubtitleDvbTrack => "subtitle-dvb-track",
+            Self::SubtitleBottom => "subtitle-bottom",
+            Self::SubtitleMiddle => "subtitle-middle",
+            Self::SubtitleTop => "subtitle-top",
+            Self::SubtitleLanguageA11y => "subtitle-language-a11y",
+            Self::SubtitleTitleA11y => "subtitle-title-a11y",
+            Self::SubtitleFontHex => "subtitle-font-hex",
+            Self::SubtitleOutlineHex => "subtitle-outline-hex",
+            Self::SubtitleChooseFile => "subtitle-choose-file",
+            Self::SubtitleChooseExternal => "subtitle-choose-external",
+            Self::SubtitleFiles => "subtitle-files",
+            Self::SubtitleSpeedWarning { .. } => "subtitle-speed-warning",
+            Self::SubtitleSpeedHint { .. } => "subtitle-speed-hint",
+            Self::SubtitleRemoveExternal { .. } => "subtitle-remove-external",
+            Self::SubtitleSvValue { .. } => "subtitle-sv-value",
+            Self::SubtitleIncompatible { .. } => "subtitle-incompatible",
             Self::TrackExclude => "track-exclude",
             Self::TrackInclude => "track-include",
             Self::AudioFilterLevels => "audio-filter-levels",
@@ -1040,10 +1153,30 @@ impl Message {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The typed message argument contract groups shared variables in one exhaustive match."
+    )]
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
-            Self::AudioTrackIndex { index }
+            Self::SubtitleSpeedWarning { speed } | Self::SubtitleSpeedHint { speed } => {
+                args.set("speed", speed.as_str());
+            }
+            Self::SubtitleSvValue {
+                saturation,
+                brightness,
+            } => {
+                args.set("saturation", saturation.as_str());
+                args.set("brightness", brightness.as_str());
+            }
+            Self::SubtitleIncompatible { codec, container } => {
+                args.set("codec", codec.as_str());
+                args.set("container", container.as_str());
+            }
+
+            Self::SubtitleRemoveExternal { index }
+            | Self::AudioTrackIndex { index }
             | Self::VideoPresetIndex { index }
             | Self::VideoSpeedIndex { index } => {
                 args.set("index", index.as_str());

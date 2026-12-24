@@ -13,7 +13,7 @@ impl FrameRoot {
             return;
         }
 
-        let dialog = subtitle_file_dialog(window);
+        let dialog = subtitle_file_dialog(window, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let Some(path) = pick_subtitle_file(dialog).await else {
                 return;
@@ -50,7 +50,8 @@ impl FrameRoot {
         else {
             return;
         };
-        let dialog = external_subtitle_file_dialog(window, &container);
+        let dialog =
+            external_subtitle_file_dialog(window, &container, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let Some(paths) = pick_external_subtitle_files(dialog).await else {
                 return;

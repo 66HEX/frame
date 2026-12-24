@@ -188,3 +188,55 @@ fn audio_and_filter_controls_follow_the_language() {
         }
     }
 }
+
+#[test]
+fn subtitle_controls_follow_explicit_language() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        for fixture in [
+            VisualFixture::SettingsSubtitles,
+            VisualFixture::SettingsSubtitlesPopover,
+        ] {
+            let mut app = TestAppContext::single();
+            let (root, cx) = test_window(&mut app, fixture, ScalePreset::Percent100);
+            cx.update(|window, _| window.set_a11y_forced(true));
+            root.update(cx, |root, cx| {
+                root.appearance.language = Language::Fixed(locale);
+                cx.notify();
+            });
+            draw(cx);
+            let tree: serde_json::Value = cx.update(|window, _| {
+                serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+            });
+            let nodes = tree["nodes"].as_object().unwrap();
+            let expected: &[&str] = match (fixture, russian) {
+                (VisualFixture::SettingsSubtitles, true) => &[
+                    "Тип субтитров",
+                    "Язык переключаемых субтитров",
+                    "Название переключаемых субтитров",
+                ],
+                (VisualFixture::SettingsSubtitles, false) => &[
+                    "Subtitle type",
+                    "Selectable subtitle language",
+                    "Selectable subtitle title",
+                ],
+                (_, true) => &[
+                    "Цвет текста субтитров",
+                    "Цветовой тон текста субтитров",
+                    "Насыщенность и яркость текста субтитров",
+                ],
+                (_, false) => &[
+                    "Subtitle font color",
+                    "Subtitle font color hue",
+                    "Subtitle font color saturation and brightness",
+                ],
+            };
+            for label in expected {
+                assert!(
+                    nodes.values().any(|node| node["aria"]["label"] == *label),
+                    "missing {label}"
+                );
+            }
+        }
+    }
+}

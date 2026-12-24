@@ -171,16 +171,24 @@ pub fn output_folder_dialog(parent: &Window) -> AsyncFileDialog {
 }
 
 #[must_use]
-pub fn subtitle_file_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(SUBTITLE_FILE_DIALOG_SPEC).set_parent(parent)
+pub fn subtitle_file_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::SubtitleChooseFile));
+    for filter in SUBTITLE_FILE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(locale.text(Message::SubtitleFiles), filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 #[must_use]
-pub fn external_subtitle_file_dialog(parent: &Window, container: &str) -> AsyncFileDialog {
+pub fn external_subtitle_file_dialog(
+    parent: &Window,
+    container: &str,
+    locale: Locale,
+) -> AsyncFileDialog {
     AsyncFileDialog::new()
-        .set_title(EXTERNAL_SUBTITLE_FILE_DIALOG_SPEC.title)
+        .set_title(locale.text(Message::SubtitleChooseExternal))
         .add_filter(
-            "Subtitles",
+            locale.text(Message::SubtitleFiles),
             selectable_subtitle_extensions_for_container(container),
         )
         .set_parent(parent)

@@ -359,6 +359,7 @@ fn settings_output_section(
         )),
         OutputSection::Subtitles => content.child(settings_subtitles_tab(
             SettingsSubtitlesTabState {
+                locale: settings.locale,
                 available_filters: settings.available_filters,
                 config: settings.config,
                 metadata: settings.metadata,

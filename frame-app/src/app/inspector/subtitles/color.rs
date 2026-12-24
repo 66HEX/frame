@@ -1,32 +1,34 @@
 use crate::app::components::frame_hsv_to_hex;
 use crate::app::inspector::subtitles::state::{SettingsSubtitleColorTarget, SettingsSubtitleHsv};
+use crate::i18n::{Locale, Message};
 use crate::settings::{DEFAULT_SUBTITLE_FONT_COLOR, normalized_hex_color};
 use gpui::{Bounds, Pixels, Point};
 
-pub(super) const fn settings_subtitle_sv_label(
+pub(super) fn settings_subtitle_sv_label(
+    locale: Locale,
     target: SettingsSubtitleColorTarget,
-) -> &'static str {
+) -> String {
     match target {
-        SettingsSubtitleColorTarget::Font => "Subtitle font color saturation and brightness",
-        SettingsSubtitleColorTarget::Outline => "Subtitle outline color saturation and brightness",
+        SettingsSubtitleColorTarget::Font => locale.text(Message::SubtitleFontSv),
+        SettingsSubtitleColorTarget::Outline => locale.text(Message::SubtitleOutlineSv),
     }
 }
 
-pub(super) const fn settings_subtitle_hue_label(
+pub(super) fn settings_subtitle_hue_label(
+    locale: Locale,
     target: SettingsSubtitleColorTarget,
-) -> &'static str {
+) -> String {
     match target {
-        SettingsSubtitleColorTarget::Font => "Subtitle font color hue",
-        SettingsSubtitleColorTarget::Outline => "Subtitle outline color hue",
+        SettingsSubtitleColorTarget::Font => locale.text(Message::SubtitleFontHue),
+        SettingsSubtitleColorTarget::Outline => locale.text(Message::SubtitleOutlineHue),
     }
 }
 
-pub(super) fn settings_subtitle_sv_value(hsv: SettingsSubtitleHsv) -> String {
-    format!(
-        "Saturation {:.0}%, brightness {:.0}%",
-        hsv.s * 100.0,
-        hsv.v * 100.0
-    )
+pub(super) fn settings_subtitle_sv_value(locale: Locale, hsv: SettingsSubtitleHsv) -> String {
+    locale.text(Message::SubtitleSvValue {
+        saturation: format!("{:.0}", hsv.s * 100.0),
+        brightness: format!("{:.0}", hsv.v * 100.0),
+    })
 }
 
 pub(super) fn subtitle_sv_hsv_for_key(
