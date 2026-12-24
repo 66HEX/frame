@@ -31,7 +31,7 @@ fn inspector_localizes_general_output_and_preserves_output_name() {
                 "Имя файла",
                 "Контейнер",
                 "Перекодировать",
-                "Копировать",
+                "Без перекодирования",
             ]
         } else {
             [
