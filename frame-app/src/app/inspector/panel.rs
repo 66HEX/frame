@@ -336,6 +336,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::Audio => content.child(settings_audio_tab(
+            settings.locale,
             settings.config,
             settings.metadata,
             settings.settings_disabled,
@@ -347,6 +348,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::AudioFilters => content.child(settings_audio_filters_tab(
+            settings.locale,
             settings.config,
             settings.metadata,
             settings.settings_disabled,

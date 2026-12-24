@@ -1,3 +1,4 @@
+use crate::i18n::{Locale, Message};
 mod sample_rate;
 mod tracks;
 pub(in crate::app) use tracks::TrackEditor;
@@ -8,7 +9,7 @@ use crate::app::components::{
 use crate::app::components::{
     frame_slider, frame_slider_fraction_from_bounds, frame_slider_handle,
 };
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::panel::settings_field;
 use crate::app::inspector::shared::{
     is_lossless_audio_codec, parse_audio_value, range_fraction, range_value_for_key,
@@ -32,6 +33,7 @@ use gpui::{Context, DragMoveEvent, FocusHandle, IntoElement, Render, Window, div
     reason = "The audio tab explicitly receives conversion state, capabilities, focus, palette, and render context."
 )]
 pub(in crate::app) fn settings_audio_tab(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
@@ -43,6 +45,7 @@ pub(in crate::app) fn settings_audio_tab(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let mut encoding = settings_audio_encoding_controls(
+        locale,
         config,
         settings_disabled,
         audio_bitrate_focus,
@@ -52,56 +55,74 @@ pub(in crate::app) fn settings_audio_tab(
     );
     if config.processing_mode.copies_audio() {
         encoding = encoding.child(settings_hint_text(
-            "Stream copy keeps source audio settings.",
+            &locale.text(Message::AudioStreamCopyHint),
             palette,
         ));
     } else if mp2_original_channels_are_unsupported(config, metadata) {
         encoding = encoding.child(settings_hint_text(
-            "MP2 supports mono and stereo audio.",
+            &locale.text(Message::AudioMp2Hint),
             palette,
         ));
     }
     if let Some(reason) = audio_settings_hint(config, metadata) {
-        encoding = encoding.child(settings_hint_text(&reason, palette));
+        encoding = encoding.child(settings_hint_text(
+            &localize_audio_diagnostic(locale, &reason),
+            palette,
+        ));
     }
     let content = crate::app::components::frame_field_group()
         .child(
-            settings_field("Codec", palette).child(settings_audio_codec_list(
-                config,
-                available_encoders,
-                settings_disabled,
-                palette,
-                window,
-                cx,
-            )),
+            settings_field(&locale.text(Message::AudioCodecLabel), palette).child(
+                settings_audio_codec_list(
+                    locale,
+                    config,
+                    available_encoders,
+                    settings_disabled,
+                    palette,
+                    window,
+                    cx,
+                ),
+            ),
         )
         .child(
-            settings_field("Channels", palette).child(settings_audio_channels_grid(
-                config,
-                metadata,
-                settings_disabled,
-                palette,
-                window,
-                cx,
-            )),
+            settings_field(&locale.text(Message::AudioChannels), palette).child(
+                settings_audio_channels_grid(
+                    locale,
+                    config,
+                    metadata,
+                    settings_disabled,
+                    palette,
+                    window,
+                    cx,
+                ),
+            ),
         )
         .child(encoding);
 
     let track_options = audio_track_options(config, metadata, settings_disabled);
     if track_options.is_empty() {
         return content.child(
-            settings_field("Source tracks", palette)
-                .child(settings_hint_text("No audio tracks.", palette)),
+            settings_field(&locale.text(Message::AudioSourceTracks), palette).child(
+                settings_hint_text(&locale.text(Message::AudioNoTracks), palette),
+            ),
         );
     }
 
     let mut list = crate::app::components::frame_list_group();
     for option in track_options {
-        list = list.child(settings_audio_track_button(&option, palette, window, cx));
+        list = list.child(settings_audio_track_button(
+            locale,
+            &option,
+            metadata.and_then(|m| m.audio_track(option.index)),
+            palette,
+            window,
+            cx,
+        ));
     }
 
-    let tracks = settings_field("Source tracks", palette).child(list);
+    let tracks = settings_field(&locale.text(Message::AudioSourceTracks), palette).child(list);
     content.child(tracks::track_editor(
+        locale,
         tracks,
         editor,
         config,
@@ -114,6 +135,7 @@ pub(in crate::app) fn settings_audio_tab(
 }
 
 pub(in crate::app) fn settings_audio_channels_grid(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
@@ -127,7 +149,7 @@ pub(in crate::app) fn settings_audio_channels_grid(
         let is_enabled = !option.is_disabled;
         grid.push(FrameOption::new(
             format!("audio-channels-{channels}"),
-            option.label,
+            localize_audio_option(locale, option.label),
             option.is_selected,
             is_enabled,
             move |root, _window, cx| {
@@ -143,7 +165,7 @@ pub(in crate::app) fn settings_audio_channels_grid(
     }
     frame_option_field(
         "audio-channels-select",
-        "Channels",
+        locale.text(Message::AudioChannels),
         grid,
         palette,
         window,
@@ -183,6 +205,7 @@ struct SettingsAudioRangeSpec {
 }
 
 fn settings_audio_encoding_controls(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     audio_bitrate_focus: Option<&FocusHandle>,
@@ -198,8 +221,12 @@ fn settings_audio_encoding_controls(
     let mut controls = div().flex().flex_col().gap_3();
     if show_vbr_toggle {
         controls = controls
-            .child(settings_field_label("Quality control", palette))
+            .child(settings_field_label(
+                &locale.text(Message::VideoQualityControl),
+                palette,
+            ))
             .child(settings_audio_bitrate_mode_grid(
+                locale,
                 config,
                 controls_disabled,
                 palette,
@@ -223,6 +250,7 @@ fn settings_audio_encoding_controls(
                 "Best"
             };
             controls = controls.child(settings_audio_range_field(
+                locale,
                 SettingsAudioRangeSpec {
                     label: "Quality level",
                     value_label: format!("Q {value}"),
@@ -241,6 +269,7 @@ fn settings_audio_encoding_controls(
         }
     } else {
         controls = controls.child(settings_audio_bitrate_field(
+            locale,
             config,
             controls_disabled || is_lossless,
             is_lossless,
@@ -252,29 +281,35 @@ fn settings_audio_encoding_controls(
     }
 
     if config.audio_codec == "libopus" {
-        controls = controls.child(settings_field("Variable bitrate", palette).child(
-            frame_boolean_field(
-                "audio-opus-vbr",
-                "Variable bitrate",
-                config.opus_vbr,
-                !controls_disabled,
-                ["No", "Yes"],
-                |root, value, _window, cx| {
-                    if root.update_selected_config(|config| apply_opus_vbr(config, value)) {
-                        cx.notify();
-                    }
-                },
-                palette,
-                window,
-                cx,
+        controls = controls.child(
+            settings_field(&locale.text(Message::AudioVariableBitrate), palette).child(
+                frame_boolean_field(
+                    "audio-opus-vbr",
+                    locale.text(Message::AudioVariableBitrate),
+                    config.opus_vbr,
+                    !controls_disabled,
+                    [
+                        &locale.text(Message::AudioNo),
+                        &locale.text(Message::AudioYes),
+                    ],
+                    |root, value, _window, cx| {
+                        if root.update_selected_config(|config| apply_opus_vbr(config, value)) {
+                            cx.notify();
+                        }
+                    },
+                    palette,
+                    window,
+                    cx,
+                ),
             ),
-        ));
+        );
     }
 
     controls
 }
 
 fn settings_audio_bitrate_mode_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -288,7 +323,7 @@ fn settings_audio_bitrate_mode_grid(
             !disabled && (mode == "bitrate" || audio_codec_supports_vbr(&config.audio_codec));
         grid.push(FrameOption::new(
             format!("audio-bitrate-mode-{mode}"),
-            label,
+            localize_audio_option(locale, label),
             selected,
             enabled,
             move |root, _window, cx| {
@@ -304,7 +339,7 @@ fn settings_audio_bitrate_mode_grid(
     }
     frame_option_field(
         "audio-bitrate-mode-select",
-        "Quality control",
+        locale.text(Message::VideoQualityControl),
         grid,
         palette,
         window,
@@ -312,7 +347,12 @@ fn settings_audio_bitrate_mode_grid(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 fn settings_audio_bitrate_field(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     is_lossless: bool,
@@ -321,9 +361,13 @@ fn settings_audio_bitrate_field(
     window: &Window,
     cx: &Context<FrameRoot>,
 ) -> gpui::Div {
+    let ignored = locale.text(Message::AudioBitrateIgnored);
     crate::app::components::frame_field()
-        .child(settings_field_label("Bitrate (kbps)", palette))
-        .child(frame_text_input(
+        .child(settings_field_label(
+            &locale.text(Message::AudioBitrate),
+            palette,
+        ))
+        .child(frame_text_input_with_label(
             FrameTextInputSpec {
                 id: "settings-audio-bitrate-field",
                 value: if is_lossless {
@@ -331,15 +375,12 @@ fn settings_audio_bitrate_field(
                 } else {
                     &config.audio_bitrate
                 },
-                placeholder: if is_lossless {
-                    "Bitrate ignored"
-                } else {
-                    "128"
-                },
+                placeholder: if is_lossless { &ignored } else { "128" },
                 disabled,
                 focus: audio_bitrate_focus,
                 kind: FrameTextInputKind::AudioBitrate,
             },
+            &locale.text(Message::AudioBitrateA11y),
             palette,
             window,
             cx,
@@ -347,6 +388,7 @@ fn settings_audio_bitrate_field(
 }
 
 fn settings_audio_range_field(
+    locale: Locale,
     spec: SettingsAudioRangeSpec,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -362,10 +404,14 @@ fn settings_audio_range_field(
                 .flex()
                 .items_end()
                 .justify_between()
-                .child(settings_field_label(spec.label, palette))
+                .child(settings_field_label(
+                    &localize_audio_option(locale, spec.label),
+                    palette,
+                ))
                 .child(settings_value_badge(spec.value_label, palette)),
         )
         .child(settings_audio_range_slider(
+            locale,
             spec.value,
             spec.min,
             spec.max,
@@ -381,8 +427,14 @@ fn settings_audio_range_field(
                 .justify_between()
                 .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
                 .text_color(color(palette.text_muted))
-                .child(theme::ui_text(spec.lower_label))
-                .child(theme::ui_text(spec.upper_label)),
+                .child(theme::ui_text(&localize_audio_option(
+                    locale,
+                    spec.lower_label,
+                )))
+                .child(theme::ui_text(&localize_audio_option(
+                    locale,
+                    spec.upper_label,
+                ))),
         )
 }
 
@@ -391,6 +443,7 @@ fn settings_audio_range_field(
     reason = "Range controls require domain limits, target, state and rendering context."
 )]
 fn settings_audio_range_slider(
+    locale: Locale,
     value: u32,
     min: u32,
     max: u32,
@@ -410,7 +463,7 @@ fn settings_audio_range_slider(
             SettingsAudioRangeTarget::Quality => "settings-audio-quality-slider",
         },
         match target {
-            SettingsAudioRangeTarget::Quality => "Audio quality",
+            SettingsAudioRangeTarget::Quality => locale.text(Message::AudioQualityA11y),
         },
         fraction,
         disabled,
@@ -518,6 +571,7 @@ fn settings_audio_range_handle(
 }
 
 pub(in crate::app) fn settings_audio_codec_list(
+    locale: Locale,
     config: &ConversionConfig,
     available_encoders: &AvailableEncoders,
     settings_disabled: bool,
@@ -532,7 +586,7 @@ pub(in crate::app) fn settings_audio_codec_list(
             FrameOption::with_caption(
                 format!("audio-codec-{codec}"),
                 codec,
-                option.disabled_reason.unwrap_or(option.label),
+                localize_audio_option(locale, option.disabled_reason.unwrap_or(option.label)),
                 option.is_selected,
                 !option.is_disabled,
                 move |root, _, cx| {
@@ -545,7 +599,7 @@ pub(in crate::app) fn settings_audio_codec_list(
         .collect();
     frame_select_field(
         "audio-codec-select",
-        "Audio codec",
+        locale.text(Message::AudioCodec),
         choices,
         palette,
         window,
@@ -554,16 +608,19 @@ pub(in crate::app) fn settings_audio_codec_list(
 }
 
 pub(in crate::app) fn settings_audio_track_button(
+    locale: Locale,
     option: &crate::settings::AudioTrackOption,
+    source: Option<&crate::settings::AudioTrack>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let index = option.index;
     crate::app::inspector::shared::settings_track_choice(
+        locale,
         format!("audio-track-{index}"),
         format!("{} · {}", option.index_label, option.codec),
-        option.description(),
+        audio_track_description(locale, option, source),
         option.is_selected,
         !option.is_disabled,
         move |root, _, cx| {
@@ -575,4 +632,218 @@ pub(in crate::app) fn settings_audio_track_button(
         window,
         cx,
     )
+}
+
+fn localize_audio_option(locale: Locale, text: &str) -> String {
+    locale.text(match text {
+        "Best" => Message::AudioBest,
+        "Quality level" => Message::AudioQualityLevel,
+        "Variable Bitrate" => Message::AudioVariableChoice,
+        "Original" => Message::AudioOriginalChannels,
+        "Stereo" => Message::AudioStereo,
+        "Mono" => Message::AudioMono,
+        "ALAC (Lossless)" => Message::AudioAlacLossless,
+        "FLAC (Lossless)" => Message::AudioFlacLossless,
+        "Blu-ray PCM (Lossless)" => Message::AudioBlurayLossless,
+        "AAC / Stereo" => Message::AudioAacStereo,
+        "Smallest" => Message::VideoSmallest,
+        "Target Bitrate" => Message::VideoTargetBitrateChoice,
+        "Incompatible container" => Message::OutputIncompatibleContainer,
+        other => return other.to_owned(),
+    })
+}
+
+fn audio_track_description(
+    locale: Locale,
+    option: &crate::settings::AudioTrackOption,
+    source: Option<&crate::settings::AudioTrack>,
+) -> String {
+    if let Some(reason) = option.copy_error {
+        return localize_audio_diagnostic(locale, reason);
+    }
+    // Preserve user-supplied language and title exactly; only channel-count prose is localized.
+    if locale == Locale::English || !cfg!(feature = "localization-preview") {
+        return option.description();
+    }
+    let Some(track) = source else {
+        return option.description();
+    };
+    let mut parts = Vec::new();
+    if let Some(channels) = track.channels.as_deref().filter(|v| !v.is_empty()) {
+        parts.push(channels.parse::<u32>().map_or_else(
+            |_| format!("{channels} channels"),
+            |count| locale.text(Message::AudioChannelsCount { count }),
+        ));
+    }
+    for value in [track.language.as_deref(), track.label.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|v| !v.is_empty())
+    {
+        parts.push(value.to_owned());
+    }
+    let detail = if parts.is_empty() {
+        locale.text(Message::AudioSourceTrack)
+    } else {
+        parts.join(" • ")
+    };
+    if option.bitrate.is_empty() {
+        detail
+    } else {
+        format!("{} · {}", detail, option.bitrate)
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
+fn localize_audio_diagnostic(locale: Locale, reason: &str) -> String {
+    for (prefix, metadata) in [("Track #", false), ("Audio track #", true)] {
+        if let Some((index, detail)) = reason
+            .strip_prefix(prefix)
+            .and_then(|s| s.split_once(": "))
+            .filter(|(index, _)| index.parse::<u32>().is_ok())
+        {
+            let index = index.to_owned();
+            let reason = localize_audio_diagnostic(locale, detail);
+            return locale.text(if metadata {
+                Message::AudioTrackMetadataReason { index, reason }
+            } else {
+                Message::AudioTrackReason { index, reason }
+            });
+        }
+    }
+    if let Some(container) = reason.strip_suffix(
+        " supports one audio track. Select one source track or choose another output format.",
+    ) {
+        return locale.text(Message::AudioContainerOneTrack {
+            container: container.to_owned(),
+        });
+    }
+    if let Some(container) =
+        reason.strip_suffix(" requires a default audio track. Set Default to Yes on one track.")
+    {
+        return locale.text(Message::AudioContainerDefault {
+            container: container.to_owned(),
+        });
+    }
+    if let Some(maximum) = reason
+        .strip_prefix("Opus bitrate must be between 0.5 and ")
+        .and_then(|s| s.strip_suffix(" kbps for this channel count."))
+    {
+        return locale.text(Message::AudioOpusBitrate {
+            maximum: maximum.to_owned(),
+        });
+    }
+    if let Some(container) =
+        reason.strip_suffix(" audio language requires a three-letter language code, such as eng.")
+    {
+        return locale.text(Message::AudioLanguageCode {
+            container: container.to_owned(),
+        });
+    }
+    if let Some(value) = reason
+        .strip_prefix("MOV cannot store the audio language '")
+        .and_then(|s| s.strip_suffix("' in its QuickTime language table."))
+    {
+        return locale.text(Message::AudioMovLanguage {
+            value: value.to_owned(),
+        });
+    }
+    if let Some((codec, rest)) = reason.split_once(" in ")
+        && let Some((container, rate)) = rest
+            .strip_suffix(" Hz.")
+            .and_then(|s| s.split_once(" cannot export audio at "))
+    {
+        return locale.text(Message::AudioRateIncompatible {
+            codec: codec.to_owned(),
+            container: container.to_owned(),
+            rate: rate.to_owned(),
+        });
+    }
+    if let Some((codec, rest)) = reason.split_once(" at ")
+        && let Some((rate, rest)) = rest.split_once(" Hz exceeds the ")
+        && let Some((container, count)) = rest
+            .strip_suffix(" channels.")
+            .and_then(|s| s.split_once(" stream header limit for "))
+    {
+        return locale.text(Message::AudioHeaderLimit {
+            codec: codec.to_owned(),
+            rate: rate.to_owned(),
+            container: container.to_owned(),
+            count: count.to_owned(),
+        });
+    }
+    if let Some(rate) = reason
+        .strip_prefix("MP2 at ")
+        .and_then(|s| s.strip_suffix(" Hz supports at most 160 kb/s."))
+    {
+        return locale.text(Message::AudioMp2Rate {
+            rate: rate.to_owned(),
+        });
+    }
+    if let Some((count, rest)) = reason
+        .strip_prefix("Vorbis cannot encode ")
+        .and_then(|s| s.split_once(" channels at "))
+        && let Some((rate, bitrate)) = rest
+            .strip_suffix(" kb/s. Choose another rate or bitrate.")
+            .and_then(|s| s.split_once(" Hz and "))
+    {
+        return locale.text(Message::AudioVorbisRate {
+            count: count.to_owned(),
+            rate: rate.to_owned(),
+            bitrate: bitrate.to_owned(),
+        });
+    }
+    locale.text(match reason {
+        "The source channel count is unknown. Choose Mono or Stereo for Opus." => Message::AudioOpusUnknown,
+        "Opus supports up to eight channels. Choose Mono or Stereo." => Message::AudioOpusMax,
+        "Opus cannot preserve this channel layout. Choose Mono or Stereo, or another audio codec." => Message::AudioOpusLayout,
+        "title contains a control character." => Message::AudioTitleControl,
+        "Audio language contains a control character." => Message::AudioLanguageControl,
+        "Select only one default audio track." => Message::AudioOneDefault,
+        "This audio codec cannot be copied to the selected format." => Message::OutputAudioCodecCopy,
+        "MP4 needs MP3 audio at 16 kHz or higher. Choose Re-encode or another output format." => Message::OutputMp4RateLong,
+        "This audio track cannot be copied to MKV. Choose Re-encode." => Message::OutputMkvCopy,
+        other => return other.to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod localization_tests {
+    use super::*;
+    #[test]
+    fn audio_diagnostics_preserve_numbers_and_external_values() {
+        let original = "Track #2: MP2 at 24000 Hz supports at most 160 kb/s.";
+        assert_eq!(
+            localize_audio_diagnostic(Locale::English, original),
+            original
+        );
+        let russian = localize_audio_diagnostic(Locale::Russian, original);
+        if cfg!(feature = "localization-preview") {
+            assert_eq!(
+                russian,
+                "Дорожка №2: MP2 при 24000 Гц поддерживает битрейт не более 160 кбит/с."
+            );
+            for (count, expected) in [
+                (1, "1 канал"),
+                (2, "2 канала"),
+                (5, "5 каналов"),
+                (11, "11 каналов"),
+            ] {
+                assert_eq!(
+                    Locale::Russian.text(Message::AudioChannelsCount { count }),
+                    expected
+                );
+            }
+        } else {
+            assert_eq!(russian, original);
+        }
+        let external = "arbitrary backend diagnostic";
+        assert_eq!(
+            localize_audio_diagnostic(Locale::Russian, external),
+            external
+        );
+    }
 }

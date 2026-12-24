@@ -1,7 +1,8 @@
 use crate::app::components::{FrameOption, frame_boolean_field, frame_field, frame_select_field};
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::shared::{settings_field_label, settings_hint_text};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     AudioTrack, ConversionConfig, MetadataMode, OutputSection, SettingsTab, SourceMetadata,
     apply_audio_track_default, audio_track_is_default,
@@ -145,7 +146,12 @@ fn text_value<'a>(
     clippy::too_many_arguments,
     reason = "The track editor shares the audio tab's configuration, metadata, focus and render context."
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 pub(super) fn track_editor(
+    locale: Locale,
     mut section: Div,
     editor: TrackEditor<'_>,
     config: &ConversionConfig,
@@ -163,11 +169,13 @@ pub(super) fn track_editor(
     };
     let support = audio_track_metadata_support(&config.container);
     let index = track.index;
-    if let Some(selector) = track_selector(metadata, config, index, enabled, palette, window, cx) {
+    if let Some(selector) = track_selector(
+        locale, metadata, config, index, enabled, palette, window, cx,
+    ) {
         section = section.child(selector);
     }
     section = section.child(super::sample_rate::field(
-        config, track, editor, enabled, palette, window, cx,
+        locale, config, track, editor, enabled, palette, window, cx,
     ));
     let mut fields = div()
         .grid()
@@ -182,32 +190,38 @@ pub(super) fn track_editor(
             support.language,
             FrameTextInputKind::AudioTrackLanguage,
             "audio-track-language",
-            "Language",
-            "e.g. eng",
+            Message::AudioTrackLanguage,
+            Message::AudioLanguageExample,
             editor.language,
         ),
         (
             support.title,
             FrameTextInputKind::AudioTrackTitle,
             "audio-track-title",
-            "Title",
-            "Optional label",
+            Message::AudioTrackTitle,
+            Message::AudioOptionalLabel,
             editor.title,
         ),
     ] {
         if visible {
+            let placeholder = locale.text(placeholder);
             fields = fields.child(
                 frame_field()
-                    .child(settings_field_label(label, palette))
-                    .child(frame_text_input(
+                    .child(settings_field_label(&locale.text(label), palette))
+                    .child(frame_text_input_with_label(
                         FrameTextInputSpec {
                             id,
                             value: text_value(config, track, kind).unwrap_or_default(),
-                            placeholder,
+                            placeholder: &placeholder,
                             disabled: !enabled,
                             focus,
                             kind,
                         },
+                        &locale.text(if kind == FrameTextInputKind::AudioTrackLanguage {
+                            Message::AudioLanguageA11y
+                        } else {
+                            Message::AudioTitleA11y
+                        }),
                         palette,
                         window,
                         cx,
@@ -219,7 +233,7 @@ pub(super) fn track_editor(
         section = section.child(fields);
         if config.metadata.mode != MetadataMode::Preserve {
             section = section.child(settings_hint_text(
-                "Track tags are exported only when Metadata is set to Preserve.",
+                &locale.text(Message::AudioTrackPreserveHint),
                 palette,
             ));
         }
@@ -227,13 +241,19 @@ pub(super) fn track_editor(
     if support.default_flag {
         section = section.child(
             frame_field()
-                .child(settings_field_label("Default", palette))
+                .child(settings_field_label(
+                    &locale.text(Message::AudioDefaultTrack),
+                    palette,
+                ))
                 .child(frame_boolean_field(
                     "audio-track-default",
-                    "Default",
+                    locale.text(Message::AudioDefaultTrack),
                     audio_track_is_default(config, metadata, track),
                     enabled,
-                    ["No", "Yes"],
+                    [
+                        &locale.text(Message::AudioNo),
+                        &locale.text(Message::AudioYes),
+                    ],
                     move |root, selected, _, cx| {
                         if root.update_selected_config(|config| {
                             apply_audio_track_default(config, index, selected)
@@ -250,7 +270,12 @@ pub(super) fn track_editor(
     section
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 fn track_selector(
+    locale: Locale,
     metadata: &SourceMetadata,
     config: &ConversionConfig,
     current: u32,
@@ -267,7 +292,9 @@ fn track_selector(
             let index = t.index;
             FrameOption::new(
                 format!("audio-metadata-track-{index}"),
-                format!("Track #{index}"),
+                locale.text(Message::AudioTrackIndex {
+                    index: index.to_string(),
+                }),
                 current == index,
                 enabled,
                 move |root, _, cx| {
@@ -279,10 +306,13 @@ fn track_selector(
         .collect();
     (choices.len() > 1).then(|| {
         frame_field()
-            .child(settings_field_label("Edit audio track", palette))
+            .child(settings_field_label(
+                &locale.text(Message::AudioEditTrack),
+                palette,
+            ))
             .child(frame_select_field(
                 "audio-metadata-track",
-                "Edit audio track",
+                locale.text(Message::AudioEditTrack),
                 choices,
                 palette,
                 window,

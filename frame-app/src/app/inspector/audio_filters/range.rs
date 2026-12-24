@@ -1,7 +1,9 @@
 use crate::app::components::{
     frame_checkbox_row, frame_slider, frame_slider_fraction_from_bounds, frame_slider_handle,
 };
-use crate::app::inspector::audio_filters::controls::settings_audio_filter_reset;
+use crate::app::inspector::audio_filters::controls::{
+    localize_audio_filter_text, settings_audio_filter_reset,
+};
 use crate::app::inspector::audio_filters::spec::{
     AudioFilterRangeSpec, apply_audio_filter_range, audio_handle_id, audio_slider_id,
     audio_slider_label, audio_target_id,
@@ -11,6 +13,7 @@ use crate::app::inspector::shared::{
     signed_range_value_for_key, signed_range_value_from_fraction,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{Context, DragMoveEvent, IntoElement, Render, Window, div};
@@ -49,6 +52,7 @@ impl Render for AudioFilterRangeDragPreview {
 }
 
 pub(super) fn settings_audio_filter_range_field(
+    locale: Locale,
     spec: AudioFilterRangeSpec,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -65,11 +69,11 @@ pub(super) fn settings_audio_filter_range_field(
             "settings-audio-filter-{}-toggle",
             audio_target_id(spec.target)
         ),
-        spec.label,
+        localize_audio_filter_text(locale, spec.label),
         if unavailable {
-            "This FFmpeg runtime does not provide the required filter."
+            locale.text(Message::FilterUnavailable)
         } else {
-            ""
+            String::new()
         },
         spec.enabled,
         toggle_disabled || is_volume,
@@ -88,6 +92,7 @@ pub(super) fn settings_audio_filter_range_field(
         },
     );
     let slider = settings_audio_filter_range_slider(
+        locale,
         spec.value,
         spec.min,
         spec.max,
@@ -98,6 +103,7 @@ pub(super) fn settings_audio_filter_range_field(
         cx,
     );
     let reset = settings_audio_filter_reset(
+        locale,
         spec.target,
         spec.default_value,
         toggle_disabled,
@@ -125,6 +131,7 @@ pub(super) fn settings_audio_filter_range_field(
     reason = "Range controls require domain limits, target, state and rendering context."
 )]
 pub(super) fn settings_audio_filter_range_slider(
+    locale: Locale,
     value: i32,
     min: i32,
     max: i32,
@@ -141,7 +148,7 @@ pub(super) fn settings_audio_filter_range_slider(
 
     frame_slider(
         audio_slider_id(target),
-        audio_slider_label(target),
+        localize_audio_filter_text(locale, audio_slider_label(target)),
         fraction,
         disabled,
         palette,

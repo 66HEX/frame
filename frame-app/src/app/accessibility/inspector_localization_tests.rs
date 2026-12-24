@@ -150,3 +150,41 @@ fn video_filter_controls_follow_the_language() {
         }
     }
 }
+
+#[test]
+fn audio_and_filter_controls_follow_the_language() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        for fixture in [
+            VisualFixture::SettingsAudio,
+            VisualFixture::SettingsAudioFilters,
+        ] {
+            let mut app = TestAppContext::single();
+            let (root, cx) = test_window(&mut app, fixture, ScalePreset::Percent100);
+            cx.update(|window, _| window.set_a11y_forced(true));
+            root.update(cx, |root, cx| {
+                root.appearance.language = Language::Fixed(locale);
+                cx.notify();
+            });
+            draw(cx);
+            let tree: serde_json::Value = cx.update(|window, _| {
+                serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+            });
+            let nodes = tree["nodes"].as_object().unwrap();
+            let expected: &[&str] = match (fixture, russian) {
+                (VisualFixture::SettingsAudio, true) => &["Аудиокодек", "Каналы", "Качество аудио"],
+                (VisualFixture::SettingsAudio, false) => {
+                    &["Audio codec", "Channels", "Audio quality"]
+                }
+                (_, true) => &["Громкость", "Нормализовать аудио", "Сбросить аудиофильтры"],
+                (_, false) => &["Volume", "Normalize audio", "Reset audio filters"],
+            };
+            for label in expected {
+                assert!(
+                    nodes.values().any(|node| node["aria"]["label"] == *label),
+                    "missing {label}"
+                );
+            }
+        }
+    }
+}

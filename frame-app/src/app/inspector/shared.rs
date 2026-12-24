@@ -223,6 +223,7 @@ pub(in crate::app::inspector) fn signed_range_value_for_key(
     reason = "Track fields receive their accessible identity, metadata, selection and render context explicitly."
 )]
 pub(in crate::app) fn settings_track_choice(
+    locale: crate::i18n::Locale,
     id: String,
     title: String,
     detail: String,
@@ -242,7 +243,10 @@ pub(in crate::app) fn settings_track_choice(
         title.clone(),
         selected,
         enabled,
-        ["Exclude", "Include"],
+        [
+            &locale.text(crate::i18n::Message::TrackExclude),
+            &locale.text(crate::i18n::Message::TrackInclude),
+        ],
         move |root, _, window, cx| on_change(root, window, cx),
         palette,
         window,

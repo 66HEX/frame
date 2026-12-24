@@ -16,6 +16,145 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    TrackExclude,
+    TrackInclude,
+    AudioFilterLevels,
+    AudioFilterTone,
+    AudioFilterCleanup,
+    AudioFilterStereoHint,
+    AudioFilterVolume,
+    AudioFilterLimiter,
+    AudioFilterBass,
+    AudioFilterTreble,
+    AudioFilterHighPass,
+    AudioFilterLowPass,
+    AudioFilterNoiseReduction,
+    AudioFilterNoiseReductionA11y,
+    AudioFilterDeclick,
+    AudioFilterDeesser,
+    AudioFilterTrimSilence,
+    AudioFilterStereoWidth,
+    AudioFilterStereoWidthA11y,
+    AudioFilterNormalize,
+    AudioFilterLoudnormUnavailable,
+    AudioFilterLoudnessTarget,
+    AudioFilterWeb14,
+    AudioFilterStandard16,
+    AudioFilterCompressor,
+    AudioFilterCompressorUnavailable,
+    AudioFilterCompressorControl,
+    AudioFilterGentle,
+    AudioFilterBalanced,
+    AudioFilterStrong,
+    AudioFilterLeveler,
+    AudioFilterLevelerUnavailable,
+    AudioFilterLevelerStrength,
+    AudioFilterResetAll,
+
+    AudioCodec,
+    AudioCodecLabel,
+    AudioChannels,
+    AudioStreamCopyHint,
+    AudioMp2Hint,
+    AudioSourceTracks,
+    AudioNoTracks,
+    AudioBest,
+    AudioQualityLevel,
+    AudioVariableBitrate,
+    AudioVariableChoice,
+    AudioBitrate,
+    AudioBitrateIgnored,
+    AudioBitrateA11y,
+    AudioQualityA11y,
+    AudioNo,
+    AudioYes,
+    AudioOriginalChannels,
+    AudioStereo,
+    AudioMono,
+    AudioOriginalRate,
+    AudioAutomatic,
+    AudioCustom,
+    AudioSampleRate,
+    AudioCustomRate,
+    AudioCustomRateA11y,
+    AudioTrackLanguage,
+    AudioTrackTitle,
+    AudioOptionalLabel,
+    AudioLanguageExample,
+    AudioLanguageA11y,
+    AudioTitleA11y,
+    AudioTrackPreserveHint,
+    AudioDefaultTrack,
+    AudioEditTrack,
+    AudioAlacLossless,
+    AudioFlacLossless,
+    AudioBlurayLossless,
+    AudioAacStereo,
+    AudioOpusUnknown,
+    AudioOpusMax,
+    AudioOpusLayout,
+    AudioTitleControl,
+    AudioLanguageControl,
+    AudioOneDefault,
+    AudioSourceTrack,
+    AudioTrackIndex {
+        index: String,
+    },
+    AudioSourceRate {
+        rate: String,
+    },
+    AudioRateUnsupported {
+        rate: String,
+    },
+    AudioTrackReason {
+        index: String,
+        reason: String,
+    },
+    AudioTrackMetadataReason {
+        index: String,
+        reason: String,
+    },
+    AudioContainerOneTrack {
+        container: String,
+    },
+    AudioOpusBitrate {
+        maximum: String,
+    },
+    AudioContainerDefault {
+        container: String,
+    },
+    AudioLanguageCode {
+        container: String,
+    },
+    AudioMovLanguage {
+        value: String,
+    },
+    AudioRateIncompatible {
+        codec: String,
+        container: String,
+        rate: String,
+    },
+    AudioHeaderLimit {
+        codec: String,
+        rate: String,
+        container: String,
+        count: String,
+    },
+    AudioMp2Rate {
+        rate: String,
+    },
+    AudioVorbisRate {
+        count: String,
+        rate: String,
+        bitrate: String,
+    },
+    AudioRateValue {
+        rate: String,
+    },
+    AudioChannelsCount {
+        count: u32,
+    },
+
     FilterColor,
     FilterDetail,
     FilterRestoration,
@@ -437,6 +576,102 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::TrackExclude => "track-exclude",
+            Self::TrackInclude => "track-include",
+            Self::AudioFilterLevels => "audio-filter-levels",
+            Self::AudioFilterTone => "audio-filter-tone",
+            Self::AudioFilterCleanup => "audio-filter-cleanup",
+            Self::AudioFilterStereoHint => "audio-filter-stereo-hint",
+            Self::AudioFilterVolume => "audio-filter-volume",
+            Self::AudioFilterLimiter => "audio-filter-limiter",
+            Self::AudioFilterBass => "audio-filter-bass",
+            Self::AudioFilterTreble => "audio-filter-treble",
+            Self::AudioFilterHighPass => "audio-filter-high-pass",
+            Self::AudioFilterLowPass => "audio-filter-low-pass",
+            Self::AudioFilterNoiseReduction => "audio-filter-noise-reduction",
+            Self::AudioFilterNoiseReductionA11y => "audio-filter-noise-reduction-a11y",
+            Self::AudioFilterDeclick => "audio-filter-declick",
+            Self::AudioFilterDeesser => "audio-filter-deesser",
+            Self::AudioFilterTrimSilence => "audio-filter-trim-silence",
+            Self::AudioFilterStereoWidth => "audio-filter-stereo-width",
+            Self::AudioFilterStereoWidthA11y => "audio-filter-stereo-width-a11y",
+            Self::AudioFilterNormalize => "audio-filter-normalize",
+            Self::AudioFilterLoudnormUnavailable => "audio-filter-loudnorm-unavailable",
+            Self::AudioFilterLoudnessTarget => "audio-filter-loudness-target",
+            Self::AudioFilterWeb14 => "audio-filter-web14",
+            Self::AudioFilterStandard16 => "audio-filter-standard16",
+            Self::AudioFilterCompressor => "audio-filter-compressor",
+            Self::AudioFilterCompressorUnavailable => "audio-filter-compressor-unavailable",
+            Self::AudioFilterCompressorControl => "audio-filter-compressor-control",
+            Self::AudioFilterGentle => "audio-filter-gentle",
+            Self::AudioFilterBalanced => "audio-filter-balanced",
+            Self::AudioFilterStrong => "audio-filter-strong",
+            Self::AudioFilterLeveler => "audio-filter-leveler",
+            Self::AudioFilterLevelerUnavailable => "audio-filter-leveler-unavailable",
+            Self::AudioFilterLevelerStrength => "audio-filter-leveler-strength",
+            Self::AudioFilterResetAll => "audio-filter-reset-all",
+            Self::AudioCodec => "audio-codec",
+            Self::AudioCodecLabel => "audio-codec-label",
+            Self::AudioChannels => "audio-channels",
+            Self::AudioStreamCopyHint => "audio-stream-copy-hint",
+            Self::AudioMp2Hint => "audio-mp2-hint",
+            Self::AudioSourceTracks => "audio-source-tracks",
+            Self::AudioNoTracks => "audio-no-tracks",
+            Self::AudioBest => "audio-best",
+            Self::AudioQualityLevel => "audio-quality-level",
+            Self::AudioVariableBitrate => "audio-variable-bitrate",
+            Self::AudioVariableChoice => "audio-variable-choice",
+            Self::AudioBitrate => "audio-bitrate",
+            Self::AudioBitrateIgnored => "audio-bitrate-ignored",
+            Self::AudioBitrateA11y => "audio-bitrate-a11y",
+            Self::AudioQualityA11y => "audio-quality-a11y",
+            Self::AudioNo => "audio-no",
+            Self::AudioYes => "audio-yes",
+            Self::AudioOriginalChannels => "audio-original-channels",
+            Self::AudioStereo => "audio-stereo",
+            Self::AudioMono => "audio-mono",
+            Self::AudioOriginalRate => "audio-original-rate",
+            Self::AudioAutomatic => "audio-automatic",
+            Self::AudioCustom => "audio-custom",
+            Self::AudioSampleRate => "audio-sample-rate",
+            Self::AudioCustomRate => "audio-custom-rate",
+            Self::AudioCustomRateA11y => "audio-custom-rate-a11y",
+            Self::AudioTrackLanguage => "audio-track-language",
+            Self::AudioTrackTitle => "audio-track-title",
+            Self::AudioOptionalLabel => "audio-optional-label",
+            Self::AudioLanguageExample => "audio-language-example",
+            Self::AudioLanguageA11y => "audio-language-a11y",
+            Self::AudioTitleA11y => "audio-title-a11y",
+            Self::AudioTrackPreserveHint => "audio-track-preserve-hint",
+            Self::AudioDefaultTrack => "audio-default-track",
+            Self::AudioEditTrack => "audio-edit-track",
+            Self::AudioAlacLossless => "audio-alac-lossless",
+            Self::AudioFlacLossless => "audio-flac-lossless",
+            Self::AudioBlurayLossless => "audio-bluray-lossless",
+            Self::AudioAacStereo => "audio-aac-stereo",
+            Self::AudioOpusUnknown => "audio-opus-unknown",
+            Self::AudioOpusMax => "audio-opus-max",
+            Self::AudioOpusLayout => "audio-opus-layout",
+            Self::AudioTitleControl => "audio-title-control",
+            Self::AudioLanguageControl => "audio-language-control",
+            Self::AudioOneDefault => "audio-one-default",
+            Self::AudioSourceTrack => "audio-source-track",
+            Self::AudioTrackIndex { .. } => "audio-track-index",
+            Self::AudioSourceRate { .. } => "audio-source-rate",
+            Self::AudioRateUnsupported { .. } => "audio-rate-unsupported",
+            Self::AudioTrackReason { .. } => "audio-track-reason",
+            Self::AudioTrackMetadataReason { .. } => "audio-track-metadata-reason",
+            Self::AudioContainerOneTrack { .. } => "audio-container-one-track",
+            Self::AudioOpusBitrate { .. } => "audio-opus-bitrate",
+            Self::AudioContainerDefault { .. } => "audio-container-default",
+            Self::AudioLanguageCode { .. } => "audio-language-code",
+            Self::AudioMovLanguage { .. } => "audio-mov-language",
+            Self::AudioRateIncompatible { .. } => "audio-rate-incompatible",
+            Self::AudioHeaderLimit { .. } => "audio-header-limit",
+            Self::AudioMp2Rate { .. } => "audio-mp2-rate",
+            Self::AudioVorbisRate { .. } => "audio-vorbis-rate",
+            Self::AudioRateValue { .. } => "audio-rate-value",
+            Self::AudioChannelsCount { .. } => "audio-channels-count",
             Self::FilterColor => "filter-color",
             Self::FilterDetail => "filter-detail",
             Self::FilterRestoration => "filter-restoration",
@@ -808,11 +1043,66 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::AudioTrackIndex { index }
+            | Self::VideoPresetIndex { index }
+            | Self::VideoSpeedIndex { index } => {
+                args.set("index", index.as_str());
+            }
+            Self::AudioSourceRate { rate }
+            | Self::AudioRateUnsupported { rate }
+            | Self::AudioMp2Rate { rate }
+            | Self::AudioRateValue { rate } => {
+                args.set("rate", rate.as_str());
+            }
+            Self::AudioTrackReason { index, reason }
+            | Self::AudioTrackMetadataReason { index, reason } => {
+                args.set("index", index.as_str());
+                args.set("reason", reason.as_str());
+            }
+            Self::AudioContainerOneTrack { container }
+            | Self::AudioContainerDefault { container }
+            | Self::AudioLanguageCode { container } => {
+                args.set("container", container.as_str());
+            }
+            Self::AudioOpusBitrate { maximum } => {
+                args.set("maximum", maximum.as_str());
+            }
+            Self::AudioMovLanguage { value } => {
+                args.set("value", value.as_str());
+            }
+            Self::AudioRateIncompatible {
+                codec,
+                container,
+                rate,
+            } => {
+                args.set("codec", codec.as_str());
+                args.set("container", container.as_str());
+                args.set("rate", rate.as_str());
+            }
+            Self::AudioHeaderLimit {
+                codec,
+                rate,
+                container,
+                count,
+            } => {
+                args.set("codec", codec.as_str());
+                args.set("rate", rate.as_str());
+                args.set("container", container.as_str());
+                args.set("count", count.as_str());
+            }
+            Self::AudioVorbisRate {
+                count,
+                rate,
+                bitrate,
+            } => {
+                args.set("count", count.as_str());
+                args.set("rate", rate.as_str());
+                args.set("bitrate", bitrate.as_str());
+            }
+            Self::AudioChannelsCount { count } => args.set("count", *count),
+
             Self::VideoEncoderFallback { codec } | Self::VideoEncoderHardware { codec } => {
                 args.set("codec", codec.as_str());
-            }
-            Self::VideoPresetIndex { index } | Self::VideoSpeedIndex { index } => {
-                args.set("index", index.as_str());
             }
 
             Self::ResultAccessHint { path, error } => {

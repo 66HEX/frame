@@ -337,6 +337,7 @@ pub(in crate::app) fn settings_subtitle_track_button(
         None => option.detail,
     };
     crate::app::inspector::shared::settings_track_choice(
+        crate::i18n::Locale::English,
         format!("subtitle-track-{index}"),
         format!("{} · {}", option.index_label, option.codec),
         detail,

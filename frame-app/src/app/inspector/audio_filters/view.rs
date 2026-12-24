@@ -10,6 +10,7 @@ use crate::app::inspector::shared::{
     settings_filter_group, settings_filter_subcontrols, settings_hint_text,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, SourceKind, SourceMetadata, is_audio_only_container, source_kind_for,
     stereo_width_available,
@@ -23,7 +24,12 @@ use gpui::{Context, Window, div};
     clippy::too_many_lines,
     reason = "The tab render function keeps the approved filter section order visible."
 )]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 pub(in crate::app) fn settings_audio_filters_tab(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
@@ -43,6 +49,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
             .flex_col()
             .gap_1()
             .child(settings_audio_filter_range_field(
+                locale,
                 audio_filter_spec(
                     AudioFilterRangeTarget::StereoWidth,
                     filters.stereo_width.enabled,
@@ -56,7 +63,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
             ));
     if !width_available {
         stereo_block = stereo_block.child(settings_filter_subcontrols().child(settings_hint_text(
-            "Stereo width needs stereo audio. Select stereo tracks or choose Stereo in Channels.",
+            &locale.text(Message::AudioFilterStereoHint),
             palette,
         )));
     }
@@ -65,6 +72,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
     if show_audio_speed {
         timing_items.push(
             settings_audio_filter_range_field(
+                locale,
                 audio_filter_spec(
                     AudioFilterRangeTarget::Speed,
                     config.speed.enabled,
@@ -81,6 +89,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
     }
     timing_items.push(
         settings_audio_filter_range_field(
+            locale,
             audio_filter_spec(
                 AudioFilterRangeTarget::FadeIn,
                 filters.fade_in_tenths.enabled,
@@ -96,6 +105,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
     );
     timing_items.push(
         settings_audio_filter_range_field(
+            locale,
             audio_filter_spec(
                 AudioFilterRangeTarget::FadeOut,
                 filters.fade_out_tenths.enabled,
@@ -115,15 +125,17 @@ pub(in crate::app) fn settings_audio_filters_tab(
             theme::metrics::GROUP_GAP + theme::metrics::FIELD_GAP,
         ))
         .child(settings_audio_filters_reset_all(
+            locale,
             controls_disabled,
             palette,
             window,
             cx,
         ))
         .child(settings_filter_group(
-            "Levels and dynamics",
+            &locale.text(Message::AudioFilterLevels),
             [
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::Volume,
                         true,
@@ -137,6 +149,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_normalize_control(
+                    locale,
                     config.audio_normalize,
                     filters.loudnorm_preset,
                     available_filters.loudnorm,
@@ -147,6 +160,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::Limiter,
                         filters.limiter.enabled,
@@ -160,6 +174,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_compressor_control(
+                    locale,
                     filters.compressor_enabled,
                     filters.compressor_strength,
                     available_filters.acompressor,
@@ -170,6 +185,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_dynamic_normalize_control(
+                    locale,
                     filters.dynamic_normalize_enabled,
                     filters.dynamic_normalize_strength,
                     available_filters.dynaudnorm,
@@ -183,9 +199,10 @@ pub(in crate::app) fn settings_audio_filters_tab(
             palette,
         ))
         .child(settings_filter_group(
-            "Tone and stereo",
+            &locale.text(Message::AudioFilterTone),
             [
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::Bass,
                         filters.bass.enabled,
@@ -199,6 +216,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::Treble,
                         filters.treble.enabled,
@@ -212,6 +230,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::HighPass,
                         filters.high_pass.enabled,
@@ -225,6 +244,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::LowPass,
                         filters.low_pass.enabled,
@@ -242,9 +262,10 @@ pub(in crate::app) fn settings_audio_filters_tab(
             palette,
         ))
         .child(settings_filter_group(
-            "Cleanup",
+            &locale.text(Message::AudioFilterCleanup),
             [
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::NoiseReduction,
                         filters.noise_reduction.enabled,
@@ -258,6 +279,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::DeEsser,
                         filters.de_esser.enabled,
@@ -271,6 +293,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::SilenceRemove,
                         filters.silence_remove.enabled,
@@ -284,6 +307,7 @@ pub(in crate::app) fn settings_audio_filters_tab(
                 )
                 .into_any_element(),
                 settings_audio_filter_range_field(
+                    locale,
                     audio_filter_spec(
                         AudioFilterRangeTarget::DeClick,
                         filters.de_click.enabled,
@@ -299,5 +323,9 @@ pub(in crate::app) fn settings_audio_filters_tab(
             ],
             palette,
         ))
-        .child(settings_filter_group("Timing", timing_items, palette))
+        .child(settings_filter_group(
+            &locale.text(Message::FilterTiming),
+            timing_items,
+            palette,
+        ))
 }
