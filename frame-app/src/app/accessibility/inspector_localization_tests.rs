@@ -421,3 +421,37 @@ fn source_frame_export_dialog_preserves_result_name() {
         assert_eq!(dialog["aria"]["description"], "source_render_00-00-05.png");
     }
 }
+
+#[test]
+fn reviewed_aq_labels_follow_explicit_language() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::SettingsVideoHardware,
+            ScalePreset::Percent125,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let expected = if russian {
+            ["Пространственное AQ", "Временное AQ"]
+        } else {
+            ["Spatial AQ", "Temporal AQ"]
+        };
+        for label in expected {
+            assert!(
+                nodes.values().any(|node| node["aria"]["label"] == label),
+                "missing {label}"
+            );
+        }
+    }
+}
