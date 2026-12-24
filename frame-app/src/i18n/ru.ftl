@@ -706,8 +706,8 @@ preview-drag-position = Перетащите, чтобы задать позиц
 preview-trim = Обрезка по времени
 preview-trim-start-label = Начало
 preview-trim-end-label = Конец
-preview-start-time = Время начала
-preview-end-time = Время окончания
+preview-start-time = Время начала обрезки
+preview-end-time = Время окончания обрезки
 preview-trim-duration = Обрезка и воспроизведение · Длительность { $duration }
 
 export-source-frame = Экспортировать исходный кадр
