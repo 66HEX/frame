@@ -181,7 +181,12 @@ impl Render for FrameRoot {
             Some(state.active_view)
         };
         let content = match active_content_view {
-            None => content.child(welcome_view(palette, window, cx)),
+            None => content.child(welcome_view(
+                self.appearance.language.locale(),
+                palette,
+                window,
+                cx,
+            )),
             Some(ActiveView::Workspace) => {
                 let output_name_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::OutputName, cx);
@@ -397,6 +402,7 @@ impl Render for FrameRoot {
                     runtime_capabilities_loading: self.runtime_capabilities_loading,
                 };
                 content.child(workspace_view(
+                    self.appearance.language.locale(),
                     &self.file_queue,
                     &self.file_list_scroll_handle,
                     &settings,
@@ -549,9 +555,16 @@ impl Render for FrameRoot {
                 },
             ))
             .child(
-                titlebar(state, source_activity, palette, window, cx)
-                    .id("frame-titlebar-content")
-                    .when(stats_present, gpui::StatefulInteractiveElement::aria_hidden),
+                titlebar(
+                    self.appearance.language.locale(),
+                    state,
+                    source_activity,
+                    palette,
+                    window,
+                    cx,
+                )
+                .id("frame-titlebar-content")
+                .when(stats_present, gpui::StatefulInteractiveElement::aria_hidden),
             )
             .child(
                 content

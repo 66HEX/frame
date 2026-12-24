@@ -12,6 +12,7 @@ use crate::app::layout::{
 use crate::app::model::{FrameAppState, StartAvailability};
 use crate::app::primitives::{ButtonVariant, action_button, color, vertical_separator};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -39,6 +40,7 @@ impl FrameTitlebarPlatform {
 }
 
 pub(in crate::app) fn titlebar(
+    locale: Locale,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
@@ -46,6 +48,7 @@ pub(in crate::app) fn titlebar(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     titlebar_for_platform(
+        locale,
         FrameTitlebarPlatform::current(),
         state,
         source_activity,
@@ -56,6 +59,7 @@ pub(in crate::app) fn titlebar(
 }
 
 pub(in crate::app) fn titlebar_for_platform(
+    locale: Locale,
     platform: FrameTitlebarPlatform,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
@@ -64,15 +68,20 @@ pub(in crate::app) fn titlebar_for_platform(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     match platform {
-        FrameTitlebarPlatform::Macos => macos_titlebar(state, source_activity, palette, window, cx),
-        FrameTitlebarPlatform::Windows => {
-            windows_titlebar(state, source_activity, palette, window, cx)
+        FrameTitlebarPlatform::Macos => {
+            macos_titlebar(locale, state, source_activity, palette, window, cx)
         }
-        FrameTitlebarPlatform::Linux => linux_titlebar(state, source_activity, palette, window, cx),
+        FrameTitlebarPlatform::Windows => {
+            windows_titlebar(locale, state, source_activity, palette, window, cx)
+        }
+        FrameTitlebarPlatform::Linux => {
+            linux_titlebar(locale, state, source_activity, palette, window, cx)
+        }
     }
 }
 
 pub(in crate::app) fn macos_titlebar(
+    locale: Locale,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
@@ -112,13 +121,14 @@ pub(in crate::app) fn macos_titlebar(
                 .children(source_activity)
                 .child(titlebar_settings_button(palette, window, cx))
                 .when(show_workspace_controls, |this| {
-                    this.child(titlebar_add_source_button(palette, window, cx))
+                    this.child(titlebar_add_source_button(locale, palette, window, cx))
                         .child(titlebar_start_button(state, palette, window, cx))
                 }),
         )
 }
 
 pub(in crate::app) fn windows_titlebar(
+    locale: Locale,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
@@ -132,6 +142,7 @@ pub(in crate::app) fn windows_titlebar(
         .flex_none()
         .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
         .child(platform_titlebar_content(
+            locale,
             FrameTitlebarPlatform::Windows,
             state,
             source_activity,
@@ -143,6 +154,7 @@ pub(in crate::app) fn windows_titlebar(
 }
 
 pub(in crate::app) fn linux_titlebar(
+    locale: Locale,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
@@ -156,6 +168,7 @@ pub(in crate::app) fn linux_titlebar(
         .flex_none()
         .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
         .child(platform_titlebar_content(
+            locale,
             FrameTitlebarPlatform::Linux,
             state,
             source_activity,
@@ -223,6 +236,7 @@ pub(super) fn titlebar_drag_surface(
 }
 
 pub(in crate::app) fn platform_titlebar_content(
+    locale: Locale,
     platform: FrameTitlebarPlatform,
     state: FrameAppState,
     source_activity: Option<gpui::AnyElement>,
@@ -290,7 +304,7 @@ pub(in crate::app) fn platform_titlebar_content(
                         .children(source_activity)
                         .when(show_workspace_controls, |this| {
                             this.child(titlebar_settings_button(palette, window, cx))
-                                .child(titlebar_add_source_button(palette, window, cx))
+                                .child(titlebar_add_source_button(locale, palette, window, cx))
                                 .child(titlebar_start_button(state, palette, window, cx))
                         }),
                 ),
@@ -332,6 +346,7 @@ pub(in crate::app) fn titlebar_settings_button(
 }
 
 pub(in crate::app) fn titlebar_add_source_button(
+    locale: Locale,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -339,17 +354,17 @@ pub(in crate::app) fn titlebar_add_source_button(
     action_button(
         "titlebar-add-source",
         assets::ICON_PLUS,
-        Some("Add source"),
-        "Add source",
+        Some(&locale.text(Message::QueueAdd)),
+        locale.text(Message::QueueAdd),
         ButtonVariant::Accent,
         true,
         palette,
         window,
         cx,
     )
-    .on_click(cx.listener(|_root, _: &ClickEvent, window, cx| {
+    .on_click(cx.listener(|root, _: &ClickEvent, window, cx| {
         cx.stop_propagation();
-        FrameRoot::prompt_add_source(window, cx);
+        root.prompt_add_source(window, cx);
     }))
 }
 

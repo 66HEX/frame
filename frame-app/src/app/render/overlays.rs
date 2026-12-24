@@ -188,6 +188,7 @@ impl FrameRoot {
 
         if self.drag_drop_ui.is_present {
             root = root.child(drag_drop_overlay(
+                self.appearance.language.locale(),
                 self.drag_drop_ui.is_open,
                 palette,
                 window,

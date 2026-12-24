@@ -37,6 +37,7 @@ impl gpui::Render for TitlebarTestView {
                     super::super::accessibility::handle_tab_navigation(event, window, cx);
                 })
                 .child(titlebar_for_platform(
+                    crate::i18n::Locale::English,
                     platform,
                     state,
                     None,

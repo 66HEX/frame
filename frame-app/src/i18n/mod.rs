@@ -16,6 +16,57 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    QueueAdd,
+    ImportTitle,
+    ImportFolder,
+    ImportMedia,
+    ImportVideos,
+    ImportAudio,
+    ImportImages,
+    ResultNotFile,
+    ResultNotFound,
+    ResultUnavailable,
+    ResultNotFileHint,
+    ResultNotFoundHint,
+    ResultRetry,
+    ResultAccessHint {
+        path: String,
+        error: String,
+    },
+    ResultCheck,
+
+    WelcomeTitle,
+    WelcomeSubtitle,
+    WelcomeFile,
+    WelcomeFolder,
+    WelcomeDrop,
+    QueueSelectionHint,
+    QueueDrop,
+    QueueSelectAll,
+    QueueName,
+    QueueSize,
+    QueueTarget,
+    QueueState,
+    QueueActions,
+    QueueLabel,
+    QueueNavigation,
+    QueueEmpty,
+    QueueStats,
+    QueuePause,
+    QueueResume,
+    QueueAgain,
+    QueueCancel,
+    QueueRemove,
+    QueueResultOpen,
+    QueueResultReveal,
+    QueueSelectFile {
+        name: String,
+    },
+    QueueReady,
+    QueueQueued,
+    QueueError,
+    QueueIdle,
+
     #[cfg(any(test, feature = "localization-preview"))]
     Language,
     #[cfg(any(test, feature = "localization-preview"))]
@@ -112,8 +163,57 @@ pub enum Message {
 }
 
 impl Message {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "An exhaustive mapping keeps every typed message paired with its Fluent key."
+    )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::QueueAdd => "queue-add",
+            Self::ImportTitle => "import-title",
+            Self::ImportFolder => "import-folder",
+            Self::ImportMedia => "import-media",
+            Self::ImportVideos => "import-videos",
+            Self::ImportAudio => "import-audio",
+            Self::ImportImages => "import-images",
+            Self::ResultNotFile => "result-not-file",
+            Self::ResultNotFound => "result-not-found",
+            Self::ResultUnavailable => "result-unavailable",
+            Self::ResultNotFileHint => "result-not-file-hint",
+            Self::ResultNotFoundHint => "result-not-found-hint",
+            Self::ResultRetry => "result-retry",
+            Self::ResultAccessHint { .. } => "result-access-hint",
+            Self::ResultCheck => "result-check",
+            Self::WelcomeTitle => "welcome-title",
+            Self::WelcomeSubtitle => "welcome-subtitle",
+            Self::WelcomeFile => "welcome-file",
+            Self::WelcomeFolder => "welcome-folder",
+            Self::WelcomeDrop => "welcome-drop",
+            Self::QueueSelectionHint => "queue-selection-hint",
+            Self::QueueDrop => "queue-drop",
+            Self::QueueSelectAll => "queue-select-all",
+            Self::QueueName => "queue-name",
+            Self::QueueSize => "queue-size",
+            Self::QueueTarget => "queue-target",
+            Self::QueueState => "queue-state",
+            Self::QueueActions => "queue-actions",
+            Self::QueueLabel => "queue-label",
+            Self::QueueNavigation => "queue-navigation",
+            Self::QueueEmpty => "queue-empty",
+            Self::QueueStats => "queue-stats",
+            Self::QueuePause => "queue-pause",
+            Self::QueueResume => "queue-resume",
+            Self::QueueAgain => "queue-again",
+            Self::QueueCancel => "queue-cancel",
+            Self::QueueRemove => "queue-remove",
+            Self::QueueResultOpen => "queue-result-open",
+            Self::QueueResultReveal => "queue-result-reveal",
+            Self::QueueSelectFile { .. } => "queue-select-file",
+            Self::QueueReady => "queue-ready",
+            Self::QueueQueued => "queue-queued",
+            Self::QueueError => "queue-error",
+            Self::QueueIdle => "queue-idle",
+
             #[cfg(any(test, feature = "localization-preview"))]
             Self::Language => "appearance-language",
             #[cfg(any(test, feature = "localization-preview"))]
@@ -185,6 +285,11 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::ResultAccessHint { path, error } => {
+                args.set("path", path.as_str());
+                args.set("error", error.as_str());
+            }
+            Self::QueueSelectFile { name } => args.set("name", name.as_str()),
             Self::RecoveryDescription { count } => args.set("count", *count),
             Self::SaveFailure { detail }
             | Self::ConcurrencyFailure { detail }

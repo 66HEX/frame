@@ -983,3 +983,6 @@ fn resolution_tabs_preserve_value_and_focus_when_reopened_after_section_collapse
         "Video width"
     );
 }
+
+#[path = "accessibility/queue_localization_tests.rs"]
+mod queue_localization_tests;

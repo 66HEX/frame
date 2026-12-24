@@ -107,7 +107,7 @@ pub(super) fn button_mouse_down(enabled: bool, window: &mut Window, cx: &mut App
 pub(super) fn action_button(
     id: impl Into<String>,
     icon: &'static str,
-    label: Option<&'static str>,
+    label: Option<&str>,
     accessibility_label: impl Into<String>,
     variant: ButtonVariant,
     enabled: bool,
