@@ -226,8 +226,13 @@ pub(in crate::app) fn update_dialog_download_state(
         .flex()
         .flex_col()
         .gap_2()
-        .child(update_progress_bar(*progress_percent, palette))
+        .child(update_progress_bar(
+            crate::i18n::Locale::English,
+            *progress_percent,
+            palette,
+        ))
         .child(update_download_detail(
+            crate::i18n::Locale::English,
             *received_bytes,
             *total_bytes,
             *progress_percent,
@@ -391,7 +396,7 @@ pub(in crate::app) fn update_dialog_title(status: &UpdateStatus) -> String {
         UpdateStatus::Error(_) => "Frame could not complete the update".to_string(),
         UpdateStatus::Checking => "Checking for updates".to_string(),
         UpdateStatus::UpToDate => "Frame is up to date".to_string(),
-        UpdateStatus::Disabled(explanation) => explanation.clone(),
+        UpdateStatus::Disabled(explanation) => crate::i18n::Locale::English.text(explanation),
         UpdateStatus::Idle => "Frame updates".to_string(),
     }
 }
@@ -427,7 +432,7 @@ pub(in crate::app) fn update_dialog_summary(
             "Frame is checking the latest signed release manifest.".to_string()
         ),
         UpdateStatus::UpToDate => Some("No newer signed release is available.".to_string()),
-        UpdateStatus::Disabled(explanation) => Some(explanation.clone()),
+        UpdateStatus::Disabled(explanation) => Some(crate::i18n::Locale::English.text(explanation)),
         UpdateStatus::Idle => Some("No update check is running.".to_string()),
     }
 }

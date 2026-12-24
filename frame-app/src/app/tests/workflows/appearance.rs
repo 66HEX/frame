@@ -103,8 +103,8 @@ fn appearance_save_failure_rolls_runtime_state_back() {
     assert!(
         root.settings_ui
             .appearance_error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("Failed to save settings:"))
+            .as_ref()
+            .is_some_and(|error| matches!(error, crate::i18n::Message::SaveFailure { .. }))
     );
 }
 

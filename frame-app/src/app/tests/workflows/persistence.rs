@@ -108,8 +108,8 @@ fn output_directory_save_failure_opens_settings_with_recovery_message() {
     assert!(
         root.settings_ui
             .output_directory_error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("Failed to save settings:"))
+            .as_ref()
+            .is_some_and(|error| matches!(error, crate::i18n::Message::SaveFailure { .. }))
     );
 }
 

@@ -129,20 +129,25 @@ impl FrameRoot {
             {
                 close_focus.focus(window, cx);
             }
+            let locale = self.appearance.language.locale();
+            let error_text = |error: &Option<crate::i18n::Message>| {
+                error.as_ref().map(|message| locale.text(message))
+            };
             root = root.child(app_settings_drawer(
                 AppSettingsDrawerProps {
                     is_open: self.settings_ui.is_open,
                     current_max_concurrency: self.max_concurrency,
                     draft_max_concurrency: &self.settings_ui.max_concurrency_draft,
-                    error: self.settings_ui.max_concurrency_error.as_deref(),
+                    error: error_text(&self.settings_ui.max_concurrency_error).as_deref(),
                     default_output_directory: self
                         .default_output_directory
                         .as_deref()
                         .and_then(std::path::Path::to_str),
-                    output_directory_error: self.settings_ui.output_directory_error.as_deref(),
+                    output_directory_error: error_text(&self.settings_ui.output_directory_error)
+                        .as_deref(),
                     appearance: self.appearance,
                     palette,
-                    appearance_error: self.settings_ui.appearance_error.as_deref(),
+                    appearance_error: error_text(&self.settings_ui.appearance_error).as_deref(),
                     theme_popover: self.settings_ui.theme_popover,
                     ui_scale_popover: self.settings_ui.ui_scale_popover,
                     scroll_handle: &self.settings_ui.app_settings_scroll_handle,
@@ -159,7 +164,7 @@ impl FrameRoot {
                     preset_audio: PresetAudioControl {
                         checked: self.new_presets_enable_source_audio,
                         disabled: preset_audio_disabled,
-                        error: self.settings_ui.preset_audio_error.as_deref(),
+                        error: error_text(&self.settings_ui.preset_audio_error).as_deref(),
                         focus: &preset_audio_focus,
                     },
                     auto_update_check: self.auto_update_check,

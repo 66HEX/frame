@@ -3,7 +3,7 @@ use crate::app::root::FrameRoot;
 use crate::app::updates::state::{UPDATE_INSTALL_WAIT_MESSAGE, UpdateStatus};
 use crate::conversion_events::all_conversions_settled;
 use crate::update_runtime::{
-    build_update_client, unix_timestamp, update_check_is_due, updates_disabled_explanation,
+    build_update_client, unix_timestamp, update_check_is_due, updates_disabled_message,
 };
 use crate::update_session::{UpdateSessionError, UpdateSessionSnapshot, UpdateSessionStore};
 use frame_updater::{DownloadProgress, UpdateCheck};
@@ -98,7 +98,7 @@ impl FrameRoot {
             return;
         }
 
-        if let Some(explanation) = updates_disabled_explanation() {
+        if let Some(explanation) = updates_disabled_message() {
             if manual {
                 self.update_ui.status = UpdateStatus::Disabled(explanation);
                 self.schedule_settings_update_status_dismiss(cx);

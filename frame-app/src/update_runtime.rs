@@ -46,15 +46,21 @@ pub fn build_update_client(channel: UpdateChannel) -> Result<UpdateClient, Updat
 
 #[must_use]
 pub fn updates_disabled_explanation() -> Option<String> {
+    updates_disabled_message().map(|message| crate::i18n::Locale::English.text(message))
+}
+
+pub(crate) fn updates_disabled_message() -> Option<crate::i18n::Message> {
     if cfg!(feature = "qa-harness") {
-        return Some("Updates are disabled in this QA build.".to_string());
+        return Some(crate::i18n::Message::UpdatesQa);
     }
     if let Some(explanation) = std::env::var(UPDATE_EXPLANATION_ENV)
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
     {
-        return Some(explanation);
+        return Some(crate::i18n::Message::UpdatesDisabled {
+            detail: explanation,
+        });
     }
 
     package_manager_update_explanation(
@@ -103,20 +109,14 @@ fn push_public_keys(value: &str, keys: &mut Vec<String>) {
     );
 }
 
-fn package_manager_update_explanation(
+const fn package_manager_update_explanation(
     appimage_runtime: bool,
     flatpak_runtime: bool,
-) -> Option<String> {
+) -> Option<crate::i18n::Message> {
     if flatpak_runtime {
-        Some(
-            "This Flatpak build is managed by Flatpak. Install updates through Flatpak or Flathub."
-                .to_string(),
-        )
+        Some(crate::i18n::Message::UpdatesFlatpak)
     } else if appimage_runtime {
-        Some(
-            "This AppImage build is updated by AppImage update tools. Use AppImageUpdate, AppImageLauncher, Gear Lever, or AppManager."
-                .to_string(),
-        )
+        Some(crate::i18n::Message::UpdatesAppImage)
     } else {
         None
     }
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn package_manager_update_explanation_detects_appimage() {
         assert_eq!(
-            package_manager_update_explanation(true, false),
+            package_manager_update_explanation(true, false).map(|message| crate::i18n::Locale::English.text(message)),
             Some(
                 "This AppImage build is updated by AppImage update tools. Use AppImageUpdate, AppImageLauncher, Gear Lever, or AppManager."
                     .to_string()
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn package_manager_update_explanation_detects_flatpak() {
         assert_eq!(
-            package_manager_update_explanation(false, true),
+            package_manager_update_explanation(false, true).map(|message| crate::i18n::Locale::English.text(message)),
             Some(
                 "This Flatpak build is managed by Flatpak. Install updates through Flatpak or Flathub."
                     .to_string()
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn package_manager_update_explanation_prefers_flatpak_over_appimage() {
         assert_eq!(
-            package_manager_update_explanation(true, true),
+            package_manager_update_explanation(true, true).map(|message| crate::i18n::Locale::English.text(message)),
             Some(
                 "This Flatpak build is managed by Flatpak. Install updates through Flatpak or Flathub."
                     .to_string()

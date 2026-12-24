@@ -10,7 +10,8 @@ use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
 use crate::appearance::{ColorTheme, Locale, ScalePreset};
 #[cfg(feature = "localization-preview")]
-use crate::i18n::{Language, Message};
+use crate::i18n::Language;
+use crate::i18n::Message;
 use crate::theme;
 use gpui::prelude::{ParentElement, Styled};
 use gpui::{
@@ -26,7 +27,7 @@ pub(in crate::app) fn app_settings_appearance_section(
     let appearance = props.appearance;
     let palette = props.palette;
     let locale = appearance.language.locale();
-    let mut section = settings_section("Appearance", palette)
+    let mut section = settings_section(&locale.text(Message::Appearance), palette)
         .child(
             div()
                 .grid()
@@ -58,7 +59,7 @@ pub(in crate::app) fn app_settings_appearance_section(
                 )),
         )
         .child(settings_hint_text(
-            "Changes the color theme and size of the complete interface.",
+            &locale.text(Message::AppearanceHint),
             palette,
         ));
 
@@ -108,8 +109,8 @@ pub(in crate::app) trait AppSettingsAppearanceValue: Copy + Eq + 'static {
 }
 
 impl AppSettingsAppearanceValue for ColorTheme {
-    fn label(_: Locale) -> Cow<'static, str> {
-        "Theme".into()
+    fn label(locale: Locale) -> Cow<'static, str> {
+        locale.text(Message::Theme).into()
     }
     const TRIGGER_ID: &'static str = "app-settings-theme";
     const LIST_ID: &'static str = "app-settings-theme-options-list";
@@ -122,8 +123,13 @@ impl AppSettingsAppearanceValue for ColorTheme {
         &Self::ALL
     }
 
-    fn display(self, _: Locale) -> Cow<'static, str> {
-        self.display().into()
+    fn display(self, locale: Locale) -> Cow<'static, str> {
+        locale
+            .text(match self {
+                Self::Dark => Message::Dark,
+                Self::Light => Message::Light,
+            })
+            .into()
     }
 
     fn option_id(self) -> String {
@@ -136,8 +142,8 @@ impl AppSettingsAppearanceValue for ColorTheme {
 }
 
 impl AppSettingsAppearanceValue for ScalePreset {
-    fn label(_: Locale) -> Cow<'static, str> {
-        "UI scale".into()
+    fn label(locale: Locale) -> Cow<'static, str> {
+        locale.text(Message::UiScale).into()
     }
     const TRIGGER_ID: &'static str = "app-settings-ui-scale";
     const LIST_ID: &'static str = "app-settings-ui-scale-options-list";

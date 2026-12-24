@@ -386,7 +386,7 @@ fn settings_output_section(
 }
 
 pub(in crate::app) fn settings_section(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     frame_section(theme::ui_text(label), palette)
@@ -394,7 +394,7 @@ pub(in crate::app) fn settings_section(
 
 /// Compact labelled fields inside Output; sections own their outer spacing.
 pub(in crate::app) fn settings_field(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     frame_field()

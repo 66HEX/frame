@@ -43,11 +43,26 @@ fn every_catalog_matches_the_typed_messages_without_fallback() {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        let mut expected = Message::iter().map(Message::id).collect::<Vec<_>>();
+        let mut expected = Message::iter()
+            .map(|message| message.id())
+            .collect::<Vec<_>>();
         keys.sort_unstable();
         expected.sort_unstable();
         assert_eq!(keys, expected, "{locale:?}");
         for message in Message::iter() {
+            // EnumIter defaults string fields to empty, including raw diagnostic text.
+            let message = match message {
+                Message::ConcurrencyFailure { .. } => Message::ConcurrencyFailure {
+                    detail: "limit".into(),
+                },
+                Message::UpdatesDisabled { .. } => Message::UpdatesDisabled {
+                    detail: "policy".into(),
+                },
+                Message::UpdateFailure { .. } => Message::UpdateFailure {
+                    detail: "offline".into(),
+                },
+                other => other,
+            };
             let entry = bundle.get_message(message.id()).unwrap();
             let args = message.arguments();
             assert_eq!(
@@ -125,7 +140,7 @@ fn recovery_uses_numeric_arguments_and_preserves_english_copy() {
             let message = Message::RecoveryDescription { count };
             let files = if count == 1 { "file" } else { "files" };
             assert_eq!(
-                Locale::English.text(message),
+                Locale::English.text(&message),
                 format!(
                     "{count} prepared {files} can be restored. Conversions will not start automatically. Later keeps this queue for the next start; new changes will not be saved for recovery."
                 )
@@ -150,7 +165,7 @@ fn broken_translations_fall_back_to_complete_english_messages() {
         let translation = Locale::Russian.load(source);
         let message = Message::RecoveryDescription { count: 2 };
         assert_eq!(
-            Locale::resolve(translation.as_ref(), message),
+            Locale::resolve(translation.as_ref(), &message),
             Locale::English.text(message)
         );
     }

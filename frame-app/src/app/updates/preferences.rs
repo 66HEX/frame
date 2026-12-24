@@ -3,9 +3,11 @@ use crate::app::components::{
 };
 use crate::app::inspector::settings_section;
 use crate::app::model::format_total_size;
+use crate::app::preferences::view::AppSettingsDrawerProps;
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
-use crate::app::updates::state::{UPDATE_INSTALL_WAIT_MESSAGE, UpdateStatus};
+use crate::app::updates::state::UpdateStatus;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::{ParentElement, Styled};
 use gpui::{
@@ -23,21 +25,22 @@ pub(in crate::app) struct AppSettingsUpdateFocuses<'a> {
 }
 
 pub(in crate::app) fn app_settings_updates_section(
-    auto_update_check: bool,
-    update_status: &UpdateStatus,
-    update_install_ready: bool,
+    props: &AppSettingsDrawerProps<'_>,
     focuses: AppSettingsUpdateFocuses<'_>,
-    palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let locale = props.appearance.language.locale();
+    let palette = props.palette;
+    let update_status = props.update_status;
+    let update_install_ready = props.update_install_ready;
     let busy = update_status.is_busy();
-    let mut section = settings_section("Updates", palette)
+    let mut section = settings_section(&locale.text(Message::Updates), palette)
         .child(frame_checkbox_row_with_focus(
             "app-settings-auto-update-check",
-            "Check automatically",
-            "Frame checks for signed releases in the background.",
-            auto_update_check,
+            locale.text(Message::AutoCheck),
+            locale.text(Message::AutoCheckHint),
+            props.auto_update_check,
             false,
             focuses.auto_update,
             palette,
@@ -50,6 +53,7 @@ pub(in crate::app) fn app_settings_updates_section(
             },
         ))
         .child(update_check_now_button(
+            locale,
             busy,
             focuses.check_now,
             palette,
@@ -57,6 +61,7 @@ pub(in crate::app) fn app_settings_updates_section(
             cx,
         ))
         .child(update_status_label(
+            locale,
             update_status,
             update_install_ready,
             palette,
@@ -69,8 +74,9 @@ pub(in crate::app) fn app_settings_updates_section(
         ..
     } = update_status
     {
-        section = section.child(update_progress_bar(*progress_percent, palette));
+        section = section.child(update_progress_bar(locale, *progress_percent, palette));
         section = section.child(update_download_detail(
+            locale,
             *received_bytes,
             *total_bytes,
             *progress_percent,
@@ -79,6 +85,7 @@ pub(in crate::app) fn app_settings_updates_section(
     }
 
     if let Some(row) = update_action_row(
+        locale,
         update_status,
         update_install_ready,
         focuses,
@@ -93,6 +100,7 @@ pub(in crate::app) fn app_settings_updates_section(
 }
 
 pub(in crate::app) fn update_status_label(
+    locale: Locale,
     status: &UpdateStatus,
     update_install_ready: bool,
     palette: &'static theme::ThemePalette,
@@ -102,7 +110,7 @@ pub(in crate::app) fn update_status_label(
         UpdateStatus::Disabled(_) => palette.warning,
         _ => palette.text_muted,
     };
-    let text = update_status_text(status, update_install_ready);
+    let text = update_status_text(locale, status, update_install_ready);
 
     div()
         .id("app-settings-update-status")
@@ -114,51 +122,58 @@ pub(in crate::app) fn update_status_label(
 }
 
 pub(in crate::app) fn update_status_text(
+    locale: Locale,
     status: &UpdateStatus,
     update_install_ready: bool,
 ) -> String {
-    match status {
-        UpdateStatus::Idle => "No update check is running.".to_string(),
-        UpdateStatus::Checking => "Checking for updates...".to_string(),
-        UpdateStatus::UpToDate => "Frame is up to date.".to_string(),
-        UpdateStatus::Available(info) => {
-            format!("Frame {} is available.", info.version)
-        }
+    locale.text(match status {
+        UpdateStatus::Idle => Message::UpdateIdle,
+        UpdateStatus::Checking => Message::UpdateChecking,
+        UpdateStatus::UpToDate => Message::UpToDate,
+        UpdateStatus::Available(info) => Message::UpdateAvailable {
+            version: info.version.to_string(),
+        },
         UpdateStatus::Downloading {
             version,
             progress_percent,
             ..
         } => progress_percent.map_or_else(
-            || format!("Downloading Frame {version}..."),
-            |percent| format!("Downloading Frame {version}: {percent}%"),
+            || Message::Downloading {
+                version: version.clone(),
+            },
+            |percent| Message::DownloadingPercent {
+                version: version.clone(),
+                percent,
+            },
         ),
-        UpdateStatus::ReadyToInstall(_) if !update_install_ready => {
-            UPDATE_INSTALL_WAIT_MESSAGE.to_string()
-        }
-        UpdateStatus::ReadyToInstall(package) => {
-            format!("Frame {} is ready to install.", package.version)
-        }
-        UpdateStatus::Installing => "Installing update and restarting...".to_string(),
-        UpdateStatus::Disabled(explanation) => explanation.clone(),
-        UpdateStatus::Error(error) => error.clone(),
-    }
+        UpdateStatus::ReadyToInstall(_) if !update_install_ready => Message::InstallWait,
+        UpdateStatus::ReadyToInstall(package) => Message::InstallReady {
+            version: package.version.to_string(),
+        },
+        UpdateStatus::Installing => Message::Installing,
+        UpdateStatus::Disabled(explanation) => return locale.text(explanation),
+        UpdateStatus::Error(error) => Message::UpdateFailure {
+            detail: error.clone(),
+        },
+    })
 }
 
 pub(in crate::app) fn update_progress_bar(
+    locale: Locale,
     progress_percent: Option<u8>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Stateful<gpui::Div> {
     let fraction = progress_percent.map_or(0.0, |percent| f32::from(percent) / 100.0);
     let numeric_percent = progress_percent.map_or(0.0, f64::from);
     let value_text = progress_percent.map_or_else(
-        || "Download progress unknown".to_string(),
+        || locale.text(Message::ProgressUnknown),
         |percent| format!("{percent}%"),
     );
 
     frame_progress_track(fraction, palette)
         .id("app-settings-update-progress")
         .role(gpui::Role::ProgressIndicator)
-        .aria_label("Update download progress")
+        .aria_label(locale.text(Message::ProgressLabel))
         .aria_numeric_value(numeric_percent)
         .aria_min_numeric_value(0.0)
         .aria_max_numeric_value(100.0)
@@ -166,24 +181,24 @@ pub(in crate::app) fn update_progress_bar(
 }
 
 pub(in crate::app) fn update_download_detail(
+    locale: Locale,
     received_bytes: u64,
     total_bytes: Option<u64>,
     progress_percent: Option<u8>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
-    let detail = match (total_bytes, progress_percent) {
-        (Some(total_bytes), Some(percent)) => format!(
-            "{} of {} ({percent}%)",
-            format_total_size(received_bytes),
-            format_total_size(total_bytes)
-        ),
-        (Some(total_bytes), None) => format!(
-            "{} of {}",
-            format_total_size(received_bytes),
-            format_total_size(total_bytes)
-        ),
-        (None, _) => format!("{} downloaded", format_total_size(received_bytes)),
-    };
+    let received = format_total_size(received_bytes);
+    let detail = locale.text(
+        match (total_bytes.map(format_total_size), progress_percent) {
+            (Some(total), Some(percent)) => Message::ReceivedPercent {
+                received,
+                total,
+                percent,
+            },
+            (Some(total), None) => Message::ReceivedTotal { received, total },
+            (None, _) => Message::Received { received },
+        },
+    );
 
     div()
         .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
@@ -193,6 +208,7 @@ pub(in crate::app) fn update_download_detail(
 }
 
 pub(in crate::app) fn update_action_row(
+    locale: Locale,
     status: &UpdateStatus,
     update_install_ready: bool,
     focuses: AppSettingsUpdateFocuses<'_>,
@@ -209,7 +225,7 @@ pub(in crate::app) fn update_action_row(
                 .child(
                     frame_text_button_with_focus(
                         "app-settings-update-download",
-                        "Download",
+                        locale.text(Message::Download),
                         if palette.is_light() {
                             ButtonVariant::Accent
                         } else {
@@ -233,7 +249,7 @@ pub(in crate::app) fn update_action_row(
                 .child(
                     frame_text_button_with_focus(
                         "app-settings-update-skip",
-                        "Skip",
+                        locale.text(Message::Skip),
                         if palette.is_light() {
                             ButtonVariant::Accent
                         } else {
@@ -260,7 +276,7 @@ pub(in crate::app) fn update_action_row(
             div().flex().items_center().gap_2().child(
                 frame_text_button_with_focus(
                     "app-settings-update-install",
-                    "Install and restart",
+                    locale.text(Message::Install),
                     if palette.is_light() {
                         ButtonVariant::Accent
                     } else {
@@ -291,6 +307,7 @@ pub(in crate::app) fn update_action_row(
 }
 
 pub(in crate::app) fn update_check_now_button(
+    locale: Locale,
     busy: bool,
     focus: &FocusHandle,
     palette: &'static theme::ThemePalette,
@@ -299,7 +316,7 @@ pub(in crate::app) fn update_check_now_button(
 ) -> impl IntoElement {
     frame_text_button_with_focus(
         "app-settings-update-check-now",
-        "Check now",
+        locale.text(Message::CheckNow),
         if palette.is_light() {
             ButtonVariant::Accent
         } else {

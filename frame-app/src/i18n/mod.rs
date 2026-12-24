@@ -13,13 +13,89 @@ pub enum Locale {
     Russian,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
     #[cfg(any(test, feature = "localization-preview"))]
     Language,
     #[cfg(any(test, feature = "localization-preview"))]
     SystemLanguage,
+    Settings,
+    CloseSettings,
+    Appearance,
+    Theme,
+    Dark,
+    Light,
+    UiScale,
+    AppearanceHint,
+    Conversions,
+    OutputFolder,
+    NoFolder,
+    ChooseFolder,
+    ChooseFolderTitle,
+    ChangeFolder,
+    ParallelConversions,
+    ConcurrencyLabel,
+    ConcurrencyHint,
+    InvalidLimit,
+    ConcurrencyFailure {
+        detail: String,
+    },
+    SaveFailure {
+        detail: String,
+    },
+    Apply,
+    Presets,
+    SourceAudio,
+    SourceAudioHint,
+    Updates,
+    AutoCheck,
+    AutoCheckHint,
+    CheckNow,
+    UpdateIdle,
+    UpdateChecking,
+    UpToDate,
+    UpdateAvailable {
+        version: String,
+    },
+    Downloading {
+        version: String,
+    },
+    DownloadingPercent {
+        version: String,
+        percent: u8,
+    },
+    InstallWait,
+    InstallReady {
+        version: String,
+    },
+    Installing,
+    UpdateFailure {
+        detail: String,
+    },
+    UpdatesDisabled {
+        detail: String,
+    },
+    UpdatesQa,
+    UpdatesFlatpak,
+    UpdatesAppImage,
+    ProgressUnknown,
+    ProgressLabel,
+    ReceivedPercent {
+        received: String,
+        total: String,
+        percent: u8,
+    },
+    ReceivedTotal {
+        received: String,
+        total: String,
+    },
+    Received {
+        received: String,
+    },
+    Download,
+    Skip,
+    Install,
     RecoveryLoading,
     RecoveryChecking,
     RecoveryTitle,
@@ -36,12 +112,62 @@ pub enum Message {
 }
 
 impl Message {
-    const fn id(self) -> &'static str {
+    const fn id(&self) -> &'static str {
         match self {
             #[cfg(any(test, feature = "localization-preview"))]
             Self::Language => "appearance-language",
             #[cfg(any(test, feature = "localization-preview"))]
             Self::SystemLanguage => "appearance-language-system",
+            Self::Settings => "settings-title",
+            Self::CloseSettings => "settings-close",
+            Self::Appearance => "appearance-title",
+            Self::Theme => "appearance-theme",
+            Self::Dark => "appearance-dark",
+            Self::Light => "appearance-light",
+            Self::UiScale => "appearance-scale",
+            Self::AppearanceHint => "appearance-hint",
+            Self::Conversions => "conversions-title",
+            Self::OutputFolder => "conversions-folder",
+            Self::NoFolder => "conversions-no-folder",
+            Self::ChooseFolder => "conversions-choose-folder",
+            Self::ChooseFolderTitle => "conversions-folder-title",
+            Self::ChangeFolder => "conversions-change-folder",
+            Self::ParallelConversions => "conversions-parallel",
+            Self::ConcurrencyLabel => "conversions-limit",
+            Self::ConcurrencyHint => "conversions-hint",
+            Self::InvalidLimit => "conversions-invalid-limit",
+            Self::ConcurrencyFailure { .. } => "conversions-error",
+            Self::SaveFailure { .. } => "settings-save-error",
+            Self::Apply => "settings-apply",
+            Self::Presets => "presets-title",
+            Self::SourceAudio => "presets-source-audio",
+            Self::SourceAudioHint => "presets-source-audio-hint",
+            Self::Updates => "updates-title",
+            Self::AutoCheck => "updates-auto",
+            Self::AutoCheckHint => "updates-auto-hint",
+            Self::CheckNow => "updates-check",
+            Self::UpdateIdle => "updates-idle",
+            Self::UpdateChecking => "updates-checking",
+            Self::UpToDate => "updates-current",
+            Self::UpdateAvailable { .. } => "updates-available",
+            Self::Downloading { .. } => "updates-downloading",
+            Self::DownloadingPercent { .. } => "updates-downloading-percent",
+            Self::InstallWait => "updates-wait",
+            Self::InstallReady { .. } => "updates-ready",
+            Self::Installing => "updates-installing",
+            Self::UpdateFailure { .. } => "updates-error",
+            Self::UpdatesDisabled { .. } => "updates-disabled",
+            Self::UpdatesQa => "updates-qa",
+            Self::UpdatesFlatpak => "updates-flatpak",
+            Self::UpdatesAppImage => "updates-appimage",
+            Self::ProgressUnknown => "updates-progress-unknown",
+            Self::ProgressLabel => "updates-progress",
+            Self::ReceivedPercent { .. } => "updates-received-percent",
+            Self::ReceivedTotal { .. } => "updates-received-total",
+            Self::Received { .. } => "updates-received",
+            Self::Download => "updates-download",
+            Self::Skip => "updates-skip",
+            Self::Install => "updates-install",
             Self::RecoveryLoading => "recovery-loading",
             Self::RecoveryChecking => "recovery-checking",
             Self::RecoveryTitle => "recovery-title",
@@ -56,15 +182,38 @@ impl Message {
         }
     }
 
-    fn arguments(self) -> FluentArgs<'static> {
+    fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
-        if let Self::RecoveryDescription { count } = self {
-            args.set("count", count);
+        match self {
+            Self::RecoveryDescription { count } => args.set("count", *count),
+            Self::SaveFailure { detail }
+            | Self::ConcurrencyFailure { detail }
+            | Self::UpdatesDisabled { detail }
+            | Self::UpdateFailure { detail } => args.set("detail", detail.as_str()),
+            Self::UpdateAvailable { version }
+            | Self::Downloading { version }
+            | Self::InstallReady { version } => args.set("version", version.as_str()),
+            Self::DownloadingPercent { version, percent } => {
+                args.set("version", version.as_str());
+                args.set("percent", *percent);
+            }
+            Self::Received { received } => args.set("received", received.as_str()),
+            Self::ReceivedTotal { received, total }
+            | Self::ReceivedPercent {
+                received, total, ..
+            } => {
+                args.set("received", received.as_str());
+                args.set("total", total.as_str());
+                if let Self::ReceivedPercent { percent, .. } = self {
+                    args.set("percent", *percent);
+                }
+            }
+            _ => {}
         }
         args
     }
 
-    fn format(self, bundle: &Bundle) -> Option<String> {
+    fn format(&self, bundle: &Bundle) -> Option<String> {
         let message = bundle.get_message(self.id())?;
         let args = self.arguments();
         let mut errors = Vec::new();
@@ -173,7 +322,7 @@ impl Locale {
 
     fn load(self, source: &str) -> Option<Bundle> {
         let mut bundle = Bundle::new_concurrent(vec![self.code().parse().ok()?]);
-        // These LTR messages interpolate only numbers. Preserve exact English UI text.
+        // Preserve literal text in the LTR catalogs, including diagnostic details.
         bundle.set_use_isolating(false);
         bundle
             .add_resource(FluentResource::try_new(source.to_owned()).ok()?)
@@ -181,14 +330,14 @@ impl Locale {
         Some(bundle)
     }
 
-    pub(crate) fn text(self, message: Message) -> String {
+    pub(crate) fn text(self, message: impl std::borrow::Borrow<Message>) -> String {
         // Keep the saved preference across builds, but hide incomplete translations.
         let preview = cfg!(feature = "localization-preview") && self != Self::English;
         let translation = if preview { self.bundle() } else { None };
-        Self::resolve(translation, message)
+        Self::resolve(translation, message.borrow())
     }
 
-    fn resolve(translation: Option<&Bundle>, message: Message) -> String {
+    fn resolve(translation: Option<&Bundle>, message: &Message) -> String {
         translation
             .and_then(|bundle| message.format(bundle))
             .or_else(|| message.format(Self::English.bundle()?))

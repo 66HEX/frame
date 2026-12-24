@@ -3,6 +3,7 @@ use crate::app::inspector::subtitles::state::{
     SettingsSubtitleColorInputFocuses, SettingsSubtitleFocuses, SettingsSubtitleHsv,
     SettingsSubtitleMode, SettingsSubtitlePopover,
 };
+use crate::i18n::Message;
 use crate::settings::{
     ConversionConfig, OutputSection, PresetDefinition, SettingsTab, SourceMetadata,
 };
@@ -23,10 +24,10 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) active_tab: SettingsTab,
     pub(in crate::app) expanded_output_sections: std::collections::BTreeSet<OutputSection>,
     pub(in crate::app) max_concurrency_draft: String,
-    pub(in crate::app) max_concurrency_error: Option<String>,
-    pub(in crate::app) output_directory_error: Option<String>,
-    pub(in crate::app) preset_audio_error: Option<String>,
-    pub(in crate::app) appearance_error: Option<String>,
+    pub(in crate::app) max_concurrency_error: Option<Message>,
+    pub(in crate::app) output_directory_error: Option<Message>,
+    pub(in crate::app) preset_audio_error: Option<Message>,
+    pub(in crate::app) appearance_error: Option<Message>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
     #[cfg(feature = "localization-preview")]
