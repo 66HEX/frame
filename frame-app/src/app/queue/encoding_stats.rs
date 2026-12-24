@@ -10,6 +10,7 @@ use crate::app::motion::{DialogPresence, surface_motion};
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
 use crate::file_queue::{FileItem, FileStatus, format_file_size};
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use frame_core::events::ConversionEvent;
 use frame_core::types::EncodingStats;
@@ -179,17 +180,18 @@ impl FrameRoot {
             close.focus(window, cx);
         }
         let job = self.encoding_stats_dialog.job.as_ref()?;
-        let title = "Encoding statistics";
+        let locale = self.appearance.language.locale();
+        let title = locale.text(Message::StatsTitle);
         let panel = frame_dialog_panel(
             "encoding-stats-dialog",
-            title,
+            &title,
             Some(&job.name),
             &scope,
             palette,
             window,
         )
         .child(
-            frame_dialog_header(title, None, palette).child(
+            frame_dialog_header(&title, None, palette).child(
                 div()
                     .min_w_0()
                     .truncate()
@@ -197,11 +199,11 @@ impl FrameRoot {
                     .child(job.name.clone()),
             ),
         )
-        .child(metrics_group(job, &content, palette))
+        .child(metrics_group(locale, job, &content, palette))
         .child(
             frame_dialog_close_button(
                 "encoding-stats-close",
-                "Close encoding statistics",
+                &locale.text(Message::StatsClose),
                 open,
                 &close,
                 palette,
@@ -251,24 +253,36 @@ fn clock(seconds: f64) -> Option<String> {
 struct DisplayStats {
     status: String,
     percent: Option<u8>,
-    metrics: [(&'static str, Option<String>); 8],
+    metrics: [(String, Option<String>); 8],
 }
 
 impl DisplayStats {
-    fn new(status: FileStatus, progress: u8, sample: Option<&EncodingStats>) -> Self {
-        let state = match status {
-            FileStatus::Converting => "Encoding",
-            FileStatus::Completed => "Completed",
-            FileStatus::Idle => "Cancelled",
-            FileStatus::Error => "Failed",
-            other => other.label(),
-        };
+    fn new(
+        locale: Locale,
+        status: FileStatus,
+        progress: u8,
+        sample: Option<&EncodingStats>,
+    ) -> Self {
+        let state = locale.text(match status {
+            FileStatus::Converting => Message::StatsEncoding,
+            FileStatus::Completed => Message::StatsCompleted,
+            FileStatus::Idle => Message::StatsCancelled,
+            FileStatus::Error => Message::StatsFailed,
+            FileStatus::Queued => Message::StatsQueued,
+            FileStatus::Paused => Message::StatsPaused,
+            FileStatus::Cancelling => Message::StatsCancelling,
+        });
         let pass = sample
             .and_then(|s| s.pass)
             .filter(|pass| (1..=2).contains(pass) && status.has_encoding_statistics());
         let status_text = pass.map_or_else(
-            || state.into(),
-            |pass| format!("{state} · Pass {pass} of 2"),
+            || state.clone(),
+            |pass| {
+                locale.text(Message::StatsPass {
+                    status: state.clone(),
+                    pass: pass.to_string(),
+                })
+            },
         );
         let duration = sample
             .and_then(|s| s.duration_seconds)
@@ -285,34 +299,40 @@ impl DisplayStats {
                 .then_some(progress),
             metrics: [
                 (
-                    "ETA",
+                    locale.text(Message::StatsEta),
                     sample
                         .filter(|_| status == FileStatus::Converting)
                         .and_then(|s| clock(s.eta_seconds?)),
                 ),
-                ("Elapsed", sample.and_then(|s| clock(s.elapsed_seconds))),
-                ("Media time", media),
                 (
-                    "Speed",
+                    locale.text(Message::StatsElapsed),
+                    sample.and_then(|s| clock(s.elapsed_seconds)),
+                ),
+                (locale.text(Message::StatsMediaTime), media),
+                (
+                    locale.text(Message::StatsSpeed),
                     sample
                         .and_then(|s| s.speed)
                         .filter(|n| n.is_finite() && *n > 0.)
                         .map(|n| format!("{n:.2}×")),
                 ),
                 (
-                    "Size",
+                    locale.text(Message::QueueSize),
                     sample.and_then(|s| s.size_bytes).map(format_file_size),
                 ),
                 (
-                    "Bitrate",
+                    locale.text(Message::SourceBitrate),
                     sample
                         .and_then(|s| s.bitrate_kbps)
                         .filter(|n| n.is_finite() && *n >= 0.)
                         .map(|n| format!("{n:.0} kb/s")),
                 ),
-                ("Frame", sample.and_then(|s| s.frame).map(|n| n.to_string())),
                 (
-                    "FPS",
+                    locale.text(Message::StatsFrame),
+                    sample.and_then(|s| s.frame).map(|n| n.to_string()),
+                ),
+                (
+                    locale.text(Message::StatsFps),
                     sample
                         .and_then(|s| s.fps)
                         .filter(|n| n.is_finite() && *n > 0.)
@@ -324,13 +344,14 @@ impl DisplayStats {
 }
 
 fn metrics_group(
+    locale: Locale,
     job: &DisplayedJob,
     focus: &FocusHandle,
     palette: &'static theme::ThemePalette,
 ) -> Stateful<Div> {
-    let stats = DisplayStats::new(job.status, job.percent, job.sample.as_ref());
+    let stats = DisplayStats::new(locale, job.status, job.percent, job.sample.as_ref());
     let value = stats.percent.map_or_else(
-        || "Progress unknown".to_owned(),
+        || locale.text(Message::StatsUnknown),
         |percent| format!("{percent}%"),
     );
     let mut bar = frame_progress_track(
@@ -340,7 +361,7 @@ fn metrics_group(
     .id("encoding-progress")
     .debug_selector(|| "encoding-progress".to_string())
     .role(Role::ProgressIndicator)
-    .aria_label("Encoding progress")
+    .aria_label(locale.text(Message::StatsProgress))
     .aria_value(value.clone());
     if let Some(percent) = stats.percent {
         bar = bar
@@ -386,7 +407,9 @@ fn metrics_group(
     focus_ring_base(div().id("encoding-stats"), palette)
         .debug_selector(|| "encoding-stats".to_owned())
         .role(Role::Group)
-        .aria_label(format!("Encoding statistics for {}", job.name))
+        .aria_label(locale.text(Message::StatsForFile {
+            name: job.name.clone(),
+        }))
         .aria_description(summary)
         .track_focus(focus)
         .focus_visible_style(move |style| focus_visible_ring(style, palette))
@@ -416,8 +439,9 @@ mod tests {
             pass: Some(2),
             ..Default::default()
         };
-        let active = DisplayStats::new(FileStatus::Converting, 0, Some(&sample));
-        let complete = DisplayStats::new(FileStatus::Completed, 100, Some(&sample));
+        let active = DisplayStats::new(Locale::English, FileStatus::Converting, 0, Some(&sample));
+        let complete =
+            DisplayStats::new(Locale::English, FileStatus::Completed, 100, Some(&sample));
         assert_eq!(active.status, "Encoding · Pass 2 of 2");
         assert_eq!(complete.status, "Completed");
         assert_eq!(active.metrics[0].1.as_deref(), Some("2:09"));
@@ -428,5 +452,14 @@ mod tests {
         assert_eq!(complete.metrics[6].1, None);
         assert_eq!(complete.percent, Some(100));
         assert_eq!(active.percent, None);
+        let ru = DisplayStats::new(Locale::Russian, FileStatus::Converting, 0, Some(&sample));
+        if cfg!(feature = "localization-preview") {
+            assert_eq!(ru.status, "Кодирование · Проход 2 из 2");
+            assert_eq!(ru.metrics[0].0, "Осталось");
+        } else {
+            assert_eq!(ru.status, "Encoding · Pass 2 of 2");
+            assert_eq!(ru.metrics[0].0, "ETA");
+        }
+        assert_eq!(ru.metrics[0].1.as_deref(), Some("2:09"));
     }
 }

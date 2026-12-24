@@ -472,6 +472,7 @@ impl Render for FrameRoot {
                 ))
             }
             Some(ActiveView::Logs) => content.child(logs_view(
+                self.appearance.language.locale(),
                 &self.file_queue,
                 &self.conversion_events,
                 &self.logs_scroll_handle,

@@ -4,6 +4,7 @@ use crate::app::layout::{TITLEBAR_ICON_SIZE, TITLEBAR_NAV_BUTTON_HEIGHT};
 use crate::app::model::ActiveView;
 use crate::app::primitives::{button_mouse_down, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::{FluentBuilder, Styled};
 use gpui::{
@@ -11,6 +12,7 @@ use gpui::{
 };
 
 pub(in crate::app) fn titlebar_navigation(
+    locale: Locale,
     active_view: ActiveView,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -28,11 +30,11 @@ pub(in crate::app) fn titlebar_navigation(
         .id("titlebar-main-view-tabs")
         .debug_selector(|| "titlebar-main-view-tabs".to_owned())
         .role(gpui::Role::TabList)
-        .aria_label("Main view")
+        .aria_label(locale.text(Message::ChromeMainView))
         .child(indicator.background(palette))
         .child(titlebar_segment(
             assets::ICON_LAYOUT_LIST,
-            "Workspace",
+            &locale.text(Message::ChromeWorkspace),
             ActiveView::Workspace,
             &focuses,
             palette,
@@ -41,7 +43,7 @@ pub(in crate::app) fn titlebar_navigation(
         ))
         .child(titlebar_segment(
             assets::ICON_TERMINAL,
-            "Logs",
+            &locale.text(Message::ChromeLogs),
             ActiveView::Logs,
             &focuses,
             palette,
@@ -52,7 +54,7 @@ pub(in crate::app) fn titlebar_navigation(
 
 pub(in crate::app) fn titlebar_segment(
     icon: &'static str,
-    label: &'static str,
+    label: &str,
     view: ActiveView,
     focuses: &TabFocusGroup,
     palette: &'static theme::ThemePalette,
@@ -70,7 +72,7 @@ pub(in crate::app) fn titlebar_segment(
         .debug_selector(|| segment_id.to_string())
         .h(theme::ui_rem(TITLEBAR_NAV_BUTTON_HEIGHT))
         .role(gpui::Role::Tab)
-        .aria_label(label)
+        .aria_label(label.to_owned())
         .aria_selected(selected)
         .track_focus(&focus)
         .tab_stop(selected)

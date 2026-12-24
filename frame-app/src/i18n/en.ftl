@@ -743,3 +743,52 @@ export-not-found-detail =
     The source frame may have been moved or deleted:
     { $path }
     Export the source frame again to create a new result.
+
+# Workspace navigation and log controls
+chrome-main-view = Main view
+chrome-workspace = Workspace
+chrome-logs = Logs
+start-ready = Start
+start-processing = Processing
+start-no-files = Add a source
+start-no-selected = Select files
+start-no-actionable = Nothing pending
+start-missing-output = Choose output
+start-ready-hint = Start conversion
+start-processing-hint = Conversion in progress
+start-no-files-hint = Add a source to start a conversion
+start-no-selected-hint = Select at least one file to start a conversion
+start-no-actionable-hint = No selected files are ready to convert
+start-missing-output-hint = Choose an output folder before starting
+chrome-minimize = Minimize window
+chrome-maximize = Maximize window
+chrome-close = Close window
+logs-files = Log files
+logs-no-processes = No active processes
+logs-select-task = Select a task to view console output
+logs-waiting = Process started, waiting for output...
+logs-output = Conversion log output
+logs-bottom = Scroll logs to bottom
+logs-copied = Logs copied
+logs-copy = Copy logs
+
+# Encoding statistics
+stats-title = Encoding statistics
+stats-close = Close encoding statistics
+stats-encoding = Encoding
+stats-completed = Completed
+stats-cancelled = Cancelled
+stats-failed = Failed
+stats-queued = Queued
+stats-paused = Paused
+stats-cancelling = Cancelling
+stats-eta = ETA
+stats-elapsed = Elapsed
+stats-media-time = Media time
+stats-speed = Speed
+stats-frame = Frame
+stats-fps = FPS
+stats-unknown = Progress unknown
+stats-progress = Encoding progress
+stats-pass = { $status } · Pass { $pass } of 2
+stats-for-file = Encoding statistics for { $name }

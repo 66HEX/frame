@@ -16,6 +16,58 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    StatsTitle,
+    StatsClose,
+    StatsEncoding,
+    StatsCompleted,
+    StatsCancelled,
+    StatsFailed,
+    StatsQueued,
+    StatsPaused,
+    StatsCancelling,
+    StatsEta,
+    StatsElapsed,
+    StatsMediaTime,
+    StatsSpeed,
+    StatsFrame,
+    StatsFps,
+    StatsUnknown,
+    StatsProgress,
+    StatsPass {
+        status: String,
+        pass: String,
+    },
+    StatsForFile {
+        name: String,
+    },
+
+    ChromeMainView,
+    ChromeWorkspace,
+    ChromeLogs,
+    StartReady,
+    StartProcessing,
+    StartNoFiles,
+    StartNoSelected,
+    StartNoActionable,
+    StartMissingOutput,
+    StartReadyHint,
+    StartProcessingHint,
+    StartNoFilesHint,
+    StartNoSelectedHint,
+    StartNoActionableHint,
+    StartMissingOutputHint,
+    ChromeMinimize,
+    ChromeMaximize,
+    ChromeClose,
+    LogsFiles,
+    LogsNoProcesses,
+    LogsSelectTask,
+    LogsWaiting,
+    LogsOutput,
+    LogsBottom,
+    LogsCopied,
+    LogsCopy,
+
     ExportSourceFrame,
     ExportSourceDescription,
     ExportCancel,
@@ -864,6 +916,51 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::StatsTitle => "stats-title",
+            Self::StatsClose => "stats-close",
+            Self::StatsEncoding => "stats-encoding",
+            Self::StatsCompleted => "stats-completed",
+            Self::StatsCancelled => "stats-cancelled",
+            Self::StatsFailed => "stats-failed",
+            Self::StatsQueued => "stats-queued",
+            Self::StatsPaused => "stats-paused",
+            Self::StatsCancelling => "stats-cancelling",
+            Self::StatsEta => "stats-eta",
+            Self::StatsElapsed => "stats-elapsed",
+            Self::StatsMediaTime => "stats-media-time",
+            Self::StatsSpeed => "stats-speed",
+            Self::StatsFrame => "stats-frame",
+            Self::StatsFps => "stats-fps",
+            Self::StatsUnknown => "stats-unknown",
+            Self::StatsProgress => "stats-progress",
+            Self::StatsPass { .. } => "stats-pass",
+            Self::StatsForFile { .. } => "stats-for-file",
+            Self::ChromeMainView => "chrome-main-view",
+            Self::ChromeWorkspace => "chrome-workspace",
+            Self::ChromeLogs => "chrome-logs",
+            Self::StartReady => "start-ready",
+            Self::StartProcessing => "start-processing",
+            Self::StartNoFiles => "start-no-files",
+            Self::StartNoSelected => "start-no-selected",
+            Self::StartNoActionable => "start-no-actionable",
+            Self::StartMissingOutput => "start-missing-output",
+            Self::StartReadyHint => "start-ready-hint",
+            Self::StartProcessingHint => "start-processing-hint",
+            Self::StartNoFilesHint => "start-no-files-hint",
+            Self::StartNoSelectedHint => "start-no-selected-hint",
+            Self::StartNoActionableHint => "start-no-actionable-hint",
+            Self::StartMissingOutputHint => "start-missing-output-hint",
+            Self::ChromeMinimize => "chrome-minimize",
+            Self::ChromeMaximize => "chrome-maximize",
+            Self::ChromeClose => "chrome-close",
+            Self::LogsFiles => "logs-files",
+            Self::LogsNoProcesses => "logs-no-processes",
+            Self::LogsSelectTask => "logs-select-task",
+            Self::LogsWaiting => "logs-waiting",
+            Self::LogsOutput => "logs-output",
+            Self::LogsBottom => "logs-bottom",
+            Self::LogsCopied => "logs-copied",
+            Self::LogsCopy => "logs-copy",
             Self::ExportSourceFrame => "export-source-frame",
             Self::ExportSourceDescription => "export-source-description",
             Self::ExportCancel => "export-cancel",
@@ -1585,6 +1682,10 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::StatsPass { status, pass } => {
+                args.set("status", status.as_str());
+                args.set("pass", pass.as_str());
+            }
             Self::ExportNotFileDetail { path } | Self::ExportNotFoundDetail { path } => {
                 args.set("path", path.as_str());
             }
@@ -1684,7 +1785,9 @@ impl Message {
                 args.set("path", path.as_str());
                 args.set("error", error.as_str());
             }
-            Self::BatchApplyPreset { name } | Self::QueueSelectFile { name } => {
+            Self::StatsForFile { name }
+            | Self::BatchApplyPreset { name }
+            | Self::QueueSelectFile { name } => {
                 args.set("name", name.as_str());
             }
             Self::RecoveryDescription { count } => args.set("count", *count),

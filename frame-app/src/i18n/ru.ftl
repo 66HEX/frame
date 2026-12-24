@@ -752,3 +752,52 @@ export-not-found-detail =
     Возможно, исходный кадр перемещён или удалён:
     { $path }
     Экспортируйте кадр заново.
+
+# Workspace navigation and log controls
+chrome-main-view = Основной вид
+chrome-workspace = Рабочая область
+chrome-logs = Журнал
+start-ready = Начать
+start-processing = Обработка
+start-no-files = Добавить источник
+start-no-selected = Выбрать файлы
+start-no-actionable = Нет задач
+start-missing-output = Выбрать папку
+start-ready-hint = Начать преобразование
+start-processing-hint = Выполняется преобразование
+start-no-files-hint = Добавьте источник для преобразования
+start-no-selected-hint = Выберите хотя бы один файл для преобразования
+start-no-actionable-hint = Нет выбранных файлов, готовых к преобразованию
+start-missing-output-hint = Выберите папку для сохранения перед запуском
+chrome-minimize = Свернуть окно
+chrome-maximize = Развернуть окно
+chrome-close = Закрыть окно
+logs-files = Файлы журнала
+logs-no-processes = Нет активных процессов
+logs-select-task = Выберите задачу для просмотра вывода консоли
+logs-waiting = Процесс запущен, ожидание вывода...
+logs-output = Журнал преобразования
+logs-bottom = Перейти к концу журнала
+logs-copied = Журнал скопирован
+logs-copy = Копировать журнал
+
+# Encoding statistics
+stats-title = Статистика кодирования
+stats-close = Закрыть статистику кодирования
+stats-encoding = Кодирование
+stats-completed = Завершено
+stats-cancelled = Отменено
+stats-failed = Ошибка
+stats-queued = В очереди
+stats-paused = На паузе
+stats-cancelling = Отмена
+stats-eta = Осталось
+stats-elapsed = Прошло
+stats-media-time = Позиция в медиа
+stats-speed = Скорость
+stats-frame = Кадр
+stats-fps = FPS
+stats-unknown = Прогресс неизвестен
+stats-progress = Прогресс кодирования
+stats-pass = { $status } · Проход { $pass } из 2
+stats-for-file = Статистика кодирования файла «{ $name }»

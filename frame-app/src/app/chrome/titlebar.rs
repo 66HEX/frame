@@ -109,7 +109,13 @@ pub(in crate::app) fn macos_titlebar(
                 .when(show_workspace_controls, |this| {
                     this.child(frame_logo(palette))
                         .child(titlebar_divider(palette))
-                        .child(titlebar_navigation(state.active_view, palette, window, cx))
+                        .child(titlebar_navigation(
+                            locale,
+                            state.active_view,
+                            palette,
+                            window,
+                            cx,
+                        ))
                 }),
         )
         .child(
@@ -119,10 +125,10 @@ pub(in crate::app) fn macos_titlebar(
                 .mt_2()
                 .gap_2()
                 .children(source_activity)
-                .child(titlebar_settings_button(palette, window, cx))
+                .child(titlebar_settings_button(locale, palette, window, cx))
                 .when(show_workspace_controls, |this| {
                     this.child(titlebar_add_source_button(locale, palette, window, cx))
-                        .child(titlebar_start_button(state, palette, window, cx))
+                        .child(titlebar_start_button(locale, state, palette, window, cx))
                 }),
         )
 }
@@ -150,7 +156,7 @@ pub(in crate::app) fn windows_titlebar(
             window,
             cx,
         ))
-        .child(windows_window_controls(palette, window, cx))
+        .child(windows_window_controls(locale, palette, window, cx))
 }
 
 pub(in crate::app) fn linux_titlebar(
@@ -176,7 +182,7 @@ pub(in crate::app) fn linux_titlebar(
             window,
             cx,
         ))
-        .child(linux_window_controls(palette, window, cx))
+        .child(linux_window_controls(locale, palette, window, cx))
 }
 
 pub(super) fn titlebar_drag_surface(
@@ -265,7 +271,7 @@ pub(in crate::app) fn platform_titlebar_content(
             .gap_2()
             .pr(theme::ui_rem(window_controls_width + CONTENT_PADDING))
             .children(source_activity)
-            .child(titlebar_settings_button(palette, window, cx));
+            .child(titlebar_settings_button(locale, palette, window, cx));
     }
 
     div()
@@ -291,7 +297,13 @@ pub(in crate::app) fn platform_titlebar_content(
                         .when(show_workspace_controls, |this| {
                             this.child(platform_frame_logo(palette))
                                 .child(platform_titlebar_divider(palette))
-                                .child(titlebar_navigation(state.active_view, palette, window, cx))
+                                .child(titlebar_navigation(
+                                    locale,
+                                    state.active_view,
+                                    palette,
+                                    window,
+                                    cx,
+                                ))
                         }),
                 )
                 .child(
@@ -303,9 +315,9 @@ pub(in crate::app) fn platform_titlebar_content(
                         .gap_2()
                         .children(source_activity)
                         .when(show_workspace_controls, |this| {
-                            this.child(titlebar_settings_button(palette, window, cx))
+                            this.child(titlebar_settings_button(locale, palette, window, cx))
                                 .child(titlebar_add_source_button(locale, palette, window, cx))
-                                .child(titlebar_start_button(state, palette, window, cx))
+                                .child(titlebar_start_button(locale, state, palette, window, cx))
                         }),
                 ),
         )
@@ -316,6 +328,7 @@ pub(super) const fn titlebar_shows_workspace_controls(state: FrameAppState) -> b
 }
 
 pub(in crate::app) fn titlebar_settings_button(
+    locale: Locale,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -325,7 +338,7 @@ pub(in crate::app) fn titlebar_settings_button(
         "titlebar-settings",
         assets::ICON_SETTINGS,
         None,
-        "Settings",
+        locale.text(Message::Settings),
         ButtonVariant::Accent,
         true,
         palette,
@@ -333,7 +346,7 @@ pub(in crate::app) fn titlebar_settings_button(
         cx,
     )
     .track_focus(&focus);
-    FrameTooltip::new("titlebar-settings", "Settings")
+    FrameTooltip::new("titlebar-settings", locale.text(Message::Settings))
         .for_control(button, Some(&focus), true, palette, window, cx)
         .on_click(cx.listener(|root, _: &ClickEvent, _window, cx| {
             if root.settings_ui.is_open {
@@ -369,6 +382,7 @@ pub(in crate::app) fn titlebar_add_source_button(
 }
 
 pub(in crate::app) fn titlebar_start_button(
+    locale: Locale,
     state: FrameAppState,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -383,8 +397,8 @@ pub(in crate::app) fn titlebar_start_button(
     action_button(
         "titlebar-start",
         icon,
-        Some(availability.button_label()),
-        availability.accessibility_label(),
+        Some(&availability.button_label(locale)),
+        availability.accessibility_label(locale),
         ButtonVariant::Primary,
         availability.button_enabled(),
         palette,

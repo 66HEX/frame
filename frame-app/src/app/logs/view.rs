@@ -16,6 +16,7 @@ use crate::app::root::FrameRoot;
 use crate::conversion_events::{ActiveLogFile, ConversionEventState, LogLine};
 use crate::file_filters::source_kind_for_extension;
 use crate::file_queue::FileQueue;
+use crate::i18n::{Locale, Message};
 use crate::numeric::usize_to_f32;
 use crate::settings::SourceKind;
 use crate::{assets, theme};
@@ -30,6 +31,7 @@ use gpui::{
     reason = "The logs view explicitly receives its queue, scroll state, selection, palette, and render context."
 )]
 pub(in crate::app) fn logs_view(
+    locale: Locale,
     queue: &FileQueue,
     conversion_events: &ConversionEventState,
     scroll_handle: &UniformListScrollHandle,
@@ -52,6 +54,7 @@ pub(in crate::app) fn logs_view(
         .overflow_hidden()
         .card_surface(palette)
         .child(logs_tab_strip(
+            locale,
             &active_files,
             selected_id,
             selected_line_count,
@@ -61,6 +64,7 @@ pub(in crate::app) fn logs_view(
             cx,
         ))
         .child(logs_body(
+            locale,
             conversion_events,
             selected_id,
             !active_files.is_empty(),
@@ -72,7 +76,12 @@ pub(in crate::app) fn logs_view(
         ))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The log tabs receive locale, selection, copy feedback, palette and render context explicitly."
+)]
 pub(in crate::app) fn logs_tab_strip(
+    locale: Locale,
     active_files: &[ActiveLogFile],
     selected_id: Option<&str>,
     selected_line_count: usize,
@@ -96,7 +105,7 @@ pub(in crate::app) fn logs_tab_strip(
         .id("logs-tab-list")
         .debug_selector(|| "logs-tab-list".to_string())
         .role(gpui::Role::TabList)
-        .aria_label("Log files")
+        .aria_label(locale.text(Message::LogsFiles))
         .flex_initial()
         .min_w_0()
         .flex()
@@ -125,7 +134,7 @@ pub(in crate::app) fn logs_tab_strip(
             div()
                 .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
                 .text_color(color(palette.text_muted))
-                .child(theme::ui_text("No active processes")),
+                .child(theme::ui_text(&locale.text(Message::LogsNoProcesses))),
         );
     }
 
@@ -134,6 +143,7 @@ pub(in crate::app) fn logs_tab_strip(
         .child(tabs)
         .when_some(selected_id, |this, selected_id| {
             this.child(logs_copy_button(
+                locale,
                 selected_id,
                 selected_line_count > 0,
                 selected_logs_copied,
@@ -249,6 +259,7 @@ fn log_file_icon(extension: &str) -> &'static str {
     reason = "The logs body explicitly receives filtering, scrolling, palette, and render context."
 )]
 pub(in crate::app) fn logs_body(
+    locale: Locale,
     conversion_events: &ConversionEventState,
     selected_id: Option<&str>,
     has_active_files: bool,
@@ -269,14 +280,14 @@ pub(in crate::app) fn logs_body(
 
     if !has_active_files {
         return body.child(logs_empty_state(
-            "Select a task to view console output",
+            &locale.text(Message::LogsSelectTask),
             palette,
         ));
     }
 
     let Some(selected_id) = selected_id else {
         return body.child(logs_empty_state(
-            "Select a task to view console output",
+            &locale.text(Message::LogsSelectTask),
             palette,
         ));
     };
@@ -284,12 +295,13 @@ pub(in crate::app) fn logs_body(
     let line_count = conversion_events.logs_for(selected_id).len();
     if line_count == 0 {
         return body.child(logs_empty_state(
-            "Process started, waiting for output...",
+            &locale.text(Message::LogsWaiting),
             palette,
         ));
     }
 
     let body = body.child(log_lines_list(
+        locale,
         selected_id,
         line_count,
         scroll_handle,
@@ -299,11 +311,12 @@ pub(in crate::app) fn logs_body(
     if follow_tail {
         body
     } else {
-        body.child(log_scroll_to_bottom_button(palette, window, cx))
+        body.child(log_scroll_to_bottom_button(locale, palette, window, cx))
     }
 }
 
 pub(in crate::app) fn log_lines_list(
+    locale: Locale,
     selected_id: &str,
     line_count: usize,
     scroll_handle: &UniformListScrollHandle,
@@ -346,7 +359,7 @@ pub(in crate::app) fn log_lines_list(
         .id(element_id("logs-scroll-area", &selected_id))
         .debug_selector(|| "logs-output".to_string())
         .role(gpui::Role::Log)
-        .aria_label("Conversion log output")
+        .aria_label(locale.text(Message::LogsOutput))
         .focusable()
         .tab_stop(true)
         .map(|element| focus_ring_base(element, palette))
@@ -501,6 +514,7 @@ pub(in crate::app) fn log_line_row(
 }
 
 pub(in crate::app) fn log_scroll_to_bottom_button(
+    locale: Locale,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -520,7 +534,7 @@ pub(in crate::app) fn log_scroll_to_bottom_button(
             frame_icon_button(
                 "logs-scroll-to-bottom",
                 assets::ICON_ARROW_DOWN,
-                "Scroll logs to bottom",
+                locale.text(Message::LogsBottom),
                 FrameIconButtonVariant::Ghost,
                 true,
                 FrameIconButtonSize {
@@ -541,6 +555,7 @@ pub(in crate::app) fn log_scroll_to_bottom_button(
 }
 
 pub(in crate::app) fn logs_copy_button(
+    locale: Locale,
     file_id: &str,
     enabled: bool,
     copied: bool,
@@ -555,7 +570,11 @@ pub(in crate::app) fn logs_copy_button(
         assets::ICON_CHECK,
         copied,
         color(palette.success),
-        if copied { "Logs copied" } else { "Copy logs" },
+        locale.text(if copied {
+            Message::LogsCopied
+        } else {
+            Message::LogsCopy
+        }),
         FrameIconButtonVariant::Ghost,
         enabled,
         FrameIconButtonSize {
@@ -632,7 +651,7 @@ pub(in crate::app) const fn log_line_hover_tone_color(
 }
 
 pub(in crate::app) fn logs_empty_state(
-    message: &'static str,
+    message: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     div()
