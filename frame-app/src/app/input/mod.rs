@@ -1,4 +1,4 @@
-pub(super) use element::{FrameTextInputSpec, frame_text_input};
+pub(super) use element::{FrameTextInputSpec, frame_text_input, frame_text_input_with_label};
 #[cfg(test)]
 pub(super) use element::{should_capture_text_input_drag, should_handle_text_input};
 use gpui::{Pixels, ShapedLine, point};

@@ -81,7 +81,7 @@ pub(in crate::app) fn settings_warning_text(
 }
 
 pub(in crate::app) fn settings_value_row(
-    label: &'static str,
+    label: &str,
     value: impl Into<String>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {

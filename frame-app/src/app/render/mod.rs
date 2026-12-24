@@ -291,6 +291,7 @@ impl Render for FrameRoot {
                 );
                 let crop_settings_preview = self.crop_settings_preview();
                 let settings = SettingsRenderState {
+                    locale: self.appearance.language.locale(),
                     apply_all: if self.settings_ui.active_tab
                         == crate::settings::SettingsTab::Output
                         && self.file_queue.files().len() > 1

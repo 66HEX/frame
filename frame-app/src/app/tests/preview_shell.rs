@@ -78,6 +78,7 @@ pub(super) fn settings_state<'a>(
     let subtitle_font_size_select_scroll_handle = Box::leak(Box::new(ScrollHandle::new()));
 
     SettingsRenderState {
+        locale: crate::i18n::Locale::English,
         apply_all: crate::app::inspector::apply_all::ApplyAllAvailability::Hidden,
         crop_editing: false,
         palette: theme::palette(crate::appearance::ColorTheme::Dark),

@@ -1,6 +1,7 @@
 use crate::app::inspector::panel::settings_section;
 use crate::app::inspector::shared::settings_value_row;
 use crate::app::primitives::color;
+use crate::i18n::{Locale, Message};
 use crate::settings::{SourceInfoSection, SourceMetadata, source_info_sections};
 use crate::source_metadata::MetadataStatus;
 use crate::theme;
@@ -8,6 +9,7 @@ use gpui::prelude::{ParentElement, Styled};
 use gpui::{InteractiveElement, IntoElement, StatefulInteractiveElement, div};
 
 pub(in crate::app) fn settings_source_tab(
+    locale: Locale,
     metadata: Option<&SourceMetadata>,
     status: MetadataStatus,
     error: Option<&str>,
@@ -18,20 +20,20 @@ pub(in crate::app) fn settings_source_tab(
             return div()
                 .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
                 .text_color(color(palette.text_muted))
-                .child(theme::ui_text("Analyzing source..."))
+                .child(theme::ui_text(&locale.text(Message::SourceAnalyzing)))
                 .into_any_element();
         }
         MetadataStatus::Error => {
             let mut error_view = div()
                 .id("settings-source-metadata-error")
                 .role(gpui::Role::Alert)
-                .aria_label("Failed to read source metadata.")
+                .aria_label(locale.text(Message::SourceFailed))
                 .flex()
                 .flex_col()
                 .gap_1()
                 .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
                 .text_color(color(palette.danger))
-                .child(theme::ui_text("Failed to read source metadata."));
+                .child(theme::ui_text(&locale.text(Message::SourceFailed)));
             if let Some(error) = error {
                 error_view = error_view.child(
                     div()
@@ -48,7 +50,7 @@ pub(in crate::app) fn settings_source_tab(
         return div()
             .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
             .text_color(color(palette.text_muted))
-            .child(theme::ui_text("Metadata unavailable."))
+            .child(theme::ui_text(&locale.text(Message::SourceUnavailable)))
             .into_any_element();
     };
 
@@ -57,7 +59,7 @@ pub(in crate::app) fn settings_source_tab(
         return div()
             .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
             .text_color(color(palette.text_muted))
-            .child(theme::ui_text("Metadata unavailable."))
+            .child(theme::ui_text(&locale.text(Message::SourceUnavailable)))
             .into_any_element();
     }
 

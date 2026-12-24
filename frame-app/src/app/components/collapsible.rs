@@ -16,7 +16,7 @@ use gpui::{Context, StatefulInteractiveElement, Window, div};
 )]
 pub(in crate::app) fn frame_collapsible(
     id: impl Into<String>,
-    label: &'static str,
+    label: &str,
     open: bool,
     content: Option<gpui::Div>,
     on_toggle: impl Fn(&mut FrameRoot, &mut Window, &mut Context<FrameRoot>) + 'static,
@@ -65,7 +65,7 @@ pub(in crate::app) fn frame_collapsible(
     })
     .transitions(|t| motion::control_style_transitions(t).inset_ring(motion::interaction_motion()))
     .active_style(gpui::Styled::top_0)
-    .child(label)
+    .child(label.to_owned())
     .child(frame_animated_icon(
         format!("{id}-trigger"),
         Some(if open {

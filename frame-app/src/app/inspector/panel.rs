@@ -18,6 +18,7 @@ use crate::app::inspector::{
 use crate::app::layout::{PANEL_HEADER_HEIGHT, SETTINGS_PANEL_PADDING, SETTINGS_TAB_ICON_SIZE};
 use crate::app::primitives::{FrameSurface, button_mouse_down, color, panel_bottom_separator};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{ALL_SETTINGS_TABS, OutputSection, SettingsTab, visible_output_sections};
 use crate::theme;
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
@@ -30,6 +31,7 @@ pub(in crate::app) fn settings_panel(
 ) -> gpui::Div {
     let palette = settings.palette;
     let active_tab = settings.active_tab;
+    let locale = settings.locale;
     let visible_tabs = ALL_SETTINGS_TABS;
     let focuses = TabFocusGroup::render(
         "settings-tabs-focus",
@@ -53,7 +55,7 @@ pub(in crate::app) fn settings_panel(
         .id("settings-tab-list")
         .debug_selector(|| "settings-tab-list".to_owned())
         .role(gpui::Role::TabList)
-        .aria_label("Inspector")
+        .aria_label(locale.text(Message::Inspector))
         .w_full()
         .flex()
         .items_center()
@@ -61,6 +63,7 @@ pub(in crate::app) fn settings_panel(
         .child(indicator.background(palette));
     for tab in &visible_tabs {
         tab_rail = tab_rail.child(settings_tab_button(
+            locale,
             *tab,
             &focuses,
             &visible_tabs,
@@ -99,7 +102,7 @@ pub(in crate::app) fn settings_panel(
                 .id("settings-panel-body")
                 .debug_selector(|| "settings-panel-body".into())
                 .role(gpui::Role::TabPanel)
-                .aria_label(active_tab.label())
+                .aria_label(locale.text(tab_message(active_tab)))
                 .flex_1()
                 .flex()
                 .flex_col()
@@ -113,6 +116,7 @@ pub(in crate::app) fn settings_panel(
 }
 
 pub(in crate::app) fn settings_tab_button(
+    locale: Locale,
     tab: SettingsTab,
     focuses: &TabFocusGroup,
     visible_tabs: &[SettingsTab],
@@ -132,7 +136,7 @@ pub(in crate::app) fn settings_tab_button(
 
     let button = frame_tab_trigger(
         tab_id,
-        tab.label().to_owned(),
+        locale.text(tab_message(tab)),
         selected,
         true,
         &focus,
@@ -168,7 +172,7 @@ pub(in crate::app) fn settings_tab_button(
             .path(settings_tab_icon(tab))
             .size(theme::ui_rem(SETTINGS_TAB_ICON_SIZE)),
     )
-    .child(tab.label());
+    .child(locale.text(tab_message(tab)));
     indicator
         .track(button, selected.then(|| tab.id().to_owned()))
         .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
@@ -209,6 +213,7 @@ pub(in crate::app) fn settings_tab_content(
 
     match tab {
         SettingsTab::Metadata => content.child(settings_source_tab(
+            settings.locale,
             settings.metadata,
             settings.metadata_status,
             settings.metadata_error,
@@ -231,7 +236,7 @@ pub(in crate::app) fn settings_tab_content(
                 let body = open.then(|| settings_output_section(section, settings, window, cx));
                 sections = sections.child(frame_collapsible(
                     format!("output-section-{}", section.id()),
-                    section.label(),
+                    &settings.locale.text(section_message(section)),
                     open,
                     body,
                     move |root, _, _| {
@@ -279,6 +284,7 @@ fn settings_output_section(
     let content = crate::app::components::frame_field_group();
     match section {
         OutputSection::General => content.child(settings_output_tab(
+            settings.locale,
             settings.config,
             settings.metadata,
             settings.settings_disabled,
@@ -406,6 +412,26 @@ pub(in crate::app) fn settings_fields_grid() -> gpui::Div {
         .grid()
         .grid_cols(2)
         .gap(theme::ui_rem(theme::metrics::GROUP_GAP))
+}
+
+const fn tab_message(tab: SettingsTab) -> Message {
+    match tab {
+        SettingsTab::Metadata => Message::InspectorSource,
+        SettingsTab::Output => Message::InspectorOutput,
+        SettingsTab::Presets => Message::InspectorPresets,
+    }
+}
+const fn section_message(section: OutputSection) -> Message {
+    match section {
+        OutputSection::General => Message::InspectorGeneral,
+        OutputSection::Video => Message::InspectorVideo,
+        OutputSection::VideoFilters => Message::InspectorVideoFilters,
+        OutputSection::Images => Message::InspectorImages,
+        OutputSection::Audio => Message::InspectorAudio,
+        OutputSection::AudioFilters => Message::InspectorAudioFilters,
+        OutputSection::Subtitles => Message::InspectorSubtitles,
+        OutputSection::Metadata => Message::InspectorMetadata,
+    }
 }
 
 #[cfg(test)]

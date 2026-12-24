@@ -257,12 +257,22 @@ pub(in crate::app) struct FrameTextInputSpec<'a> {
     pub(in crate::app) kind: FrameTextInputKind,
 }
 
+pub(in crate::app) fn frame_text_input(
+    spec: FrameTextInputSpec<'_>,
+    palette: &'static theme::ThemePalette,
+    window: &Window,
+    cx: &Context<FrameRoot>,
+) -> gpui::Stateful<gpui::Div> {
+    frame_text_input_with_label(spec, spec.kind.accessibility_label(), palette, window, cx)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "The GPUI text input element keeps interaction handlers in one builder for predictable focus behavior."
 )]
-pub(in crate::app) fn frame_text_input(
+pub(in crate::app) fn frame_text_input_with_label(
     spec: FrameTextInputSpec<'_>,
+    accessibility_label: &str,
     palette: &'static theme::ThemePalette,
     _window: &Window,
     cx: &Context<FrameRoot>,
@@ -383,7 +393,7 @@ pub(in crate::app) fn frame_text_input(
         field = field.child(div().w_full().min_w_0().truncate().child(label));
     }
 
-    apply_accessible_text_input(field, kind.accessibility_label(), !disabled, value, palette)
+    apply_accessible_text_input(field, accessibility_label, !disabled, value, palette)
 }
 
 fn frame_text_input_metrics(root: &FrameRoot) -> FrameTextInputMetrics {
