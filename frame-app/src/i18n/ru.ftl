@@ -832,15 +832,15 @@ update-dialog-failed = Frame не удалось завершить обновл
 update-dialog-current = Установлена последняя версия Frame
 update-dialog-title = Обновления Frame
 update-dialog-no-notes = Доступно подписанное обновление, но описание этой версии не опубликовано.
-update-dialog-keep-open = Не закрывайте Frame, пока пакет обновления загружается и проверяется.
+update-dialog-keep-open = Не закрывайте Frame, пока обновление загружается и проверяется.
 update-dialog-verified = Обновление скачано и проверено. Frame перезапустится для завершения установки.
 update-dialog-helper = Frame передаёт установку встроенной программе обновления.
 update-dialog-stopped = Программа обновления остановилась до завершения установки. Закройте сообщение и попробуйте ещё раз.
 update-dialog-checking-manifest = Frame проверяет подписанный манифест последней версии.
-update-dialog-no-newer = Более новая подписанная версия недоступна.
+update-dialog-no-newer = Нет доступных подписанных обновлений.
 release-notes = Что нового
 release-no-notes = Описание этой версии не опубликовано.
-native-quit = Завершить работу
+native-quit = Завершить Frame
 
 # Desktop notification
 notification-title = Очередь завершена
