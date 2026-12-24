@@ -205,3 +205,46 @@ fn batch_summary_preserves_english_and_localizes_russian_plural_forms() {
         assert_eq!(message.format(ru).as_deref(), Some(russian));
     }
 }
+
+#[test]
+fn russian_number_sign_keeps_a_nonbreaking_space_before_track_numbers() {
+    let bundle = Locale::Russian.bundle().unwrap();
+    let cases = [
+        (
+            Message::AudioTrackIndex { index: "2".into() },
+            "Дорожка №\u{00a0}2",
+        ),
+        (
+            Message::AudioTrackReason {
+                index: "2".into(),
+                reason: "diagnostic".into(),
+            },
+            "Дорожка №\u{00a0}2: diagnostic",
+        ),
+        (
+            Message::AudioTrackMetadataReason {
+                index: "2".into(),
+                reason: "diagnostic".into(),
+            },
+            "Аудиодорожка №\u{00a0}2: diagnostic",
+        ),
+        (
+            Message::SubtitleRemoveExternal { index: "2".into() },
+            "Удалить переключаемые субтитры №\u{00a0}2",
+        ),
+        (
+            Message::SourceTrackNumber { index: "2".into() },
+            "Дорожка №\u{00a0}2",
+        ),
+    ];
+    for (message, expected) in cases {
+        assert_eq!(message.format(bundle).unwrap(), expected);
+    }
+    assert!(
+        Locale::Russian
+            .source()
+            .split('№')
+            .skip(1)
+            .all(|tail| tail.starts_with('\u{00a0}'))
+    );
+}

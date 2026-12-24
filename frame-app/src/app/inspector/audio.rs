@@ -824,7 +824,7 @@ mod localization_tests {
         if cfg!(feature = "localization-preview") {
             assert_eq!(
                 russian,
-                "Дорожка №2: MP2 при 24000 Гц поддерживает битрейт не более 160 кбит/с."
+                "Дорожка №\u{00a0}2: MP2 при 24000 Гц поддерживает битрейт не более 160 кбит/с."
             );
             for (count, expected) in [
                 (1, "1 канал"),
