@@ -386,6 +386,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::Metadata => content.child(settings_metadata_tab(
+            settings.locale,
             settings.config,
             settings.metadata,
             settings.settings_disabled,

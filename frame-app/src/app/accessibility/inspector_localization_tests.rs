@@ -240,3 +240,37 @@ fn subtitle_controls_follow_explicit_language() {
         }
     }
 }
+
+#[test]
+fn metadata_editor_localizes_labels_and_keeps_user_text() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::SettingsMetadata,
+            ScalePreset::Percent100,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let (mode, title) = if russian {
+            ("Режим метаданных", "Название в метаданных")
+        } else {
+            ("Metadata mode", "Metadata title")
+        };
+        assert!(nodes.values().any(|node| node["aria"]["label"] == mode));
+        let input = nodes
+            .values()
+            .find(|node| node["aria"]["label"] == title)
+            .expect("metadata title");
+        assert_eq!(input["aria"]["value"], "Render Scene 24A");
+    }
+}
