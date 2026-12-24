@@ -1,5 +1,35 @@
 use super::*;
+use fluent_syntax::ast::{Expression, InlineExpression, Pattern, PatternElement};
+use std::collections::BTreeSet;
 use strum::IntoEnumIterator;
+
+// Visit even variants that the sample arguments never select. Fail closed when
+// a catalog starts using syntax for which the argument contract isn't defined.
+fn variables<'a>(pattern: &Pattern<&'a str>) -> BTreeSet<&'a str> {
+    let mut names = BTreeSet::new();
+    for element in &pattern.elements {
+        let PatternElement::Placeable { expression } = element else {
+            continue;
+        };
+        let inline = match expression {
+            Expression::Inline(value) => value,
+            Expression::Select { selector, variants } => {
+                for variant in variants {
+                    names.extend(variables(&variant.value));
+                }
+                selector
+            }
+        };
+        match inline {
+            InlineExpression::VariableReference { id } => {
+                names.insert(id.name);
+            }
+            InlineExpression::StringLiteral { .. } | InlineExpression::NumberLiteral { .. } => {}
+            _ => panic!("unsupported catalog expression: {inline:?}"),
+        }
+    }
+    names
+}
 
 #[test]
 fn every_catalog_matches_the_typed_messages_without_fallback() {
@@ -18,6 +48,14 @@ fn every_catalog_matches_the_typed_messages_without_fallback() {
         expected.sort_unstable();
         assert_eq!(keys, expected, "{locale:?}");
         for message in Message::iter() {
+            let entry = bundle.get_message(message.id()).unwrap();
+            let args = message.arguments();
+            assert_eq!(
+                variables(entry.value().unwrap()),
+                args.iter().map(|(name, _)| name).collect(),
+                "{locale:?}: {}",
+                message.id()
+            );
             assert!(
                 message
                     .format(bundle)

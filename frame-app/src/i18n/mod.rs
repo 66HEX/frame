@@ -56,12 +56,17 @@ impl Message {
         }
     }
 
-    fn format(self, bundle: &Bundle) -> Option<String> {
-        let message = bundle.get_message(self.id())?;
+    fn arguments(self) -> FluentArgs<'static> {
         let mut args = FluentArgs::new();
         if let Self::RecoveryDescription { count } = self {
             args.set("count", count);
         }
+        args
+    }
+
+    fn format(self, bundle: &Bundle) -> Option<String> {
+        let message = bundle.get_message(self.id())?;
+        let args = self.arguments();
         let mut errors = Vec::new();
         let text = bundle.format_pattern(message.value()?, Some(&args), &mut errors);
         errors.is_empty().then(|| text.into_owned())
