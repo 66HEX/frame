@@ -19,6 +19,7 @@ use crate::app::updates::preferences::{AppSettingsUpdateFocuses, app_settings_up
 use crate::app::updates::state::UpdateStatus;
 use crate::app_info::FRAME_APP_VERSION;
 use crate::appearance::AppearanceSettings;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
 use gpui::{
@@ -39,11 +40,17 @@ pub(in crate::app) struct AppSettingsDrawerProps<'a> {
     pub(in crate::app) appearance_error: Option<&'a str>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_popover: PopoverState,
     pub(in crate::app) scroll_handle: &'a ScrollHandle,
     pub(in crate::app) theme_scroll_handle: &'a ScrollHandle,
     pub(in crate::app) ui_scale_scroll_handle: &'a ScrollHandle,
-    pub(in crate::app) theme_focuses: AppSettingsSelectFocuses<'a>,
-    pub(in crate::app) ui_scale_focuses: AppSettingsSelectFocuses<'a>,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_scroll_handle: &'a ScrollHandle,
+    pub(in crate::app) theme_focuses: &'a AppSettingsSelectFocuses,
+    pub(in crate::app) ui_scale_focuses: &'a AppSettingsSelectFocuses,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_focuses: &'a AppSettingsSelectFocuses,
     pub(in crate::app) preset_audio: PresetAudioControl<'a>,
     pub(in crate::app) auto_update_check: bool,
     pub(in crate::app) update_status: &'a UpdateStatus,
@@ -68,11 +75,10 @@ pub(in crate::app) struct PresetAudioControl<'a> {
     pub(in crate::app) error: Option<&'a str>,
 }
 
-#[derive(Clone, Copy)]
-pub(in crate::app) struct AppSettingsSelectFocuses<'a> {
-    pub(in crate::app) trigger: &'a FocusHandle,
-    pub(in crate::app) panel: &'a FocusHandle,
-    pub(in crate::app) options: &'a [FocusHandle],
+pub(in crate::app) struct AppSettingsSelectFocuses {
+    pub(in crate::app) trigger: FocusHandle,
+    pub(in crate::app) panel: FocusHandle,
+    pub(in crate::app) options: Vec<FocusHandle>,
 }
 
 #[expect(
@@ -86,12 +92,15 @@ pub(in crate::app) fn app_settings_drawer(
     cx: &mut Context<FrameRoot>,
 ) -> impl IntoElement {
     let palette = props.palette;
+    let locale = props.appearance.language.locale();
     let progress = drawer_motion(props.is_open, window, cx);
     let backdrop_progress =
         surface_motion("app-settings-backdrop-motion", props.is_open, window, cx);
     let right_inset = settings_drawer_right_inset(progress);
     let first_focus = props.close_focus.clone();
     let last_focus = props.last_focus.clone();
+    #[cfg(feature = "localization-preview")]
+    let language_trigger_focus = props.language_focuses.trigger.clone();
     let theme_trigger_focus = props.theme_focuses.trigger.clone();
     let ui_scale_trigger_focus = props.ui_scale_focuses.trigger.clone();
 
@@ -112,12 +121,15 @@ pub(in crate::app) fn app_settings_drawer(
             cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "escape" => {
-                        if root.settings_ui.theme_popover.is_open() {
-                            root.close_app_settings_appearance_popover(AppearancePopover::Theme);
-                            theme_trigger_focus.focus(window, cx);
-                        } else if root.settings_ui.ui_scale_popover.is_open() {
-                            root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
-                            ui_scale_trigger_focus.focus(window, cx);
+                        if let Some(popover) = root.active_appearance_popover() {
+                            root.close_app_settings_appearance_popover(popover);
+                            let trigger = match popover {
+                                AppearancePopover::Theme => &theme_trigger_focus,
+                                AppearancePopover::UiScale => &ui_scale_trigger_focus,
+                                #[cfg(feature = "localization-preview")]
+                                AppearancePopover::Language => &language_trigger_focus,
+                            };
+                            trigger.focus(window, cx);
                         } else {
                             root.close_app_settings();
                             root.restore_focus_after_settings_close(window, cx);
@@ -155,7 +167,7 @@ pub(in crate::app) fn app_settings_drawer(
                 .debug_selector(|| "app-settings-panel".to_owned())
                 .role(gpui::Role::Dialog)
                 .aria_modal(true)
-                .aria_label("Settings")
+                .aria_label(locale.text(Message::Settings))
                 .track_focus(props.panel_focus)
                 .tab_stop(false)
                 .absolute()
@@ -173,12 +185,8 @@ pub(in crate::app) fn app_settings_drawer(
                 .occlude()
                 .on_click(cx.listener(|root, _: &ClickEvent, _window, cx| {
                     cx.stop_propagation();
-                    if root.settings_ui.ui_scale_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
-                        cx.notify();
-                    }
-                    if root.settings_ui.theme_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::Theme);
+                    if let Some(popover) = root.active_appearance_popover() {
+                        root.close_app_settings_appearance_popover(popover);
                         cx.notify();
                     }
                 }))
@@ -194,11 +202,11 @@ pub(in crate::app) fn app_settings_drawer(
                         .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
                         .font_weight(theme::TEXT_WEIGHT_MEDIUM)
                         .text_color(color(palette.text_primary))
-                        .child(theme::ui_text("Settings"))
+                        .child(theme::ui_text_owned(locale.text(Message::Settings)))
                         .child(
                             app_settings_close_button(
                                 "app-settings-close",
-                                "Close settings",
+                                &locale.text(Message::CloseSettings),
                                 true,
                                 props.close_focus,
                                 palette,
@@ -233,30 +241,17 @@ pub(in crate::app) fn app_settings_drawer(
                                 .flex()
                                 .flex_col()
                                 .gap_4()
-                                .child(app_settings_appearance_section(
-                                    props.appearance,
-                                    props.appearance_error,
-                                    props.theme_popover,
-                                    props.ui_scale_popover,
-                                    props.theme_scroll_handle,
-                                    props.ui_scale_scroll_handle,
-                                    props.theme_focuses,
-                                    props.ui_scale_focuses,
-                                    palette,
-                                    window,
-                                    cx,
-                                ))
+                                .child(app_settings_appearance_section(&props, window, cx))
                                 .child(app_settings_conversions_section(&props, window, cx))
                                 .child(app_settings_presets_section(
+                                    locale,
                                     props.preset_audio,
                                     palette,
                                     window,
                                     cx,
                                 ))
                                 .child(app_settings_updates_section(
-                                    props.auto_update_check,
-                                    props.update_status,
-                                    props.update_install_ready,
+                                    &props,
                                     AppSettingsUpdateFocuses {
                                         auto_update: props.auto_update_focus,
                                         check_now: props.check_now_focus,
@@ -264,7 +259,6 @@ pub(in crate::app) fn app_settings_drawer(
                                         skip: props.skip_focus,
                                         install: props.install_focus,
                                     },
-                                    palette,
                                     window,
                                     cx,
                                 )),
@@ -280,10 +274,12 @@ fn app_settings_conversions_section(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let palette = props.palette;
+    let locale = props.appearance.language.locale();
     let draft_is_dirty =
         props.draft_max_concurrency.trim() != props.current_max_concurrency.to_string();
-    settings_section("Conversions", palette)
+    settings_section(&locale.text(Message::Conversions), palette)
         .child(app_settings_output_directory_field(
+            locale,
             props.default_output_directory,
             props.output_directory_error,
             props.output_directory_focus,
@@ -292,18 +288,15 @@ fn app_settings_conversions_section(
             cx,
         ))
         .child(
-            settings_field("Parallel conversions", palette)
+            settings_field(&locale.text(Message::ParallelConversions), palette)
                 .child(app_settings_concurrency_control(
-                    props.draft_max_concurrency,
+                    props,
                     draft_is_dirty,
-                    props.error,
-                    props.value_focus,
-                    palette,
                     window,
                     cx,
                 ))
                 .child(settings_hint_text(
-                    "Maximum number of files Frame converts at once.",
+                    &locale.text(Message::ConcurrencyHint),
                     palette,
                 )),
         )
@@ -320,16 +313,17 @@ fn app_settings_conversions_section(
 }
 
 fn app_settings_presets_section(
+    locale: Locale,
     control: PresetAudioControl<'_>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_section("Presets", palette)
+    settings_section(&locale.text(Message::Presets), palette)
         .child(frame_checkbox_row_with_focus(
             "app-settings-preset-source-audio",
-            "Enable source audio",
-            "New presets select the first audio track if none is selected.",
+            locale.text(Message::SourceAudio),
+            locale.text(Message::SourceAudioHint),
             control.checked,
             control.disabled,
             control.focus,
@@ -367,6 +361,7 @@ pub(in crate::app) fn app_settings_version_label(
 }
 
 fn app_settings_output_directory_field(
+    locale: Locale,
     default_output_directory: Option<&str>,
     error: Option<&str>,
     focus: &FocusHandle,
@@ -374,16 +369,15 @@ fn app_settings_output_directory_field(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    let selected_path = default_output_directory
-        .unwrap_or("No folder selected")
-        .to_string();
+    let selected_path =
+        default_output_directory.map_or_else(|| locale.text(Message::NoFolder), str::to_owned);
     let button_label = if default_output_directory.is_some() {
-        "Change default output folder"
+        locale.text(Message::ChangeFolder)
     } else {
-        "Choose default output folder"
+        locale.text(Message::ChooseFolder)
     };
 
-    let mut section = settings_field("Output folder", palette)
+    let mut section = settings_field(&locale.text(Message::OutputFolder), palette)
         .child(
             frame_text_button_with_focus(
                 "app-settings-output-directory",
@@ -401,9 +395,9 @@ fn app_settings_output_directory_field(
                 cx,
             )
             .w_full()
-            .on_click(cx.listener(|_root, _: &ClickEvent, window, cx| {
+            .on_click(cx.listener(move |_root, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                FrameRoot::prompt_default_output_folder(window, cx);
+                FrameRoot::prompt_output_folder_in(locale, window, cx);
             })),
         )
         .child(
@@ -429,28 +423,28 @@ fn app_settings_output_directory_field(
 }
 
 pub(in crate::app) fn app_settings_concurrency_control(
-    draft_max_concurrency: &str,
+    props: &AppSettingsDrawerProps<'_>,
     can_apply: bool,
-    error: Option<&str>,
-    value_focus: &FocusHandle,
-    palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let palette = props.palette;
+    let locale = props.appearance.language.locale();
     let input = frame_text_input(
         FrameTextInputSpec {
             id: "app-settings-max-concurrency-value",
-            value: draft_max_concurrency,
+            value: props.draft_max_concurrency,
             placeholder: "2",
             disabled: false,
-            focus: Some(value_focus),
+            focus: Some(props.value_focus),
             kind: FrameTextInputKind::MaxConcurrency,
         },
         palette,
         window,
         cx,
     )
-    .when_some(error.map(str::to_string), |this, error| {
+    .aria_label(locale.text(Message::ConcurrencyLabel))
+    .when_some(props.error.map(str::to_string), |this, error| {
         this.aria_invalid(true)
             .aria_description(error)
             .invalid_surface(palette)
@@ -462,20 +456,20 @@ pub(in crate::app) fn app_settings_concurrency_control(
         .gap_2()
         .child(div().flex_1().min_w_0().child(input))
         .child(
-            app_settings_apply_button(can_apply, palette, window, cx).on_click(cx.listener(
-                move |root, _: &ClickEvent, _window, cx| {
+            app_settings_apply_button(locale, can_apply, palette, window, cx).on_click(
+                cx.listener(move |root, _: &ClickEvent, _window, cx| {
                     cx.stop_propagation();
                     if can_apply && root.apply_max_concurrency_draft() {
                         cx.notify();
                     }
-                },
-            )),
+                }),
+            ),
         )
 }
 
 pub(in crate::app) fn app_settings_close_button(
     id: &'static str,
-    label: &'static str,
+    label: &str,
     enabled: bool,
     focus: &FocusHandle,
     palette: &'static theme::ThemePalette,
@@ -504,6 +498,7 @@ pub(in crate::app) fn app_settings_close_button(
 }
 
 pub(in crate::app) fn app_settings_apply_button(
+    locale: Locale,
     enabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -511,7 +506,7 @@ pub(in crate::app) fn app_settings_apply_button(
 ) -> gpui::Stateful<gpui::Div> {
     frame_text_button(
         "app-settings-max-concurrency-apply",
-        "Apply",
+        locale.text(Message::Apply),
         if palette.is_light() {
             ButtonVariant::Accent
         } else {

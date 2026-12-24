@@ -7,21 +7,21 @@ use gpui::div;
 use gpui::prelude::{IntoElement, ParentElement, Styled};
 
 pub(in crate::app) fn settings_field_label(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     frame_label(theme::ui_text(label), palette)
 }
 
 pub(in crate::app::inspector) fn settings_sub_label(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     settings_field_label(label, palette).text_color(color(palette.text_muted))
 }
 
 pub(in crate::app::inspector) fn settings_filter_group(
-    title: &'static str,
+    title: &str,
     items: impl IntoIterator<Item = gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
@@ -81,7 +81,7 @@ pub(in crate::app) fn settings_warning_text(
 }
 
 pub(in crate::app) fn settings_value_row(
-    label: &'static str,
+    label: &str,
     value: impl Into<String>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
@@ -223,6 +223,7 @@ pub(in crate::app::inspector) fn signed_range_value_for_key(
     reason = "Track fields receive their accessible identity, metadata, selection and render context explicitly."
 )]
 pub(in crate::app) fn settings_track_choice(
+    locale: crate::i18n::Locale,
     id: String,
     title: String,
     detail: String,
@@ -242,7 +243,10 @@ pub(in crate::app) fn settings_track_choice(
         title.clone(),
         selected,
         enabled,
-        ["Exclude", "Include"],
+        [
+            &locale.text(crate::i18n::Message::TrackExclude),
+            &locale.text(crate::i18n::Message::TrackInclude),
+        ],
         move |root, _, window, cx| on_change(root, window, cx),
         palette,
         window,

@@ -35,6 +35,7 @@ fn ui_scale_selection_persists() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent125,
             color_theme: crate::appearance::ColorTheme::Dark,
+            ..AppearanceSettings::default()
         }
     );
 }
@@ -56,6 +57,7 @@ fn color_theme_selection_persists_without_changing_ui_scale() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent150,
             color_theme: crate::appearance::ColorTheme::Light,
+            ..AppearanceSettings::default()
         }
     );
 }
@@ -101,8 +103,8 @@ fn appearance_save_failure_rolls_runtime_state_back() {
     assert!(
         root.settings_ui
             .appearance_error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("Failed to save settings:"))
+            .as_ref()
+            .is_some_and(|error| matches!(error, crate::i18n::Message::SaveFailure { .. }))
     );
 }
 
@@ -232,4 +234,22 @@ fn appearance_changes_are_blocked_during_update_installation() {
     assert!(!root.set_ui_scale(ScalePreset::Percent150));
     assert!(!root.set_color_theme(crate::appearance::ColorTheme::Light));
     assert_eq!(root.appearance, AppearanceSettings::default());
+}
+
+#[cfg(feature = "localization-preview")]
+#[test]
+fn language_selection_persists_the_preference_across_restarts() {
+    use crate::appearance::{Language, Locale};
+    let persistence = AppPersistence::from_settings_path(test_settings_path());
+    let mut root = FrameRoot::new_with_persistence(persistence.clone());
+    for language in [
+        Language::Fixed(Locale::Russian),
+        Language::System,
+        Language::Fixed(Locale::English),
+    ] {
+        assert!(root.set_language(language));
+        root = FrameRoot::new_with_persistence(persistence.clone());
+        assert_eq!(root.appearance.language, language);
+        assert!(!root.set_language(language));
+    }
 }

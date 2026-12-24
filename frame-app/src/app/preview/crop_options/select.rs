@@ -6,6 +6,7 @@ use crate::app::preview::panel::{
 use crate::app::preview::state::CropSelect;
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::preview::ASPECT_OPTIONS;
 use crate::theme;
 use gpui::{Context, ParentElement, Styled, Window, div};
@@ -39,7 +40,7 @@ pub(super) fn crop_select(
                 "preview-crop-ratio",
                 "crop-options-panel",
                 "crop-ratio-options",
-                "Crop aspect ratio",
+                state.locale.text(Message::PreviewCropRatio),
                 112.0,
                 focuses.first,
                 props.option_focuses,
@@ -51,7 +52,7 @@ pub(super) fn crop_select(
             "crop-units",
             "crop-units-panel",
             "crop-unit-options",
-            "Crop units",
+            state.locale.text(Message::PreviewCropUnits),
             96.0,
             props.unit_focus,
             props.unit_option_focuses,
@@ -60,7 +61,10 @@ pub(super) fn crop_select(
         ),
     };
     let selected_index = options.iter().position(|(value, _)| *value == selected);
-    let display = selected_index.map_or(selected, |index| options[index].1);
+    let display = crop_option_label(
+        state.locale,
+        selected_index.map_or(selected, |index| options[index].1),
+    );
     let open = props.popover == Some(kind);
     let progress = surface_motion(format!("{id}-popover-motion"), open, window, cx);
     let values: Vec<_> = options.iter().map(|(value, _)| *value).collect();
@@ -76,7 +80,7 @@ pub(super) fn crop_select(
                     "crop-units"
                 }
             ),
-            label: label.into(),
+            label: crop_option_label(state.locale, label),
             selected: Some(index) == selected_index,
             enabled: true,
             focus: option_focuses.get(index).cloned(),
@@ -91,8 +95,8 @@ pub(super) fn crop_select(
                 panel_id,
                 list_id,
                 scrollbar_id: "crop-options-scrollbar",
-                label,
-                display,
+                label: &label,
+                display: &display,
                 items,
                 enabled: true,
                 open,
@@ -128,4 +132,13 @@ pub(super) fn crop_select(
             window,
             cx,
         ))
+}
+
+fn crop_option_label(locale: crate::i18n::Locale, label: &str) -> String {
+    locale.text(match label {
+        "Custom" => Message::VideoCustom,
+        "Pixels" => Message::PreviewCropPixels,
+        "Ratio" => Message::PreviewCropUnitRatio,
+        _ => return label.to_owned(),
+    })
 }

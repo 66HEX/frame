@@ -141,6 +141,7 @@ fn save_round_trips_max_concurrency_and_custom_presets() {
         appearance: AppearanceSettings {
             ui_scale: ScalePreset::Percent125,
             color_theme: ColorTheme::Light,
+            language: Language::Fixed(crate::appearance::Locale::Russian),
         },
         max_concurrency: 4,
         default_output_directory: Some(PathBuf::from("/tmp/frame-output")),
@@ -181,6 +182,7 @@ fn every_supported_ui_scale_round_trips() {
             appearance: AppearanceSettings {
                 ui_scale,
                 color_theme: ColorTheme::Dark,
+                ..AppearanceSettings::default()
             },
             ..AppSettings::default()
         };
@@ -287,12 +289,49 @@ fn load_version_four_settings_defaults_theme_without_losing_existing_values() {
 }
 
 #[test]
+fn language_defaults_without_resetting_other_settings() {
+    for (field, expected) in [
+        ("", Language::System),
+        (
+            r#","language":null"#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":42"#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"future""#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"en""#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"ru""#,
+            Language::Fixed(crate::appearance::Locale::Russian),
+        ),
+        (r#","language":"system""#, Language::System),
+    ] {
+        let json = format!(r#"{{"uiScalePercent":125,"maxConcurrency":5{field}}}"#);
+        let settings = serde_json::from_str::<PersistedAppSettings>(&json)
+            .unwrap()
+            .into_app_settings();
+        assert_eq!(settings.appearance.language, expected);
+        assert_eq!(settings.appearance.ui_scale, ScalePreset::Percent125);
+        assert_eq!(settings.max_concurrency, 5);
+    }
+}
+
+#[test]
 fn every_supported_color_theme_round_trips() {
     for color_theme in ColorTheme::ALL {
         let settings = AppSettings {
             appearance: AppearanceSettings {
                 ui_scale: ScalePreset::Percent100,
                 color_theme,
+                ..AppearanceSettings::default()
             },
             ..AppSettings::default()
         };

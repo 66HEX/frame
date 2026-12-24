@@ -36,7 +36,7 @@ fn test_window(
     let (root, cx) = app.add_window_view(|_, cx| {
         init_app(cx, "Frame accessibility test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(fixture));
         root.appearance.ui_scale = scale;
         root.available_filters.lutyuv = true;
@@ -983,3 +983,9 @@ fn resolution_tabs_preserve_value_and_focus_when_reopened_after_section_collapse
         "Video width"
     );
 }
+
+#[path = "accessibility/queue_localization_tests.rs"]
+mod queue_localization_tests;
+
+#[path = "accessibility/inspector_localization_tests.rs"]
+mod inspector_localization_tests;

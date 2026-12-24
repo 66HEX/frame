@@ -62,10 +62,16 @@ impl gpui::Render for IconTestView {
         let (widget, glyphs) = self.root.update(cx, |_, cx| {
             let palette = theme::palette(mode);
             let widget = match control {
-                Control::Copy => {
-                    logs_copy_button("test-file", true, state != 0, palette, window, cx)
-                        .into_any_element()
-                }
+                Control::Copy => logs_copy_button(
+                    crate::i18n::Locale::English,
+                    "test-file",
+                    true,
+                    state != 0,
+                    palette,
+                    window,
+                    cx,
+                )
+                .into_any_element(),
                 Control::Checkbox => frame_checkbox_indicator(
                     control.motion_key(),
                     state == 1,

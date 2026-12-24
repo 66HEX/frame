@@ -8,6 +8,7 @@ use crate::app::preview::panel::PreviewShellState;
 use crate::app::preview::timeline::view::preview_trim_enabled;
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::unit_f64_to_f32;
 use crate::preview::{TimelineDragTarget, format_time};
 use crate::theme;
@@ -228,7 +229,7 @@ pub(in crate::app) fn preview_timeline_track(
 
     apply_accessible_slider(
         track,
-        "Preview position",
+        state.locale.text(Message::PreviewPosition),
         enabled,
         current_time,
         0.0,
@@ -312,6 +313,7 @@ pub(in crate::app) fn preview_timeline_track(
                     ),
             )
             .child(preview_timeline_handle(
+                state.locale,
                 TimelineDragTarget::Start,
                 start_fraction,
                 state.playback.dragging() == Some(TimelineDragTarget::Start),
@@ -323,6 +325,7 @@ pub(in crate::app) fn preview_timeline_track(
                 cx,
             ))
             .child(preview_timeline_handle(
+                state.locale,
                 TimelineDragTarget::End,
                 end_fraction,
                 state.playback.dragging() == Some(TimelineDragTarget::End),
@@ -402,6 +405,7 @@ fn timeline_grip(
     reason = "Endpoint rendering keeps shared geometry, pointer gestures and accessible actions together."
 )]
 pub(in crate::app) fn preview_timeline_handle(
+    locale: Locale,
     target: TimelineDragTarget,
     fraction: f32,
     dragging: bool,
@@ -412,10 +416,22 @@ pub(in crate::app) fn preview_timeline_handle(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
-    let (handle_id, label) = match target {
-        TimelineDragTarget::Start => ("preview-timeline-start-handle", "Trim start"),
-        TimelineDragTarget::End => ("preview-timeline-end-handle", "Trim end"),
-        TimelineDragTarget::Scrub => ("preview-timeline-scrub-handle", "Preview position"),
+    let (handle_id, label, tooltip) = match target {
+        TimelineDragTarget::Start => (
+            "preview-timeline-start-handle",
+            Message::PreviewTrimStart,
+            Message::PreviewDragStart,
+        ),
+        TimelineDragTarget::End => (
+            "preview-timeline-end-handle",
+            Message::PreviewTrimEnd,
+            Message::PreviewDragEnd,
+        ),
+        TimelineDragTarget::Scrub => (
+            "preview-timeline-scrub-handle",
+            Message::PreviewPosition,
+            Message::PreviewDragPosition,
+        ),
     };
 
     // Mouse focus can rerender between press and the drag threshold. Retain the
@@ -486,7 +502,7 @@ pub(in crate::app) fn preview_timeline_handle(
 
     let handle = apply_accessible_slider(
         handle,
-        label,
+        locale.text(label),
         enabled,
         value,
         0.0,
@@ -523,7 +539,7 @@ pub(in crate::app) fn preview_timeline_handle(
             cx.stop_propagation();
         }),
     );
-    FrameTooltip::new(handle_id, format!("Drag to set {}", label.to_lowercase()))
+    FrameTooltip::new(handle_id, locale.text(tooltip))
         .for_control(handle, None, enabled, palette, window, cx)
         .absolute()
 }

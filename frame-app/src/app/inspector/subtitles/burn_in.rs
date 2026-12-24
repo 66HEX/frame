@@ -16,6 +16,7 @@ use crate::app::inspector::subtitles::view::{
 use crate::app::layout::SETTINGS_CONTROL_HEIGHT;
 use crate::app::primitives::{ButtonVariant, button_colors, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, DEFAULT_SUBTITLE_FONT_COLOR, DEFAULT_SUBTITLE_OUTLINE_COLOR,
     apply_subtitle_burn_path, apply_subtitle_position, subtitle_burn_file_label,
@@ -26,6 +27,7 @@ use gpui::prelude::*;
 use gpui::{ClickEvent, Context, Window, div};
 
 pub(super) fn settings_subtitle_burn_file_row(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -56,11 +58,12 @@ pub(super) fn settings_subtitle_burn_file_row(
                 .child(div().min_w_0().truncate().child(label)),
         )
         .child(settings_subtitle_clear_button(
-            disabled, palette, window, cx,
+            locale, disabled, palette, window, cx,
         ))
 }
 
 pub(super) fn settings_subtitle_clear_button(
+    locale: Locale,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -69,7 +72,7 @@ pub(super) fn settings_subtitle_clear_button(
     frame_icon_button(
         "settings-subtitle-clear-file",
         assets::ICON_TRASH,
-        "Clear subtitle file",
+        locale.text(Message::SubtitleClearFile),
         FrameIconButtonVariant::DestructiveGhost,
         !disabled,
         FrameIconButtonSize {
@@ -97,6 +100,7 @@ pub(super) fn settings_subtitle_clear_button(
     reason = "Style render state is a short-lived bundle of references and copyable focus handles consumed during render."
 )]
 pub(super) fn settings_subtitle_style_controls(
+    locale: Locale,
     state: SettingsSubtitleStyleState<'_>,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -111,6 +115,7 @@ pub(super) fn settings_subtitle_style_controls(
                 .grid_cols(2)
                 .gap_2()
                 .child(settings_subtitle_font_select(
+                    locale,
                     SettingsSubtitleFontSelectState {
                         config: state.config,
                         disabled: state.disabled,
@@ -126,6 +131,7 @@ pub(super) fn settings_subtitle_style_controls(
                     cx,
                 ))
                 .child(settings_subtitle_font_size_select(
+                    locale,
                     SettingsSubtitleFontSizeSelectState {
                         config: state.config,
                         disabled: state.disabled,
@@ -146,8 +152,9 @@ pub(super) fn settings_subtitle_style_controls(
                 .grid_cols(2)
                 .gap_2()
                 .child(settings_subtitle_color_field(
+                    locale,
                     SettingsSubtitleColorFieldSpec {
-                        label: "Text color",
+                        label: &locale.text(Message::SubtitleTextColor),
                         id: "settings-subtitle-font-color",
                         value: subtitle_color_value(
                             state.config.subtitle_font_color.as_ref(),
@@ -167,8 +174,9 @@ pub(super) fn settings_subtitle_style_controls(
                     cx,
                 ))
                 .child(settings_subtitle_color_field(
+                    locale,
                     SettingsSubtitleColorFieldSpec {
-                        label: "Outline color",
+                        label: &locale.text(Message::SubtitleOutlineColor),
                         id: "settings-subtitle-outline-color",
                         value: subtitle_color_value(
                             state.config.subtitle_outline_color.as_ref(),
@@ -190,8 +198,12 @@ pub(super) fn settings_subtitle_style_controls(
         )
         .child(
             crate::app::components::frame_field()
-                .child(settings_field_label("Position", state.palette))
+                .child(settings_field_label(
+                    &locale.text(Message::SubtitlePosition),
+                    state.palette,
+                ))
                 .child(settings_subtitle_position_grid(
+                    locale,
                     state.config,
                     state.disabled,
                     state.palette,
@@ -200,12 +212,13 @@ pub(super) fn settings_subtitle_style_controls(
                 )),
         )
         .child(settings_hint_text(
-            "Style applies to burned-in subtitles only.",
+            &locale.text(Message::SubtitleStyleHint),
             state.palette,
         ))
 }
 
 pub(super) fn settings_subtitle_position_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -218,7 +231,11 @@ pub(super) fn settings_subtitle_position_grid(
         let is_enabled = !option.is_disabled;
         grid.push(FrameOption::new(
             format!("subtitle-position-{}", position.id()),
-            option.label,
+            locale.text(match position {
+                crate::settings::SubtitlePosition::Bottom => Message::SubtitleBottom,
+                crate::settings::SubtitlePosition::Middle => Message::SubtitleMiddle,
+                crate::settings::SubtitlePosition::Top => Message::SubtitleTop,
+            }),
             option.is_selected,
             is_enabled,
             move |root, _window, cx| {
@@ -234,7 +251,7 @@ pub(super) fn settings_subtitle_position_grid(
     }
     frame_option_field(
         "subtitle-position-select",
-        "Position",
+        locale.text(Message::SubtitlePosition),
         grid,
         palette,
         window,

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn app_settings_fixture_opens_runtime_settings_drawer() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::AppSettings));
 
@@ -15,7 +15,7 @@ fn app_settings_fixture_opens_runtime_settings_drawer() {
 
 #[test]
 fn ui_scale_fixture_opens_ui_select_at_maximum_scale() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::AppSettingsUiOpen));
 
@@ -26,7 +26,7 @@ fn ui_scale_fixture_opens_ui_select_at_maximum_scale() {
 
 #[test]
 fn theme_fixture_opens_theme_select() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::AppSettingsThemeOpen));
 
@@ -37,7 +37,7 @@ fn theme_fixture_opens_theme_select() {
 
 #[test]
 fn update_available_fixture_opens_update_dialog() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::UpdateAvailable));
 
@@ -55,7 +55,7 @@ fn update_available_fixture_opens_update_dialog() {
 
 #[test]
 fn preview_ready_fixture_seeds_selected_video_metadata() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::PreviewReady));
 
@@ -75,7 +75,7 @@ fn preview_ready_fixture_seeds_selected_video_metadata() {
 
 #[test]
 fn preview_crop_fixture_enters_crop_mode() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::PreviewCrop));
 
@@ -86,7 +86,7 @@ fn preview_crop_fixture_enters_crop_mode() {
 
 #[test]
 fn crop_options_fixture_opens_ratio_list() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::PreviewCropOptions));
     assert!(root.preview_ui.crop_options.popover.is_some());
     assert!(!root.preview_ui.crop_options.custom);
@@ -98,7 +98,7 @@ fn crop_options_fixture_opens_ratio_list() {
 
 #[test]
 fn av1_fixture_selects_preset_four_and_ten_bit_pixels() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::SettingsVideoAv1));
     let config = root.selected_config().unwrap();
     assert_eq!(config.video_codec, "libsvtav1");
@@ -108,7 +108,7 @@ fn av1_fixture_selects_preset_four_and_ten_bit_pixels() {
 
 #[test]
 fn codec_fixtures_seed_prores_and_native_vp9_controls() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::SettingsVideoProres));
     let config = root.selected_config().unwrap();
     assert_eq!(config.container, "mov");
@@ -128,7 +128,7 @@ fn codec_fixtures_seed_prores_and_native_vp9_controls() {
 
 #[test]
 fn workspace_empty_fixture_clears_workspace_state() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::PreviewReady));
 
     root.apply_visual_fixture(Some(VisualFixture::WorkspaceEmpty));
@@ -144,7 +144,7 @@ fn workspace_empty_fixture_clears_workspace_state() {
 #[test]
 fn hardware_fixture_keeps_an_unavailable_selection_and_an_explicit_working_fallback() {
     use crate::capabilities::{HardwareEncoder, HardwareProbePolicy};
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::SettingsVideoHardware));
     assert_eq!(root.selected_config().unwrap().video_codec, "h264_nvenc");
     for (encoder, fallback, available) in [
@@ -164,7 +164,7 @@ fn hardware_fixture_keeps_an_unavailable_selection_and_an_explicit_working_fallb
 
 #[test]
 fn workspace_audio_fixture_seeds_selected_audio_source() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::WorkspaceAudio));
 
@@ -184,7 +184,7 @@ fn workspace_audio_fixture_seeds_selected_audio_source() {
 
 #[test]
 fn workspace_image_fixture_seeds_selected_image_source() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::WorkspaceImage));
 
@@ -198,7 +198,7 @@ fn workspace_image_fixture_seeds_selected_image_source() {
 
 #[test]
 fn workspace_large_queue_fixture_seeds_many_files_for_virtualization_checks() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::WorkspaceLargeQueue));
 
@@ -207,7 +207,7 @@ fn workspace_large_queue_fixture_seeds_many_files_for_virtualization_checks() {
 
 #[test]
 fn settings_source_fixture_opens_source_tab_with_ready_metadata() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsSource));
 
@@ -229,7 +229,7 @@ fn settings_source_fixture_opens_source_tab_with_ready_metadata() {
 
 #[test]
 fn settings_output_fixture_opens_output_tab_with_output_name() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsOutput));
 
@@ -244,7 +244,7 @@ fn settings_output_fixture_opens_output_tab_with_output_name() {
 
 #[test]
 fn settings_audio_fixture_opens_audio_tab_with_tracks_and_controls() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsAudio));
 
@@ -269,7 +269,7 @@ fn settings_audio_fixture_opens_audio_tab_with_tracks_and_controls() {
 
 #[test]
 fn settings_audio_filters_fixture_opens_audio_filters_tab_with_enabled_filters() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsAudioFilters));
 
@@ -294,7 +294,7 @@ fn settings_audio_filters_fixture_opens_audio_filters_tab_with_enabled_filters()
 
 #[test]
 fn settings_metadata_fixture_opens_metadata_tab_with_source_tags() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsMetadata));
 
@@ -309,7 +309,7 @@ fn settings_metadata_fixture_opens_metadata_tab_with_source_tags() {
 
 #[test]
 fn settings_video_fixture_opens_video_tab() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsVideo));
 
@@ -329,7 +329,7 @@ fn settings_video_fixture_opens_video_tab() {
 
 #[test]
 fn settings_video_filters_fixture_opens_video_filters_tab_with_enabled_filters() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsVideoFilters));
 
@@ -356,7 +356,7 @@ fn settings_video_filters_fixture_opens_video_filters_tab_with_enabled_filters()
 
 #[test]
 fn settings_images_fixture_opens_images_tab_for_image_source() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsImages));
 
@@ -375,7 +375,7 @@ fn settings_images_fixture_opens_images_tab_for_image_source() {
 
 #[test]
 fn settings_subtitles_fixture_opens_subtitles_tab_with_tracks() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsSubtitles));
 
@@ -394,7 +394,7 @@ fn settings_subtitles_fixture_opens_subtitles_tab_with_tracks() {
 
 #[test]
 fn settings_subtitles_popover_fixture_opens_font_color_picker() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsSubtitlesPopover));
 
@@ -413,7 +413,7 @@ fn settings_subtitles_popover_fixture_opens_font_color_picker() {
 
 #[test]
 fn settings_presets_fixture_opens_presets_tab_with_custom_draft() {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
 
     root.apply_visual_fixture(Some(VisualFixture::SettingsPresets));
 
@@ -442,7 +442,7 @@ fn anamorphic_fixtures_seed_real_pixels_and_an_explicit_file_scoped_static_frame
             crate::app::model::visual_fixture_from_env_value(Some(key)),
             Some(fixture)
         );
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(fixture));
         assert_eq!(
             root.preview_ui.static_fixture_file_id.as_deref(),
@@ -514,7 +514,7 @@ fn native_anamorphic_fixture_bounds_keep_crop_and_overlay_in_raster_coordinates(
             let (root, cx) = app.add_window_view(|_, cx| {
                 crate::app::init_app(cx, "Anamorphic preview test");
                 cx.set_reduce_motion(true);
-                let mut root = FrameRoot::new();
+                let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
                 root.apply_visual_fixture(Some(fixture));
                 root.appearance.ui_scale = scale;
                 root
@@ -574,7 +574,7 @@ fn preload_overlay_test_image(
 fn rounded_overlay_test_root(path: &std::path::Path) -> FrameRoot {
     use crate::preview_engine::{PreviewRenderPresentation, rendered_frame_from_bgra_payload};
     use frame_core::aspect::SampleAspectRatio;
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.apply_visual_fixture(Some(VisualFixture::PreviewAnamorphicOverlay));
     let mut metadata = root.selected_source_metadata().unwrap();
     metadata.width = Some(400);

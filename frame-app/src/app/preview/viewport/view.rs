@@ -26,6 +26,7 @@ use crate::app::preview::{
 };
 use crate::app::primitives::{color, icon_svg};
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::numeric::f64_to_f32;
 use crate::preview::{MetadataStatus as PreviewMetadataStatus, PreviewMediaKind};
 use crate::{assets, theme};
@@ -81,12 +82,12 @@ pub(in crate::app) fn preview_viewport(
         .track_focus(focuses.viewport)
         .tab_stop(pan_enabled || transport_enabled)
         .role(gpui::Role::Pane)
-        .aria_label("Preview canvas")
-        .aria_description(if transport_enabled {
-            "Space plays or pauses. Tab reveals playback and trim controls. Arrow keys pan the zoomed preview."
+        .aria_label(state.locale.text(Message::PreviewCanvas))
+        .aria_description(state.locale.text(if transport_enabled {
+            Message::PreviewCanvasPlaybackHint
         } else {
-            "Use arrow keys to pan the zoomed preview."
-        })
+            Message::PreviewCanvasPanHint
+        }))
         .focus_visible_style(move |style| {
             focus_ring_above_content(focus_visible_ring(style, palette))
         })
@@ -97,7 +98,13 @@ pub(in crate::app) fn preview_viewport(
             }
         }))
         .map(|viewport| {
-            preview_viewport_keyboard(viewport, focuses.viewport, pan_enabled, transport_enabled, cx)
+            preview_viewport_keyboard(
+                viewport,
+                focuses.viewport,
+                pan_enabled,
+                transport_enabled,
+                cx,
+            )
         })
         .child(preview_viewport_content(state, cx))
         // Fixed to the viewport, above media/crop layers and below floating controls.
@@ -130,7 +137,13 @@ pub(in crate::app) fn preview_viewport(
     if (!visual_controls_visible || compact_trim)
         && let Some(focus) = source_frame_export
     {
-        viewport = viewport.child(source_frame_only_toolbar(focus, palette, window, cx));
+        viewport = viewport.child(source_frame_only_toolbar(
+            state.locale,
+            focus,
+            palette,
+            window,
+            cx,
+        ));
     }
 
     if let Some(transport) = crate::app::preview::preview_transport(
@@ -307,20 +320,22 @@ pub(in crate::app) fn preview_viewport_content(
 
     if state.selected_file_name.is_none() {
         return content
-            .child(theme::ui_text("Drop files or use Add Source"))
+            .child(theme::ui_text(&state.locale.text(Message::QueueEmpty)))
             .into_any_element();
     }
 
     let content = match state.metadata_status {
         PreviewMetadataStatus::Idle | PreviewMetadataStatus::Loading => {
-            content.child(theme::ui_text("Analyzing source..."))
+            content.child(theme::ui_text(&state.locale.text(Message::SourceAnalyzing)))
         }
         PreviewMetadataStatus::Error => {
             let mut error = content
                 .role(gpui::Role::Alert)
-                .aria_label("Preview unavailable")
+                .aria_label(state.locale.text(Message::PreviewUnavailable))
                 .text_color(color(palette.danger))
-                .child(theme::ui_text("Preview unavailable"));
+                .child(theme::ui_text(
+                    &state.locale.text(Message::PreviewUnavailable),
+                ));
             if let Some(message) = state.metadata_error.as_deref() {
                 error = error.child(
                     div()
@@ -336,9 +351,11 @@ pub(in crate::app) fn preview_viewport_content(
             if let Some(message) = state.runtime_error.as_deref() {
                 return content
                     .role(gpui::Role::Alert)
-                    .aria_label("Preview unavailable")
+                    .aria_label(state.locale.text(Message::PreviewUnavailable))
                     .text_color(color(palette.danger))
-                    .child(theme::ui_text("Preview unavailable"))
+                    .child(theme::ui_text(
+                        &state.locale.text(Message::PreviewUnavailable),
+                    ))
                     .child(
                         div()
                             .max_w(theme::ui_rem(320.0))
@@ -355,7 +372,9 @@ pub(in crate::app) fn preview_viewport_content(
 
             if state.availability.media_kind == PreviewMediaKind::Unknown {
                 return content
-                    .child(theme::ui_text("Preview unavailable"))
+                    .child(theme::ui_text(
+                        &state.locale.text(Message::PreviewUnavailable),
+                    ))
                     .into_any_element();
             }
 

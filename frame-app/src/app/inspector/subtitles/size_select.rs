@@ -5,20 +5,23 @@ use crate::app::inspector::subtitles::popover::subtitle_popover_progress;
 use crate::app::inspector::subtitles::view::SettingsSubtitleFontSizeSelectState;
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{apply_subtitle_font_size, subtitle_font_size_options};
 use gpui::{Context, ParentElement, Window};
 
 pub(super) fn settings_subtitle_font_size_select(
+    locale: Locale,
     state: SettingsSubtitleFontSizeSelectState<'_>,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let default = locale.text(Message::AudioDefaultTrack);
     let display = state
         .config
         .subtitle_font_size
         .as_deref()
         .filter(|s| !s.is_empty())
-        .unwrap_or("Default");
+        .unwrap_or(&default);
     let options = subtitle_font_size_options(state.config, state.disabled);
     let count = options.len();
     let values: Vec<String> = options
@@ -46,14 +49,17 @@ pub(super) fn settings_subtitle_font_size_select(
     let open = state.active_popover == Some(popover);
     let progress = subtitle_popover_progress(popover, open, window, cx);
     frame_field()
-        .child(frame_label("Size", state.palette))
+        .child(frame_label(
+            locale.text(Message::SubtitleSize),
+            state.palette,
+        ))
         .child(frame_select_control(
             FrameSelectProps {
                 id: "settings-subtitle-font-size-select",
                 panel_id: "settings-subtitle-font-size-options",
                 list_id: "settings-subtitle-font-size-options-list",
                 scrollbar_id: "settings-subtitle-font-size-options-scrollbar",
-                label: "Subtitle font size",
+                label: &locale.text(Message::SubtitleFontSize),
                 display,
                 items,
                 enabled: !state.disabled,

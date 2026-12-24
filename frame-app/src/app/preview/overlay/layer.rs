@@ -7,6 +7,7 @@ use crate::app::preview::{
     preview_selection_line_color,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::{f64_to_f32, unit_f64_to_f32};
 use crate::preview::{
     MAX_OVERLAY_WIDTH, MIN_OVERLAY_WIDTH, OverlayDragHandle, OverlayDragPoint,
@@ -101,44 +102,51 @@ pub(in crate::app) fn preview_overlay_layer(
 
     if state.overlay.overlay_mode {
         let media = state.media;
-        layer = apply_accessible_button(layer, "Move overlay image", true, palette)
-            .aria_description(overlay_keyboard_description())
-            .on_key_down(
-                cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    let changed =
-                        match key {
-                            "enter" | "escape" => {
-                                let changed = root.set_selected_overlay_mode(false);
-                                root.focus_registered_control("preview-tool-overlay", window, cx);
-                                changed
-                            }
-                            "delete" | "backspace" => {
-                                let changed = root.remove_selected_overlay();
-                                root.focus_registered_control("preview-tool-overlay", window, cx);
-                                changed
-                            }
-                            "+" | "=" | "plus" => root
-                                .nudge_selected_overlay_size(OverlaySizeDirection::Increase, media),
-                            "-" | "minus" => root
-                                .nudge_selected_overlay_size(OverlaySizeDirection::Decrease, media),
-                            _ => root.adjust_preview_overlay_from_keyboard_with_step(
-                                OverlayDragHandle::Move,
-                                key,
-                                media,
-                                event.keystroke.modifiers.shift,
-                            ),
-                        };
-                    if changed {
-                        cx.notify();
+        layer = apply_accessible_button(
+            layer,
+            state.locale.text(Message::PreviewOverlayMove),
+            true,
+            palette,
+        )
+        .aria_description(state.locale.text(Message::PreviewOverlayKeyboard))
+        .on_key_down(
+            cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                let changed = match key {
+                    "enter" | "escape" => {
+                        let changed = root.set_selected_overlay_mode(false);
+                        root.focus_registered_control("preview-tool-overlay", window, cx);
+                        changed
                     }
-                    if overlay_keyboard_key_is_handled(key) {
-                        cx.stop_propagation();
+                    "delete" | "backspace" => {
+                        let changed = root.remove_selected_overlay();
+                        root.focus_registered_control("preview-tool-overlay", window, cx);
+                        changed
                     }
-                }),
-            );
+                    "+" | "=" | "plus" => {
+                        root.nudge_selected_overlay_size(OverlaySizeDirection::Increase, media)
+                    }
+                    "-" | "minus" => {
+                        root.nudge_selected_overlay_size(OverlaySizeDirection::Decrease, media)
+                    }
+                    _ => root.adjust_preview_overlay_from_keyboard_with_step(
+                        OverlayDragHandle::Move,
+                        key,
+                        media,
+                        event.keystroke.modifiers.shift,
+                    ),
+                };
+                if changed {
+                    cx.notify();
+                }
+                if overlay_keyboard_key_is_handled(key) {
+                    cx.stop_propagation();
+                }
+            }),
+        );
         layer = layer
             .child(preview_overlay_handle(
+                state.locale,
                 OverlayDragHandle::NorthWest,
                 0.0,
                 0.0,
@@ -150,6 +158,7 @@ pub(in crate::app) fn preview_overlay_layer(
                 cx,
             ))
             .child(preview_overlay_handle(
+                state.locale,
                 OverlayDragHandle::NorthEast,
                 1.0,
                 0.0,
@@ -161,6 +170,7 @@ pub(in crate::app) fn preview_overlay_layer(
                 cx,
             ))
             .child(preview_overlay_handle(
+                state.locale,
                 OverlayDragHandle::SouthEast,
                 1.0,
                 1.0,
@@ -172,6 +182,7 @@ pub(in crate::app) fn preview_overlay_layer(
                 cx,
             ))
             .child(preview_overlay_handle(
+                state.locale,
                 OverlayDragHandle::SouthWest,
                 0.0,
                 1.0,
@@ -231,6 +242,7 @@ pub(super) fn preview_overlay_height_ratio(state: &PreviewShellState) -> f64 {
     reason = "Overlay handles require explicit geometry, media state, palette, and root context."
 )]
 pub(super) fn preview_overlay_handle(
+    locale: Locale,
     handle: OverlayDragHandle,
     x: f32,
     y: f32,
@@ -264,43 +276,48 @@ pub(super) fn preview_overlay_handle(
         |_drag, _position, _window, cx| cx.new(|_| PreviewTimelineDragPreview),
     );
 
-    let handle_element =
-        apply_accessible_button(handle_element, overlay_handle_label(handle), true, palette)
-            .aria_description(overlay_keyboard_description())
-            .on_key_down(
-                cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    let changed =
-                        match key {
-                            "enter" | "escape" => {
-                                let changed = root.set_selected_overlay_mode(false);
-                                root.focus_registered_control("preview-tool-overlay", window, cx);
-                                changed
-                            }
-                            "delete" | "backspace" => {
-                                let changed = root.remove_selected_overlay();
-                                root.focus_registered_control("preview-tool-overlay", window, cx);
-                                changed
-                            }
-                            "+" | "=" | "plus" => root
-                                .nudge_selected_overlay_size(OverlaySizeDirection::Increase, media),
-                            "-" | "minus" => root
-                                .nudge_selected_overlay_size(OverlaySizeDirection::Decrease, media),
-                            _ => root.adjust_preview_overlay_from_keyboard_with_step(
-                                handle,
-                                key,
-                                media,
-                                event.keystroke.modifiers.shift,
-                            ),
-                        };
-                    if changed {
-                        cx.notify();
-                    }
-                    if overlay_keyboard_key_is_handled(key) {
-                        cx.stop_propagation();
-                    }
-                }),
-            );
+    let handle_element = apply_accessible_button(
+        handle_element,
+        locale.text(overlay_handle_message(handle)),
+        true,
+        palette,
+    )
+    .aria_description(locale.text(Message::PreviewOverlayKeyboard))
+    .on_key_down(
+        cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
+            let key = event.keystroke.key.as_str();
+            let changed = match key {
+                "enter" | "escape" => {
+                    let changed = root.set_selected_overlay_mode(false);
+                    root.focus_registered_control("preview-tool-overlay", window, cx);
+                    changed
+                }
+                "delete" | "backspace" => {
+                    let changed = root.remove_selected_overlay();
+                    root.focus_registered_control("preview-tool-overlay", window, cx);
+                    changed
+                }
+                "+" | "=" | "plus" => {
+                    root.nudge_selected_overlay_size(OverlaySizeDirection::Increase, media)
+                }
+                "-" | "minus" => {
+                    root.nudge_selected_overlay_size(OverlaySizeDirection::Decrease, media)
+                }
+                _ => root.adjust_preview_overlay_from_keyboard_with_step(
+                    handle,
+                    key,
+                    media,
+                    event.keystroke.modifiers.shift,
+                ),
+            };
+            if changed {
+                cx.notify();
+            }
+            if overlay_keyboard_key_is_handled(key) {
+                cx.stop_propagation();
+            }
+        }),
+    );
     frame_handle_hit_region(x, y, 1.0, 1.0, handle_element)
 }
 
@@ -325,13 +342,13 @@ pub(super) const fn overlay_handle_id(handle: OverlayDragHandle) -> &'static str
     }
 }
 
-pub(super) const fn overlay_handle_label(handle: OverlayDragHandle) -> &'static str {
+pub(super) const fn overlay_handle_message(handle: OverlayDragHandle) -> Message {
     match handle {
-        OverlayDragHandle::Move => "Move overlay image",
-        OverlayDragHandle::NorthWest => "Resize overlay top left corner",
-        OverlayDragHandle::NorthEast => "Resize overlay top right corner",
-        OverlayDragHandle::SouthEast => "Resize overlay bottom right corner",
-        OverlayDragHandle::SouthWest => "Resize overlay bottom left corner",
+        OverlayDragHandle::Move => Message::PreviewOverlayMove,
+        OverlayDragHandle::NorthWest => Message::PreviewOverlayTopLeft,
+        OverlayDragHandle::NorthEast => Message::PreviewOverlayTopRight,
+        OverlayDragHandle::SouthEast => Message::PreviewOverlayBottomRight,
+        OverlayDragHandle::SouthWest => Message::PreviewOverlayBottomLeft,
     }
 }
 
@@ -352,8 +369,4 @@ pub(super) fn overlay_keyboard_key_is_handled(key: &str) -> bool {
             | "-"
             | "minus"
     )
-}
-
-pub(super) const fn overlay_keyboard_description() -> &'static str {
-    "Use arrow keys to move or resize the overlay. Hold Shift for a larger step. Press plus or minus to resize, Enter or Escape to finish, or Delete to remove."
 }

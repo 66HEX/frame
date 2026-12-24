@@ -1,6 +1,7 @@
 use crate::app::root::FrameRoot;
 use crate::conversion_runner::ConversionProcessController;
 use crate::frame_export::{SourceFrameExportOutcome, SourceFrameExportRequest};
+use crate::i18n::Message;
 use crate::preview_engine::{PreviewSessionSnapshot, PreviewSessionStatus};
 use crate::settings::SourceKind;
 use frame_core::error::ConversionError;
@@ -256,7 +257,12 @@ impl FrameRoot {
             running: self.source_frame_export_running(),
             result_name: self.preview_ui.source_export.result.as_ref().map(|result| {
                 result.path.file_name().map_or_else(
-                    || "Source frame".into(),
+                    || {
+                        self.appearance
+                            .language
+                            .locale()
+                            .text(Message::ExportSource)
+                    },
                     |name| name.to_string_lossy().into_owned(),
                 )
             }),
@@ -373,6 +379,7 @@ impl FrameRoot {
             return;
         };
         let path = &result.path;
+        let locale = self.appearance.language.locale();
         let (title, detail) = match std::fs::metadata(path) {
             Ok(metadata) if metadata.is_file() => {
                 #[cfg(test)]
@@ -386,32 +393,34 @@ impl FrameRoot {
                 return;
             }
             Ok(_) => (
-                "Source frame is not a file",
-                format!(
-                    "The saved source frame path is no longer a file:\n{}\nExport the source frame again to create a new result.",
-                    path.display()
-                ),
+                Message::ExportNotFile,
+                locale.text(Message::ExportNotFileDetail {
+                    path: path.display().to_string(),
+                }),
             ),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
-                "Source frame not found",
-                format!(
-                    "The source frame may have been moved or deleted:\n{}\nExport the source frame again to create a new result.",
-                    path.display()
-                ),
+                Message::ExportNotFound,
+                locale.text(Message::ExportNotFoundDetail {
+                    path: path.display().to_string(),
+                }),
             ),
             Err(error) => (
-                "Unable to access source frame",
+                Message::ExportAccessFailed,
                 format!(
-                    "Unable to access {}: {error}\nCheck that the drive is available and you have permission to open the file.",
-                    path.display()
+                    "{}\n{}",
+                    locale.text(Message::ResultAccessHint {
+                        path: path.display().to_string(),
+                        error: error.to_string()
+                    }),
+                    locale.text(Message::ResultCheck)
                 ),
             ),
         };
         let response = window.prompt(
             gpui::PromptLevel::Warning,
-            title,
+            &locale.text(title),
             Some(&detail),
-            &[gpui::PromptButton::cancel("Cancel")],
+            &[gpui::PromptButton::cancel(locale.text(Message::Cancel))],
             cx,
         );
         cx.spawn(async move |_, _| {

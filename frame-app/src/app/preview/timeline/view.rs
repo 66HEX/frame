@@ -2,6 +2,7 @@ use crate::app::preview::panel::PreviewShellState;
 use crate::app::preview::toolbar::preview_tool_button;
 use crate::app::root::FrameRoot;
 use crate::assets;
+use crate::i18n::Message;
 use crate::preview::{PreviewMediaKind, format_time};
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, IntoElement, Window};
@@ -52,9 +53,9 @@ pub(in crate::app) fn preview_play_button(
         "preview-playback-toggle",
         icon,
         if state.playback.is_playing() {
-            "Pause preview"
+            state.locale.text(Message::PreviewPause)
         } else {
-            "Play preview"
+            state.locale.text(Message::PreviewPlay)
         },
         None,
         enabled,

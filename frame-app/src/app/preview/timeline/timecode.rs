@@ -1,4 +1,4 @@
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::layout::SETTINGS_CONTROL_HEIGHT;
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
@@ -7,7 +7,8 @@ use gpui::prelude::*;
 use gpui::{Context, FocusHandle, Window, div};
 
 pub(in crate::app) struct PreviewTimecodeFieldSpec<'a> {
-    pub(super) label: &'static str,
+    pub(super) label: String,
+    pub(super) a11y_label: String,
     pub(super) value: String,
     pub(super) enabled: bool,
     pub(super) kind: Option<FrameTextInputKind>,
@@ -22,6 +23,7 @@ pub(in crate::app) fn preview_timecode_field(
 ) -> gpui::Div {
     let PreviewTimecodeFieldSpec {
         label,
+        a11y_label,
         value,
         enabled,
         kind,
@@ -33,7 +35,7 @@ pub(in crate::app) fn preview_timecode_field(
             FrameTextInputKind::PreviewEndTime => "preview-end-time",
             _ => "preview-timecode",
         };
-        frame_text_input(
+        frame_text_input_with_label(
             FrameTextInputSpec {
                 id,
                 value: &value,
@@ -43,6 +45,7 @@ pub(in crate::app) fn preview_timecode_field(
                 focus: enabled.then_some(focus),
                 kind,
             },
+            &a11y_label,
             palette,
             window,
             cx,

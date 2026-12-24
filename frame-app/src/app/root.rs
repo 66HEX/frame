@@ -89,6 +89,15 @@ impl FrameRoot {
         Self::new_inner(None, AppSettings::default(), AppNotifier::disabled())
     }
 
+    /// Construct an in-memory visual fixture with an explicit locale, never loading user settings.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn new_snapshot(locale: crate::appearance::Locale) -> Self {
+        let mut settings = AppSettings::default();
+        settings.appearance.language = crate::appearance::Language::Fixed(locale);
+        Self::new_inner(None, settings, AppNotifier::disabled())
+    }
+
     #[must_use]
     pub fn new_with_platform_persistence() -> Self {
         let notifier = AppNotifier::system();

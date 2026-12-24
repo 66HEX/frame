@@ -2,13 +2,14 @@ use crate::app::components::frame_checkbox_row;
 use crate::app::components::{
     FrameOption, frame_field, frame_option_field, frame_select_field, frame_text_button,
 };
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::panel::settings_field;
 use crate::app::inspector::shared::settings_field_label;
 use crate::app::inspector::video::quality::{SettingsVideoRangeTarget, settings_video_range_field};
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
 use crate::capabilities::{HardwareCapabilities, HardwareEncoder};
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, apply_hw_decode, apply_nvenc_spatial_aq, apply_nvenc_temporal_aq,
     apply_pixel_format, apply_video_bitrate_mode, apply_video_encoder_choice, apply_video_preset,
@@ -25,6 +26,7 @@ use gpui::{ClickEvent, Context, FocusHandle, Window, div};
     reason = "The encoder section renders configuration, compiled/runtime availability and the shared GPUI context together."
 )]
 pub(super) fn settings_video_encoder_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     available_encoders: &AvailableEncoders,
@@ -52,9 +54,9 @@ pub(super) fn settings_video_encoder_section(
             option.disabled_reason.map(compact_encoder_reason)
         };
         let caption = if videotoolbox {
-            reason.unwrap_or("").to_string()
+            localize_video_option(locale, reason.unwrap_or(""))
         } else {
-            reason.unwrap_or(option.label).to_string()
+            localize_video_option(locale, reason.unwrap_or(option.label))
         };
         list.push(FrameOption::with_caption(
             format!(
@@ -62,9 +64,13 @@ pub(super) fn settings_video_encoder_section(
                 if fallback { "-software-fallback" } else { "" }
             ),
             if fallback {
-                format!("{codec} (software fallback)")
+                locale.text(Message::VideoEncoderFallback {
+                    codec: codec.to_owned(),
+                })
             } else if videotoolbox {
-                format!("{codec} (hardware only)")
+                locale.text(Message::VideoEncoderHardware {
+                    codec: codec.to_owned(),
+                })
             } else {
                 codec.to_string()
             },
@@ -86,7 +92,7 @@ pub(super) fn settings_video_encoder_section(
     }
     let list = frame_select_field(
         "video-encoder-select",
-        "Video encoder",
+        locale.text(Message::VideoEncoder),
         list,
         palette,
         window,
@@ -96,11 +102,11 @@ pub(super) fn settings_video_encoder_section(
     let rescan_enabled = !settings_disabled && !capabilities_loading;
     let rescan = frame_text_button(
         "video-encoder-rescan",
-        if capabilities_loading {
-            "Checking…"
+        locale.text(if capabilities_loading {
+            Message::VideoChecking
         } else {
-            "Check again"
-        },
+            Message::VideoCheckAgain
+        }),
         ButtonVariant::Ghost,
         false,
         rescan_enabled,
@@ -123,7 +129,10 @@ pub(super) fn settings_video_encoder_section(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(settings_field_label("Video encoder", palette))
+                .child(settings_field_label(
+                    &locale.text(Message::VideoEncoder),
+                    palette,
+                ))
                 .child(rescan),
         )
         .child(list)
@@ -145,6 +154,7 @@ fn compact_encoder_reason(reason: &'static str) -> &'static str {
 }
 
 pub(super) fn settings_video_pixel_format_section(
+    locale: Locale,
     config: &ConversionConfig,
     hardware: &HardwareCapabilities,
     settings_disabled: bool,
@@ -166,8 +176,11 @@ pub(super) fn settings_video_pixel_format_section(
         let enabled = !settings_disabled && !option.is_disabled && profile_reason.is_none();
         list.push(FrameOption::with_caption(
             format!("video-pixel-format-{pixel_format}"),
-            option.label,
-            profile_reason.unwrap_or(option.caption),
+            localize_video_option(locale, option.label),
+            localize_video_option(
+                locale,
+                compact_encoder_reason(profile_reason.unwrap_or(option.caption)),
+            ),
             option.is_selected,
             enabled,
             move |root, _window, cx| {
@@ -183,17 +196,18 @@ pub(super) fn settings_video_pixel_format_section(
     }
     let list = frame_option_field(
         "video-pixel-format-select",
-        "Pixel format",
+        locale.text(Message::VideoPixelFormat),
         list,
         palette,
         window,
         cx,
     );
 
-    settings_field("Pixel format", palette).child(list)
+    settings_field(&locale.text(Message::VideoPixelFormat), palette).child(list)
 }
 
 pub(super) fn settings_video_preset_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -206,8 +220,8 @@ pub(super) fn settings_video_preset_section(
         let enabled = !option.is_disabled;
         list.push(FrameOption::with_caption(
             format!("video-preset-{preset}"),
-            option.label,
-            option.caption,
+            localize_video_option(locale, option.label),
+            localize_video_option(locale, option.caption),
             option.is_selected,
             enabled,
             move |root, _window, cx| {
@@ -223,7 +237,7 @@ pub(super) fn settings_video_preset_section(
     }
     let list = frame_option_field(
         "video-preset-select",
-        "Encoding speed",
+        locale.text(Message::VideoEncodingSpeed),
         list,
         palette,
         window,
@@ -231,17 +245,22 @@ pub(super) fn settings_video_preset_section(
     );
 
     settings_field(
-        if config.video_codec == "libsvtav1" {
-            "AV1 preset"
+        &locale.text(if config.video_codec == "libsvtav1" {
+            Message::VideoAv1Preset
         } else {
-            "Encoding speed"
-        },
+            Message::VideoEncodingSpeed
+        }),
         palette,
     )
     .child(list)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "The quality controls preserve the existing field order and conditional rendering."
+)]
 pub(super) fn settings_video_quality_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     video_bitrate_focus: Option<&FocusHandle>,
@@ -249,9 +268,10 @@ pub(super) fn settings_video_quality_section(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    let mut section = settings_field("Quality control", palette);
+    let mut section = settings_field(&locale.text(Message::VideoQualityControl), palette);
     if !frame_core::codec::requires_video_bitrate(&config.video_codec) {
         section = section.child(settings_video_bitrate_mode_grid(
+            locale,
             config,
             settings_disabled,
             palette,
@@ -265,11 +285,12 @@ pub(super) fn settings_video_quality_section(
     {
         let is_hardware = is_hardware_video_codec(&config.video_codec);
         section = section.child(settings_video_range_field(
-            if is_hardware {
-                "Encoding quality"
+            locale,
+            &locale.text(if is_hardware {
+                Message::VideoEncodingQuality
             } else {
-                "Quality factor"
-            },
+                Message::VideoQualityFactor
+            }),
             if is_hardware {
                 format!("Q {}", config.quality)
             } else {
@@ -282,16 +303,16 @@ pub(super) fn settings_video_quality_section(
             },
             u32::from(is_hardware),
             if is_hardware { 100 } else { 51 },
-            if is_hardware {
-                "Low quality"
+            &locale.text(if is_hardware {
+                Message::VideoLowQuality
             } else {
-                "Best quality"
-            },
-            if is_hardware {
-                "Best quality"
+                Message::VideoBestQuality
+            }),
+            &locale.text(if is_hardware {
+                Message::VideoBestQuality
             } else {
-                "Smallest"
-            },
+                Message::VideoSmallest
+            }),
             if is_hardware {
                 SettingsVideoRangeTarget::Quality
             } else {
@@ -309,8 +330,11 @@ pub(super) fn settings_video_quality_section(
                 .flex_col()
                 .gap_2()
                 .pt(theme::ui_rem(4.0))
-                .child(settings_field_label("Target bitrate (kbps)", palette))
-                .child(frame_text_input(
+                .child(settings_field_label(
+                    &locale.text(Message::VideoTargetBitrate),
+                    palette,
+                ))
+                .child(frame_text_input_with_label(
                     FrameTextInputSpec {
                         id: "settings-video-bitrate-field",
                         value: &config.video_bitrate,
@@ -319,6 +343,7 @@ pub(super) fn settings_video_quality_section(
                         focus: video_bitrate_focus,
                         kind: FrameTextInputKind::VideoBitrate,
                     },
+                    &locale.text(Message::VideoBitrateA11y),
                     palette,
                     window,
                     cx,
@@ -329,8 +354,8 @@ pub(super) fn settings_video_quality_section(
     if config.video_two_pass_available() {
         section = section.child(settings_video_checkbox_row(
             "video-two-pass",
-            "Two-pass encoding",
-            "Analyze the video first to distribute the target bitrate across scenes.",
+            &locale.text(Message::VideoTwoPass),
+            &locale.text(Message::VideoTwoPassHint),
             config.video_two_pass,
             settings_disabled,
             palette,
@@ -351,6 +376,7 @@ pub(super) fn settings_video_quality_section(
 }
 
 pub(super) fn settings_video_bitrate_mode_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -358,10 +384,13 @@ pub(super) fn settings_video_bitrate_mode_grid(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let mut grid = Vec::new();
-    for (mode, label) in [("crf", "Constant Quality"), ("bitrate", "Target Bitrate")] {
+    for (mode, label) in [
+        ("crf", Message::VideoConstantQuality),
+        ("bitrate", Message::VideoTargetBitrateChoice),
+    ] {
         grid.push(FrameOption::new(
             format!("video-bitrate-mode-{mode}"),
-            label,
+            locale.text(label),
             config.video_bitrate_mode == mode,
             !disabled,
             move |root, _window, cx| {
@@ -377,7 +406,7 @@ pub(super) fn settings_video_bitrate_mode_grid(
     }
     frame_option_field(
         "video-bitrate-mode-select",
-        "Quality control",
+        locale.text(Message::VideoQualityControl),
         grid,
         palette,
         window,
@@ -386,17 +415,18 @@ pub(super) fn settings_video_bitrate_mode_grid(
 }
 
 pub(super) fn settings_video_nvenc_section(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("NVENC options", palette)
+    settings_field(&locale.text(Message::VideoNvencOptions), palette)
         .child(settings_video_checkbox_row(
             "video-nvenc-spatial-aq",
-            "Spatial AQ",
-            "Improves detail in scenes with high complexity",
+            &locale.text(Message::VideoSpatialAq),
+            &locale.text(Message::VideoSpatialHint),
             config.nvenc_spatial_aq,
             disabled,
             palette,
@@ -415,8 +445,8 @@ pub(super) fn settings_video_nvenc_section(
         ))
         .child(settings_video_checkbox_row(
             "video-nvenc-temporal-aq",
-            "Temporal AQ",
-            "Stabilizes quality between frames",
+            &locale.text(Message::VideoTemporalAq),
+            &locale.text(Message::VideoTemporalHint),
             config.nvenc_temporal_aq,
             disabled,
             palette,
@@ -436,59 +466,66 @@ pub(super) fn settings_video_nvenc_section(
 }
 
 pub(super) fn settings_video_videotoolbox_section(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("VideoToolbox options", palette).child(settings_video_checkbox_row(
-        "video-videotoolbox-allow-sw",
-        "Allow software fallback",
-        "Drop back to CPU encoding if hardware fails",
-        config.videotoolbox_allow_sw,
-        disabled,
-        palette,
-        window,
-        cx,
-        move |root, _event, _window, cx| {
-            if disabled {
-                return;
-            }
-            if root.update_selected_config(|config| {
-                apply_videotoolbox_allow_sw(config, !config.videotoolbox_allow_sw)
-            }) {
-                cx.notify();
-            }
-        },
-    ))
+    settings_field(&locale.text(Message::VideoToolboxOptions), palette).child(
+        settings_video_checkbox_row(
+            "video-videotoolbox-allow-sw",
+            &locale.text(Message::VideoSoftwareFallback),
+            &locale.text(Message::VideoSoftwareFallbackHint),
+            config.videotoolbox_allow_sw,
+            disabled,
+            palette,
+            window,
+            cx,
+            move |root, _event, _window, cx| {
+                if disabled {
+                    return;
+                }
+                if root.update_selected_config(|config| {
+                    apply_videotoolbox_allow_sw(config, !config.videotoolbox_allow_sw)
+                }) {
+                    cx.notify();
+                }
+            },
+        ),
+    )
 }
 
 pub(super) fn settings_video_hw_section(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("Hardware acceleration", palette).child(settings_video_checkbox_row(
-        "video-hw-decode",
-        "Hardware decoding",
-        "Use GPU for decoding input video (faster)",
-        config.hw_decode,
-        disabled,
-        palette,
-        window,
-        cx,
-        move |root, _event, _window, cx| {
-            if disabled {
-                return;
-            }
-            if root.update_selected_config(|config| apply_hw_decode(config, !config.hw_decode)) {
-                cx.notify();
-            }
-        },
-    ))
+    settings_field(&locale.text(Message::VideoHardwareAcceleration), palette).child(
+        settings_video_checkbox_row(
+            "video-hw-decode",
+            &locale.text(Message::VideoHardwareDecode),
+            &locale.text(Message::VideoHardwareDecodeHint),
+            config.hw_decode,
+            disabled,
+            palette,
+            window,
+            cx,
+            move |root, _event, _window, cx| {
+                if disabled {
+                    return;
+                }
+                if root.update_selected_config(|config| apply_hw_decode(config, !config.hw_decode))
+                {
+                    cx.notify();
+                }
+            },
+        ),
+    )
 }
 
 #[expect(
@@ -497,8 +534,8 @@ pub(super) fn settings_video_hw_section(
 )]
 pub(super) fn settings_video_checkbox_row(
     id: &'static str,
-    label: &'static str,
-    hint: &'static str,
+    label: &str,
+    hint: &str,
     checked: bool,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -511,38 +548,109 @@ pub(super) fn settings_video_checkbox_row(
     )
 }
 
-pub(super) fn resolution_label(resolution: &str) -> &'static str {
+pub(super) fn resolution_label(locale: Locale, resolution: &str) -> String {
     match resolution {
-        "custom" => "Custom",
+        "custom" => return locale.text(Message::VideoCustom),
         "1080p" => "1080p",
         "720p" => "720p",
         "480p" => "480p",
-        _ => "Original",
+        _ => return locale.text(Message::VideoOriginal),
     }
+    .to_owned()
 }
 
-pub(super) fn scaling_algorithm_label(algorithm: &str) -> &'static str {
+pub(super) fn scaling_algorithm_label(locale: Locale, algorithm: &str) -> String {
     match algorithm {
         "lanczos" => "Lanczos",
-        "bilinear" => "Bilinear",
-        "nearest" => "Nearest",
-        _ => "Bicubic",
+        "bilinear" => return locale.text(Message::VideoBilinear),
+        "nearest" => return locale.text(Message::VideoNearest),
+        _ => return locale.text(Message::VideoBicubic),
     }
+    .to_owned()
 }
 
-pub(super) fn fps_label(fps: &str) -> String {
+pub(super) fn fps_label(locale: Locale, fps: &str) -> String {
     if fps == "original" {
-        "Same as source".to_string()
+        locale.text(Message::VideoSameSource)
     } else {
         format!("{fps} fps")
     }
 }
 
-pub(super) fn gif_dither_label(dither: &str) -> &'static str {
+pub(super) fn gif_dither_label(locale: Locale, dither: &str) -> String {
     match dither {
         "floyd_steinberg" => "Floyd-Steinberg",
         "bayer" => "Bayer",
-        "none" => "None",
+        "none" => return locale.text(Message::VideoDitherNone),
         _ => "Sierra2_4a",
     }
+    .to_owned()
+}
+
+// The domain model retains its original labels and technical identifiers.
+pub(in crate::app::inspector) fn localize_video_option(locale: Locale, text: &str) -> String {
+    if let Some(index) = text
+        .strip_prefix("Preset ")
+        .filter(|s| s.parse::<u32>().is_ok())
+    {
+        return locale.text(Message::VideoPresetIndex {
+            index: index.to_owned(),
+        });
+    }
+    if let Some(index) = text
+        .strip_prefix("Speed ")
+        .filter(|s| s.parse::<u32>().is_ok())
+    {
+        return locale.text(Message::VideoSpeedIndex {
+            index: index.to_owned(),
+        });
+    }
+    locale.text(match text {
+        "Checking…" => Message::VideoChecking,
+        "Check again" => Message::VideoCheckAgain,
+        "Not checked" => Message::VideoNotChecked,
+        "Could not start" => Message::VideoCouldNotStart,
+        "Check timed out" => Message::VideoCheckTimedOut,
+        "Check cancelled" => Message::VideoCheckCancelled,
+        "Check could not start" => Message::VideoCheckStartFailed,
+        "Check incomplete" => Message::VideoCheckIncomplete,
+        "Previous check stopping" => Message::VideoPreviousStopping,
+        "Encoder list unavailable" => Message::VideoEncoderListUnavailable,
+        "Not included in FFmpeg" => Message::VideoNotIncluded,
+        "Auto" => Message::VideoAuto,
+        "Encoder default" => Message::VideoEncoderDefault,
+        "Incompatible codec" => Message::VideoIncompatibleCodec,
+        "Slowest encode, highest compression" => Message::VideoSlowest,
+        "Fastest encode, lowest compression" => Message::VideoFastest,
+        "Default encoding speed" => Message::VideoDefaultSpeed,
+        "Lower numbers favor compression; higher numbers favor speed" => Message::VideoSpeedRange,
+        "Balanced encoding speed" => Message::VideoBalancedSpeed,
+        "Incompatible preset" => Message::VideoIncompatiblePreset,
+        "Ultrafast" => Message::VideoUltrafast,
+        "Superfast" => Message::VideoSuperfast,
+        "Very Fast" => Message::VideoVeryFast,
+        "Faster" => Message::VideoFaster,
+        "Fast" => Message::VideoFast,
+        "Medium" => Message::VideoMedium,
+        "Slow" => Message::VideoSlow,
+        "Slower" => Message::VideoSlower,
+        "Very Slow" => Message::VideoVerySlow,
+        "Fastest encode, largest file" => Message::VideoFastestLargest,
+        "Very fast encode" => Message::VideoVeryFastHint,
+        "Fast encode" => Message::VideoFastHint,
+        "Faster than default" => Message::VideoFasterHint,
+        "Fast with reasonable compression" => Message::VideoFastCompression,
+        "Smaller file, slower encode" => Message::VideoSlowSmaller,
+        "High compression" => Message::VideoHighCompression,
+        "Smallest file, slowest encode" => Message::VideoSmallestSlowest,
+        "Balanced default" => Message::VideoBalancedDefault,
+        "YUV 4:2:0 (8-bit)" => Message::VideoYuv420Eight,
+        "YUV 4:2:2 (8-bit)" => Message::VideoYuv422Eight,
+        "YUV 4:4:4 (8-bit)" => Message::VideoYuv444Eight,
+        "YUV 4:2:0 (10-bit)" => Message::VideoYuv420Ten,
+        "YUV 4:2:2 (10-bit)" => Message::VideoYuv422Ten,
+        "YUV 4:4:4 (10-bit)" => Message::VideoYuv444Ten,
+        "Incompatible container" => Message::OutputIncompatibleContainer,
+        other => return other.to_owned(),
+    })
 }

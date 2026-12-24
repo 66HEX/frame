@@ -5,20 +5,23 @@ use crate::app::inspector::subtitles::popover::subtitle_popover_progress;
 use crate::app::inspector::subtitles::view::SettingsSubtitleFontSelectState;
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{apply_subtitle_font_name, subtitle_font_options};
 use gpui::{Context, ParentElement, Window};
 
 pub(super) fn settings_subtitle_font_select(
+    locale: Locale,
     state: SettingsSubtitleFontSelectState<'_>,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let default = locale.text(Message::SubtitleDefaultFont);
     let display = state
         .config
         .subtitle_font_name
         .as_deref()
         .filter(|s| !s.is_empty())
-        .unwrap_or("Default (e.g. Arial)");
+        .unwrap_or(&default);
     let options = subtitle_font_options(state.config, state.subtitle_fonts, state.disabled);
     let count = options.len();
     let values: Vec<String> = options.iter().map(|option| option.name.clone()).collect();
@@ -43,14 +46,17 @@ pub(super) fn settings_subtitle_font_select(
     let open = state.active_popover == Some(popover);
     let progress = subtitle_popover_progress(popover, open, window, cx);
     frame_field()
-        .child(frame_label("Font", state.palette))
+        .child(frame_label(
+            locale.text(Message::SubtitleFont),
+            state.palette,
+        ))
         .child(frame_select_control(
             FrameSelectProps {
                 id: "settings-subtitle-font-select",
                 panel_id: "settings-subtitle-font-options",
                 list_id: "settings-subtitle-font-options-list",
                 scrollbar_id: "settings-subtitle-font-options-scrollbar",
-                label: "Subtitle font",
+                label: &locale.text(Message::SubtitleFontA11y),
                 display,
                 items,
                 enabled: !state.disabled,

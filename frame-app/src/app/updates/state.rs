@@ -42,7 +42,7 @@ pub(in crate::app) enum UpdateStatus {
     },
     ReadyToInstall(Box<UpdatePackage>),
     Installing,
-    Disabled(String),
+    Disabled(crate::i18n::Message),
     Error(String),
 }
 

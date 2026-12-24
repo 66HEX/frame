@@ -15,6 +15,7 @@ use crate::app::preview::timeline::view::{
 };
 use crate::app::primitives::{ButtonVariant, color, icon_svg};
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::preview::{PreviewMediaKind, format_time};
 use crate::{assets, theme};
 use gpui::prelude::*;
@@ -229,7 +230,7 @@ fn trim_trigger(
     let time = time.split('.').next().unwrap_or(&time).to_string();
     let button = frame_button_base(
         "preview-trim-trigger",
-        "Trim preview",
+        &state.locale.text(Message::PreviewTrim),
         ButtonVariant::Ghost,
         open,
         enabled,
@@ -251,10 +252,9 @@ fn trim_trigger(
     let panel = panel_focus.clone();
     FrameTooltip::new(
         "preview-trim-trigger",
-        format!(
-            "Trim and playback · Duration {}",
-            preview_timeline_labels(state).duration
-        ),
+        state.locale.text(Message::PreviewTrimDuration {
+            duration: preview_timeline_labels(state).duration,
+        }),
     )
     .for_control(
         button,
@@ -297,7 +297,7 @@ fn trim_panel(
         .debug_selector(|| "preview-trim-panel".to_owned())
         .on_prepaint(move |info, _, _| bounds.set(info.bounds))
         .role(Role::Group)
-        .aria_label("Trim preview")
+        .aria_label(state.locale.text(Message::PreviewTrim))
         .when(enabled, |panel| panel.track_focus(focus).tab_stop(false))
         .w_full()
         .max_w(theme::ui_rem(PREVIEW_TRIM_PANEL_WIDTH))
@@ -326,7 +326,8 @@ fn trim_panel(
                 .gap(theme::ui_rem(8.0))
                 .child(preview_timecode_field(
                     PreviewTimecodeFieldSpec {
-                        label: "Start",
+                        label: state.locale.text(Message::PreviewTrimStartLabel),
+                        a11y_label: state.locale.text(Message::PreviewStartTime),
                         value: inputs.start_value.to_string(),
                         enabled,
                         kind: Some(FrameTextInputKind::PreviewStartTime),
@@ -338,7 +339,8 @@ fn trim_panel(
                 ))
                 .child(preview_timecode_field(
                     PreviewTimecodeFieldSpec {
-                        label: "End",
+                        label: state.locale.text(Message::PreviewTrimEndLabel),
+                        a11y_label: state.locale.text(Message::PreviewEndTime),
                         value: inputs.end_value.to_string(),
                         enabled,
                         kind: Some(FrameTextInputKind::PreviewEndTime),

@@ -113,7 +113,7 @@ fn stale_native_gestures_cannot_resume_after_a_reconfigured_frame() {
             window.set_a11y_forced(true);
             crate::app::init_app(cx, "Preview gesture ownership test");
             cx.set_reduce_motion(true);
-            let mut root = FrameRoot::new();
+            let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
             root.apply_visual_fixture(Some(fixture));
             // This test uses actual session/completion ownership, never the
             // deterministic snapshot hook from those visual fixtures.

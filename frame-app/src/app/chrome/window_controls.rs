@@ -8,6 +8,7 @@ use crate::app::layout::{
 };
 use crate::app::primitives::{button_mouse_down, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::Styled;
 use gpui::{
@@ -25,6 +26,7 @@ pub(in crate::app) fn macos_native_window_controls_placeholder() -> gpui::Div {
 }
 
 pub(in crate::app) fn windows_window_controls(
+    locale: Locale,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -41,7 +43,7 @@ pub(in crate::app) fn windows_window_controls(
             titlebar_window_button(
                 "titlebar-windows-minimize",
                 assets::ICON_MINUS,
-                "Minimize window",
+                locale.text(Message::ChromeMinimize),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_WINDOWS_WINDOW_ICON_SIZE,
                     width: TITLEBAR_WINDOWS_WINDOW_BUTTON_WIDTH,
@@ -63,7 +65,7 @@ pub(in crate::app) fn windows_window_controls(
             titlebar_window_button(
                 "titlebar-windows-maximize",
                 assets::ICON_SQUARE,
-                "Maximize window",
+                locale.text(Message::ChromeMaximize),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_WINDOWS_WINDOW_MAX_ICON_SIZE,
                     width: TITLEBAR_WINDOWS_WINDOW_BUTTON_WIDTH,
@@ -85,7 +87,7 @@ pub(in crate::app) fn windows_window_controls(
             titlebar_window_button(
                 "titlebar-windows-close",
                 assets::ICON_CLOSE,
-                "Close window",
+                locale.text(Message::ChromeClose),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_WINDOWS_WINDOW_ICON_SIZE,
                     width: TITLEBAR_WINDOWS_WINDOW_BUTTON_WIDTH,
@@ -106,6 +108,7 @@ pub(in crate::app) fn windows_window_controls(
 }
 
 pub(in crate::app) fn linux_window_controls(
+    locale: Locale,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -124,7 +127,7 @@ pub(in crate::app) fn linux_window_controls(
             titlebar_window_button(
                 "titlebar-linux-minimize",
                 assets::ICON_MINUS,
-                "Minimize window",
+                locale.text(Message::ChromeMinimize),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_ACTION_ICON_SIZE,
                     width: TITLEBAR_LINUX_WINDOW_BUTTON_SIZE,
@@ -146,7 +149,7 @@ pub(in crate::app) fn linux_window_controls(
             titlebar_window_button(
                 "titlebar-linux-maximize",
                 assets::ICON_SQUARE,
-                "Maximize window",
+                locale.text(Message::ChromeMaximize),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_ACTION_ICON_SIZE,
                     width: TITLEBAR_LINUX_WINDOW_BUTTON_SIZE,
@@ -168,7 +171,7 @@ pub(in crate::app) fn linux_window_controls(
             titlebar_window_button(
                 "titlebar-linux-close",
                 assets::ICON_CLOSE,
-                "Close window",
+                locale.text(Message::ChromeClose),
                 TitlebarWindowButtonMetrics {
                     icon_size: TITLEBAR_ACTION_ICON_SIZE,
                     width: TITLEBAR_LINUX_WINDOW_BUTTON_SIZE,
@@ -203,7 +206,7 @@ pub(in crate::app) struct TitlebarWindowButtonMetrics {
 pub(in crate::app) fn titlebar_window_button(
     id: &'static str,
     icon: &'static str,
-    label: &'static str,
+    label: String,
     metrics: TitlebarWindowButtonMetrics,
     destructive: bool,
     palette: &'static theme::ThemePalette,

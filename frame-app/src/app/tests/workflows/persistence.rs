@@ -53,6 +53,7 @@ fn new_with_persistence_hydrates_appearance_before_rendering() {
             appearance: AppearanceSettings {
                 ui_scale: ScalePreset::Percent175,
                 color_theme: crate::appearance::ColorTheme::Light,
+                language: crate::appearance::Language::System,
             },
             ..AppSettings::default()
         })
@@ -65,6 +66,7 @@ fn new_with_persistence_hydrates_appearance_before_rendering() {
         AppearanceSettings {
             ui_scale: ScalePreset::Percent175,
             color_theme: crate::appearance::ColorTheme::Light,
+            language: crate::appearance::Language::System,
         }
     );
 }
@@ -106,8 +108,8 @@ fn output_directory_save_failure_opens_settings_with_recovery_message() {
     assert!(
         root.settings_ui
             .output_directory_error
-            .as_deref()
-            .is_some_and(|error| error.starts_with("Failed to save settings:"))
+            .as_ref()
+            .is_some_and(|error| matches!(error, crate::i18n::Message::SaveFailure { .. }))
     );
 }
 

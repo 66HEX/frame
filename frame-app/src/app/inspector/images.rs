@@ -10,6 +10,7 @@ use crate::app::inspector::shared::{
 use crate::app::inspector::{settings_video_resolution_section, settings_video_scaling_section};
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, apply_image_jpeg_huffman, apply_image_jpeg_quality,
     apply_image_png_compression, apply_image_png_prediction, apply_image_tiff_compression,
@@ -53,6 +54,7 @@ impl Render for SettingsImageRangeDragPreview {
     reason = "Image settings receive the crop editing lock alongside input focus and render context."
 )]
 pub(in crate::app) fn settings_images_tab(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     crop_editing: bool,
@@ -64,6 +66,7 @@ pub(in crate::app) fn settings_images_tab(
 ) -> gpui::Div {
     crate::app::components::frame_field_group()
         .child(settings_video_resolution_section(
+            locale,
             config,
             settings_disabled || crop_editing,
             video_width_focus,
@@ -75,6 +78,7 @@ pub(in crate::app) fn settings_images_tab(
         .child(
             crate::app::inspector::panel::settings_fields_grid()
                 .child(settings_video_scaling_section(
+                    locale,
                     config,
                     settings_disabled,
                     palette,
@@ -82,6 +86,7 @@ pub(in crate::app) fn settings_images_tab(
                     cx,
                 ))
                 .child(settings_images_pixel_format_section(
+                    locale,
                     config,
                     settings_disabled,
                     palette,
@@ -90,6 +95,7 @@ pub(in crate::app) fn settings_images_tab(
                 )),
         )
         .child(settings_images_encoding_section(
+            locale,
             config,
             settings_disabled,
             palette,
@@ -99,6 +105,7 @@ pub(in crate::app) fn settings_images_tab(
 }
 
 fn settings_images_pixel_format_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -111,8 +118,8 @@ fn settings_images_pixel_format_section(
         let enabled = !settings_disabled && !option.is_disabled;
         list.push(FrameOption::with_caption(
             format!("images-pixel-format-{pixel_format}"),
-            option.label,
-            option.caption,
+            localize_image_option(locale, option.label),
+            localize_image_option(locale, option.caption),
             option.is_selected,
             enabled,
             move |root, _window, cx| {
@@ -128,17 +135,18 @@ fn settings_images_pixel_format_section(
     }
     let list = frame_option_field(
         "images-pixel-format-select",
-        "Pixel format",
+        locale.text(Message::VideoPixelFormat),
         list,
         palette,
         window,
         cx,
     );
 
-    settings_field("Pixel format", palette).child(list)
+    settings_field(&locale.text(Message::VideoPixelFormat), palette).child(list)
 }
 
 fn settings_images_encoding_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -146,52 +154,65 @@ fn settings_images_encoding_section(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     match config.container.as_str() {
-        "jpg" => settings_image_jpeg_section(config, settings_disabled, palette, window, cx),
-        "webp" => settings_image_webp_section(config, settings_disabled, palette, window, cx),
-        "jxl" => settings_field("JPEG XL compression", palette).child(frame_boolean_field(
-            "image-jxl-mode",
-            "JPEG XL compression",
-            config.image_jxl_lossless,
-            !settings_disabled,
-            ["Lossy", "Lossless"],
-            |root, lossless, _window, cx| {
-                if root.update_selected_config(|config| {
-                    std::mem::replace(&mut config.image_jxl_lossless, lossless) != lossless
-                }) {
-                    cx.notify();
-                }
-            },
-            palette,
-            window,
-            cx,
-        )),
-        "png" => settings_image_png_section(config, settings_disabled, palette, window, cx),
-        "tiff" => settings_image_tiff_section(config, settings_disabled, palette, window, cx),
-        "bmp" => settings_field("BMP encoding", palette)
-            .child(settings_hint_text("BMP output is uncompressed.", palette)),
-        _ => settings_field("Image encoding", palette).child(settings_hint_text(
-            "Select an image format to tune encoding.",
-            palette,
-        )),
+        "jpg" => {
+            settings_image_jpeg_section(locale, config, settings_disabled, palette, window, cx)
+        }
+        "webp" => {
+            settings_image_webp_section(locale, config, settings_disabled, palette, window, cx)
+        }
+        "jxl" => settings_field(&locale.text(Message::ImageJxlCompression), palette).child(
+            frame_boolean_field(
+                "image-jxl-mode",
+                locale.text(Message::ImageJxlCompression),
+                config.image_jxl_lossless,
+                !settings_disabled,
+                [
+                    &locale.text(Message::ImageLossy),
+                    &locale.text(Message::ImageLossless),
+                ],
+                |root, lossless, _window, cx| {
+                    if root.update_selected_config(|config| {
+                        std::mem::replace(&mut config.image_jxl_lossless, lossless) != lossless
+                    }) {
+                        cx.notify();
+                    }
+                },
+                palette,
+                window,
+                cx,
+            ),
+        ),
+        "png" => settings_image_png_section(locale, config, settings_disabled, palette, window, cx),
+        "tiff" => {
+            settings_image_tiff_section(locale, config, settings_disabled, palette, window, cx)
+        }
+        "bmp" => settings_field(&locale.text(Message::ImageBmpEncoding), palette).child(
+            settings_hint_text(&locale.text(Message::ImageBmpUncompressed), palette),
+        ),
+        _ => settings_field(&locale.text(Message::ImageEncoding), palette).child(
+            settings_hint_text(&locale.text(Message::ImageSelectFormat), palette),
+        ),
     }
 }
 
 fn settings_image_jpeg_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("JPEG encoding", palette)
+    settings_field(&locale.text(Message::ImageJpegEncoding), palette)
         .child(settings_image_range_field(
-            "Quality",
+            locale,
+            &locale.text(Message::ImageQuality),
             format!("{}%", config.image_jpeg_quality),
             config.image_jpeg_quality,
             1,
             100,
-            "Smallest",
-            "Best quality",
+            &locale.text(Message::VideoSmallest),
+            &locale.text(Message::VideoBestQuality),
             SettingsImageRangeTarget::JpegQuality,
             settings_disabled,
             palette,
@@ -199,9 +220,10 @@ fn settings_image_jpeg_section(
             cx,
         ))
         .child(settings_image_option_list(
+            locale,
             image_jpeg_huffman_options(config, settings_disabled),
             "image-jpeg-huffman",
-            "JPEG Huffman coding",
+            &locale.text(Message::ImageJpegHuffman),
             palette,
             window,
             cx,
@@ -210,14 +232,16 @@ fn settings_image_jpeg_section(
 }
 
 fn settings_image_webp_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("WebP encoding", palette)
+    settings_field(&locale.text(Message::ImageWebpEncoding), palette)
         .child(settings_image_webp_mode_grid(
+            locale,
             config,
             settings_disabled,
             palette,
@@ -225,25 +249,26 @@ fn settings_image_webp_section(
             cx,
         ))
         .child(settings_image_range_field(
-            if config.image_webp_lossless {
-                "Effort"
+            locale,
+            &locale.text(if config.image_webp_lossless {
+                Message::ImageEffort
             } else {
-                "Quality"
-            },
+                Message::ImageQuality
+            }),
             format!("{}%", config.image_webp_quality),
             config.image_webp_quality,
             0,
             100,
-            if config.image_webp_lossless {
-                "Fastest"
+            &locale.text(if config.image_webp_lossless {
+                Message::ImageFastest
             } else {
-                "Smallest"
-            },
-            if config.image_webp_lossless {
-                "Smallest"
+                Message::VideoSmallest
+            }),
+            &locale.text(if config.image_webp_lossless {
+                Message::VideoSmallest
             } else {
-                "Best quality"
-            },
+                Message::VideoBestQuality
+            }),
             SettingsImageRangeTarget::WebpQuality,
             settings_disabled,
             palette,
@@ -251,13 +276,14 @@ fn settings_image_webp_section(
             cx,
         ))
         .child(settings_image_range_field(
-            "Compression effort",
+            locale,
+            &locale.text(Message::ImageCompressionEffort),
             config.image_webp_compression.to_string(),
             config.image_webp_compression,
             0,
             6,
-            "Fastest",
-            "Smallest",
+            &locale.text(Message::ImageFastest),
+            &locale.text(Message::VideoSmallest),
             SettingsImageRangeTarget::WebpCompression,
             settings_disabled,
             palette,
@@ -265,9 +291,10 @@ fn settings_image_webp_section(
             cx,
         ))
         .child(settings_image_option_list(
+            locale,
             image_webp_preset_options(config, settings_disabled),
             "image-webp-preset",
-            "WebP preset",
+            &locale.text(Message::ImageWebpPreset),
             palette,
             window,
             cx,
@@ -276,21 +303,23 @@ fn settings_image_webp_section(
 }
 
 fn settings_image_png_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("PNG compression", palette)
+    settings_field(&locale.text(Message::ImagePngCompression), palette)
         .child(settings_image_range_field(
-            "Compression level",
+            locale,
+            &locale.text(Message::ImageCompressionLevel),
             config.image_png_compression.to_string(),
             config.image_png_compression,
             0,
             9,
-            "Fastest",
-            "Smallest",
+            &locale.text(Message::ImageFastest),
+            &locale.text(Message::VideoSmallest),
             SettingsImageRangeTarget::PngCompression,
             settings_disabled,
             palette,
@@ -298,9 +327,10 @@ fn settings_image_png_section(
             cx,
         ))
         .child(settings_image_option_list(
+            locale,
             image_png_prediction_options(config, settings_disabled),
             "image-png-prediction",
-            "PNG prediction",
+            &locale.text(Message::ImagePngPrediction),
             palette,
             window,
             cx,
@@ -309,24 +339,29 @@ fn settings_image_png_section(
 }
 
 fn settings_image_tiff_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("TIFF compression", palette).child(settings_image_option_list(
-        image_tiff_compression_options(config, settings_disabled),
-        "image-tiff-compression",
-        "TIFF compression",
-        palette,
-        window,
-        cx,
-        apply_image_tiff_compression,
-    ))
+    settings_field(&locale.text(Message::ImageTiffCompression), palette).child(
+        settings_image_option_list(
+            locale,
+            image_tiff_compression_options(config, settings_disabled),
+            "image-tiff-compression",
+            &locale.text(Message::ImageTiffCompression),
+            palette,
+            window,
+            cx,
+            apply_image_tiff_compression,
+        ),
+    )
 }
 
 fn settings_image_webp_mode_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -337,7 +372,11 @@ fn settings_image_webp_mode_grid(
     for (lossless, label) in [(false, "Lossy"), (true, "Lossless")] {
         grid.push(FrameOption::new(
             format!("image-webp-mode-{label}"),
-            label,
+            locale.text(if lossless {
+                Message::ImageLossless
+            } else {
+                Message::ImageLossy
+            }),
             config.image_webp_lossless == lossless,
             !disabled,
             move |root, _window, cx| {
@@ -354,7 +393,7 @@ fn settings_image_webp_mode_grid(
     }
     frame_option_field(
         "image-webp-mode-select",
-        "WebP compression mode",
+        locale.text(Message::ImageWebpCompressionMode),
         grid,
         palette,
         window,
@@ -367,13 +406,14 @@ fn settings_image_webp_mode_grid(
     reason = "keeps slider construction close to the existing settings slider contract"
 )]
 fn settings_image_range_field(
-    label: &'static str,
+    locale: Locale,
+    label: &str,
     value_label: String,
     value: u32,
     min: u32,
     max: u32,
-    lower_label: &'static str,
-    upper_label: &'static str,
+    lower_label: &str,
+    upper_label: &str,
     target: SettingsImageRangeTarget,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -393,7 +433,7 @@ fn settings_image_range_field(
                 .child(settings_value_badge(value_label, palette)),
         )
         .child(settings_image_range_slider(
-            value, min, max, disabled, target, palette, window, cx,
+            locale, value, min, max, disabled, target, palette, window, cx,
         ))
         .child(
             div()
@@ -411,6 +451,7 @@ fn settings_image_range_field(
     reason = "Range controls require domain limits, target, state and rendering context."
 )]
 fn settings_image_range_slider(
+    locale: Locale,
     value: u32,
     min: u32,
     max: u32,
@@ -427,7 +468,7 @@ fn settings_image_range_slider(
 
     frame_slider(
         settings_image_range_slider_id(target),
-        settings_image_range_slider_label(target),
+        settings_image_range_slider_label(locale, target),
         fraction,
         disabled,
         palette,
@@ -543,12 +584,12 @@ const fn settings_image_range_slider_id(target: SettingsImageRangeTarget) -> &'s
     }
 }
 
-const fn settings_image_range_slider_label(target: SettingsImageRangeTarget) -> &'static str {
+fn settings_image_range_slider_label(locale: Locale, target: SettingsImageRangeTarget) -> String {
     match target {
-        SettingsImageRangeTarget::JpegQuality => "JPEG quality",
-        SettingsImageRangeTarget::WebpQuality => "WebP quality",
-        SettingsImageRangeTarget::WebpCompression => "WebP compression",
-        SettingsImageRangeTarget::PngCompression => "PNG compression",
+        SettingsImageRangeTarget::JpegQuality => locale.text(Message::ImageJpegQuality),
+        SettingsImageRangeTarget::WebpQuality => locale.text(Message::ImageWebpQuality),
+        SettingsImageRangeTarget::WebpCompression => locale.text(Message::ImageWebpCompression),
+        SettingsImageRangeTarget::PngCompression => locale.text(Message::ImagePngCompression),
     }
 }
 
@@ -561,10 +602,15 @@ const fn settings_image_range_handle_id(target: SettingsImageRangeTarget) -> &'s
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This control needs explicit localization and rendering context."
+)]
 fn settings_image_option_list(
+    locale: Locale,
     options: Vec<crate::settings::ImageEncodingOption>,
     id_prefix: &'static str,
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -576,8 +622,8 @@ fn settings_image_option_list(
         let enabled = !option.is_disabled;
         list.push(FrameOption::with_caption(
             format!("{id_prefix}-{id}"),
-            option.label,
-            option.caption,
+            localize_image_option(locale, option.label),
+            localize_image_option(locale, option.caption),
             option.is_selected,
             enabled,
             move |root, _window, cx| {
@@ -599,4 +645,39 @@ fn settings_image_option_list(
         window,
         cx,
     )
+}
+
+fn localize_image_option(locale: Locale, text: &str) -> String {
+    locale.text(match text {
+        "Optimized" => Message::ImageOptimized,
+        "Default" => Message::ImageDefault,
+        "Smaller files, slower encode" => Message::ImageSmallerSlower,
+        "Fast standard tables" => Message::ImageStandardTables,
+        "Balanced encoder defaults" => Message::ImageBalancedEncoder,
+        "Picture" => Message::ImagePicture,
+        "Portraits and indoor shots" => Message::ImageIndoor,
+        "Photo" => Message::ImagePhoto,
+        "Natural outdoor images" => Message::ImageOutdoor,
+        "Drawing" => Message::ImageDrawing,
+        "Lines and high contrast" => Message::ImageLines,
+        "Icon" => Message::ImageIcon,
+        "Small colorful graphics" => Message::ImageColorful,
+        "Text" => Message::ImageText,
+        "Text-like imagery" => Message::ImageTextLike,
+        "PNG default" => Message::ImagePngDefault,
+        "Mixed" => Message::ImageMixed,
+        "Adaptive prediction" => Message::ImageAdaptive,
+        "Horizontal predictor" => Message::ImageHorizontal,
+        "Vertical predictor" => Message::ImageVertical,
+        "Average" => Message::ImageAverage,
+        "Average predictor" => Message::ImageAverageHint,
+        "No prediction" => Message::ImageNoPrediction,
+        "Fast lossless default" => Message::ImageFastLossless,
+        "Broad lossless support" => Message::ImageBroadLossless,
+        "Smaller lossless output" => Message::ImageSmallerLossless,
+        "Raw" => Message::ImageRaw,
+        "Uncompressed pixels" => Message::ImageUncompressed,
+        "None" => Message::VideoDitherNone,
+        other => return crate::app::inspector::video::localize_video_option(locale, other),
+    })
 }

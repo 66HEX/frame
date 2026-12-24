@@ -7,7 +7,8 @@ use crate::app::{
     TextInputLeft, TextInputPaste, TextInputRight, TextInputSelectAll, TextInputSelectLeft,
     TextInputSelectRight,
 };
-use crate::app_info::FRAME_APP_ID;
+use crate::app_info::{FRAME_APP_ID, FRAME_APP_NAME};
+use crate::i18n::{Locale, Message};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, KeyBinding, Menu, MenuItem, Pixels, SharedString, TextRenderingMode,
@@ -15,10 +16,22 @@ use gpui::{
 };
 
 pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
+    init_app_inner(cx, name, true);
+}
+
+/// Initialize the native rendering harness without activating the app.
+#[doc(hidden)]
+pub fn init_snapshot_app(cx: &mut App, name: impl Into<SharedString>) {
+    init_app_inner(cx, name, false);
+}
+
+fn init_app_inner(cx: &mut App, name: impl Into<SharedString>, activate: bool) {
     cx.set_prompt_builder(super::prompts::render_prompt);
     #[cfg(not(test))]
     super::system_motion::observe(cx);
-    cx.activate(true);
+    if activate {
+        cx.activate(true);
+    }
     // Tailwind's `antialiased` is a macOS font-smoothing override. Apply it once
     // for all text, including custom-painted inputs and deferred popovers.
     cx.set_text_rendering_mode(if cfg!(target_os = "macos") {
@@ -74,17 +87,63 @@ pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
         KeyBinding::new("ctrl-x", TextInputCut, Some(FRAME_TEXT_INPUT_CONTEXT)),
         KeyBinding::new("ctrl-v", TextInputPaste, Some(FRAME_TEXT_INPUT_CONTEXT)),
     ]);
-    cx.set_menus(vec![Menu {
-        name: name.into(),
-        items: vec![MenuItem::action("Quit", Quit)],
-        disabled: false,
-    }]);
+    if activate {
+        let name = name.into();
+        set_native_menus(cx, name.clone(), Locale::English);
+        cx.set_global(NativeMenuState {
+            name,
+            locale: Locale::English,
+        });
+    }
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();
         }
     })
     .detach();
+}
+
+// A hidden snapshot has no native menu state and cannot mutate application menus.
+struct NativeMenuState {
+    name: SharedString,
+    locale: Locale,
+}
+impl gpui::Global for NativeMenuState {}
+
+fn set_native_menus(cx: &App, name: SharedString, locale: Locale) {
+    cx.set_menus(vec![Menu {
+        name,
+        items: vec![MenuItem::action(locale.text(Message::NativeQuit), Quit)],
+        disabled: false,
+    }]);
+}
+
+pub(super) fn sync_native_menu_language(cx: &mut App, locale: Locale) {
+    let Some(state) = cx.try_global::<NativeMenuState>() else {
+        return;
+    };
+    if state.locale == locale {
+        return;
+    }
+    let name = state.name.clone();
+    set_native_menus(cx, name.clone(), locale);
+    cx.set_global(NativeMenuState { name, locale });
+}
+
+/// Initializes Frame before opening its main application window.
+///
+/// # Panics
+/// Panics when GPUI cannot create the main window.
+pub fn launch_frame_app(cx: &mut App) {
+    launch_with_window(cx, open_frame_window);
+}
+
+fn launch_with_window(cx: &mut App, open: impl FnOnce(&mut App)) {
+    // GPUI synchronously draws the first frame during open_window. Register
+    // the native menu state before rendering so it resolves the loaded locale
+    // on that first frame instead of waiting for a later redraw.
+    init_app(cx, FRAME_APP_NAME);
+    open(cx);
 }
 
 /// Opens Frame's main application window.
@@ -179,5 +238,38 @@ mod ui_scale_keybinding_tests {
 
         #[cfg(not(target_os = "macos"))]
         assert!(keystroke.modifiers.control && !keystroke.modifiers.platform);
+    }
+}
+
+#[cfg(all(test, feature = "localization-preview"))]
+mod tests {
+    use super::*;
+    use crate::appearance::Language;
+    use gpui::TestAppContext;
+
+    #[test]
+    fn initial_window_draw_synchronizes_the_native_menu_locale() {
+        for language in [Language::Fixed(Locale::Russian), Language::System] {
+            let app = TestAppContext::single();
+            app.update(|cx| {
+                launch_with_window(cx, |cx| {
+                    assert_eq!(cx.global::<NativeMenuState>().locale, Locale::English);
+                    let mut options = frame_window_options(Bounds::centered(
+                        None,
+                        size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT)),
+                        cx,
+                    ));
+                    options.show = false;
+                    options.focus = false;
+                    let mut root = FrameRoot::new_snapshot(Locale::English);
+                    root.appearance.language = language;
+                    cx.open_window(options, |_, cx| cx.new(|_| root))
+                        .expect("open headless startup fixture");
+                    // open_window has drawn the first frame already; no later
+                    // refresh, persisted user settings, or OS menu is required.
+                    assert_eq!(cx.global::<NativeMenuState>().locale, language.locale());
+                });
+            });
+        }
     }
 }

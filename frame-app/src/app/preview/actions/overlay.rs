@@ -131,7 +131,7 @@ impl FrameRoot {
             return;
         }
 
-        let dialog = overlay_image_dialog(window);
+        let dialog = overlay_image_dialog(window, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let Some(path) = pick_overlay_image_file(dialog).await else {
                 return;

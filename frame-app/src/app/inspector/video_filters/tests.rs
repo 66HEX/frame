@@ -51,7 +51,7 @@ fn open_video_filters_window(
     let (root, cx) = app.add_window_view(move |_, cx| {
         crate::app::init_app(cx, "Video filters test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_settings_video_filters_fixture();
         root.available_filters = filters;
         setup(&mut root);
@@ -91,7 +91,7 @@ fn stabilization_control_requires_runtime_filter_and_can_clear_saved_setting() {
         let (root, cx) = app.add_window_view(|_, cx| {
             crate::app::init_app(cx, "Stabilization test");
             cx.set_reduce_motion(true);
-            let mut root = FrameRoot::new();
+            let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
             root.apply_settings_video_filters_fixture();
             root.available_filters.deshake = available;
             root.file_queue
@@ -151,7 +151,7 @@ fn stabilization_control_is_hidden_for_still_images() {
     let mut app = TestAppContext::single();
     let (_, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Image filter test");
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_settings_images_fixture();
         root.settings_ui
             .expanded_output_sections
@@ -218,7 +218,7 @@ fn lut3d_interpolation_and_still_image_visibility_work() {
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "LUT image test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_settings_images_fixture();
         root.settings_ui
             .expanded_output_sections

@@ -1,5 +1,6 @@
 use crate::app::accessibility::FrameFocusKey;
 use crate::app::input::FrameTextInputKind;
+use crate::app::preferences::appearance::AppSettingsAppearanceValue;
 use crate::app::preferences::view::{
     AppSettingsDrawerProps, AppSettingsSelectFocuses, PresetAudioControl, app_settings_drawer,
 };
@@ -13,6 +14,23 @@ use gpui::prelude::*;
 use gpui::{Context, Window};
 
 impl FrameRoot {
+    fn appearance_select_focuses<T: AppSettingsAppearanceValue>(
+        &mut self,
+        cx: &Context<Self>,
+    ) -> AppSettingsSelectFocuses {
+        let active = self.appearance_popover_state(T::POPOVER).is_open();
+        AppSettingsSelectFocuses {
+            trigger: self.ensure_focus(FrameFocusKey::Control(T::TRIGGER_ID.into()), true, cx),
+            panel: self.ensure_focus(FrameFocusKey::Control(T::PANEL_ID.into()), false, cx),
+            options: T::options()
+                .iter()
+                .map(|option| {
+                    self.ensure_focus(FrameFocusKey::Control(option.option_id()), active, cx)
+                })
+                .collect(),
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "Keep the existing focus registration and element append order explicit during structural extraction."
@@ -40,54 +58,11 @@ impl FrameRoot {
 
         if self.settings_ui.is_present {
             let update_install_ready = self.can_install_downloaded_update();
-            let theme_popover_active = self.settings_ui.theme_popover.is_open();
-            let ui_scale_popover_active = self.settings_ui.ui_scale_popover.is_open();
-            let theme_trigger_focus = self.ensure_focus(
-                FrameFocusKey::Control("app-settings-theme".to_string()),
-                true,
-                cx,
-            );
-            let theme_panel_focus = self.ensure_focus(
-                FrameFocusKey::Control("app-settings-theme-options".to_string()),
-                false,
-                cx,
-            );
-            let theme_option_focuses = ColorTheme::ALL
-                .into_iter()
-                .map(|color_theme| {
-                    self.ensure_focus(
-                        FrameFocusKey::Control(format!(
-                            "app-settings-theme-option-{}",
-                            color_theme.persisted()
-                        )),
-                        theme_popover_active,
-                        cx,
-                    )
-                })
-                .collect::<Vec<_>>();
-            let ui_scale_trigger_focus = self.ensure_focus(
-                FrameFocusKey::Control("app-settings-ui-scale".to_string()),
-                true,
-                cx,
-            );
-            let ui_scale_panel_focus = self.ensure_focus(
-                FrameFocusKey::Control("app-settings-ui-scale-options".to_string()),
-                false,
-                cx,
-            );
-            let ui_scale_option_focuses = ScalePreset::ALL
-                .into_iter()
-                .map(|scale| {
-                    self.ensure_focus(
-                        FrameFocusKey::Control(format!(
-                            "app-settings-ui-scale-option-{}",
-                            scale.percent()
-                        )),
-                        ui_scale_popover_active,
-                        cx,
-                    )
-                })
-                .collect::<Vec<_>>();
+            let theme_focuses = self.appearance_select_focuses::<ColorTheme>(cx);
+            let ui_scale_focuses = self.appearance_select_focuses::<ScalePreset>(cx);
+            #[cfg(feature = "localization-preview")]
+            let language_focuses =
+                self.appearance_select_focuses::<crate::appearance::Language>(cx);
             let value_focus = self.ensure_text_input_focus(FrameTextInputKind::MaxConcurrency, cx);
             let output_directory_focus = self.ensure_focus(
                 FrameFocusKey::Control("app-settings-output-directory".to_string()),
@@ -149,45 +124,47 @@ impl FrameRoot {
                 cx,
             );
             if self.settings_ui.is_open
-                && !self.settings_ui.theme_popover.is_open()
-                && !self.settings_ui.ui_scale_popover.is_open()
+                && self.active_appearance_popover().is_none()
                 && !panel_focus.contains_focused(window, cx)
             {
                 close_focus.focus(window, cx);
             }
+            let locale = self.appearance.language.locale();
+            let error_text = |error: &Option<crate::i18n::Message>| {
+                error.as_ref().map(|message| locale.text(message))
+            };
             root = root.child(app_settings_drawer(
                 AppSettingsDrawerProps {
                     is_open: self.settings_ui.is_open,
                     current_max_concurrency: self.max_concurrency,
                     draft_max_concurrency: &self.settings_ui.max_concurrency_draft,
-                    error: self.settings_ui.max_concurrency_error.as_deref(),
+                    error: error_text(&self.settings_ui.max_concurrency_error).as_deref(),
                     default_output_directory: self
                         .default_output_directory
                         .as_deref()
                         .and_then(std::path::Path::to_str),
-                    output_directory_error: self.settings_ui.output_directory_error.as_deref(),
+                    output_directory_error: error_text(&self.settings_ui.output_directory_error)
+                        .as_deref(),
                     appearance: self.appearance,
                     palette,
-                    appearance_error: self.settings_ui.appearance_error.as_deref(),
+                    appearance_error: error_text(&self.settings_ui.appearance_error).as_deref(),
                     theme_popover: self.settings_ui.theme_popover,
                     ui_scale_popover: self.settings_ui.ui_scale_popover,
                     scroll_handle: &self.settings_ui.app_settings_scroll_handle,
                     theme_scroll_handle: &self.settings_ui.theme_scroll_handle,
                     ui_scale_scroll_handle: &self.settings_ui.ui_scale_scroll_handle,
-                    theme_focuses: AppSettingsSelectFocuses {
-                        trigger: &theme_trigger_focus,
-                        panel: &theme_panel_focus,
-                        options: &theme_option_focuses,
-                    },
-                    ui_scale_focuses: AppSettingsSelectFocuses {
-                        trigger: &ui_scale_trigger_focus,
-                        panel: &ui_scale_panel_focus,
-                        options: &ui_scale_option_focuses,
-                    },
+                    theme_focuses: &theme_focuses,
+                    ui_scale_focuses: &ui_scale_focuses,
+                    #[cfg(feature = "localization-preview")]
+                    language_focuses: &language_focuses,
+                    #[cfg(feature = "localization-preview")]
+                    language_popover: self.settings_ui.language_popover,
+                    #[cfg(feature = "localization-preview")]
+                    language_scroll_handle: &self.settings_ui.language_scroll_handle,
                     preset_audio: PresetAudioControl {
                         checked: self.new_presets_enable_source_audio,
                         disabled: preset_audio_disabled,
-                        error: self.settings_ui.preset_audio_error.as_deref(),
+                        error: error_text(&self.settings_ui.preset_audio_error).as_deref(),
                         focus: &preset_audio_focus,
                     },
                     auto_update_check: self.auto_update_check,
@@ -211,6 +188,7 @@ impl FrameRoot {
 
         if self.drag_drop_ui.is_present {
             root = root.child(drag_drop_overlay(
+                self.appearance.language.locale(),
                 self.drag_drop_ui.is_open,
                 palette,
                 window,
@@ -236,6 +214,7 @@ impl FrameRoot {
             root = root.child(update_dialog(
                 self.update_ui.dialog_open,
                 UpdateDialogView {
+                    locale: self.appearance.language.locale(),
                     status: &self.update_ui.status,
                     info: self.update_ui.dialog_info.as_deref(),
                     install_ready: update_install_ready,

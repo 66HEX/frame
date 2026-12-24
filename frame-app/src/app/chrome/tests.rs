@@ -80,11 +80,11 @@ fn ready_update_explains_why_install_is_blocked() {
     let status = UpdateStatus::ReadyToInstall(Box::new(test_update_package()));
 
     assert_eq!(
-        update_status_text(&status, false),
+        update_status_text(crate::i18n::Locale::English, &status, false),
         UPDATE_INSTALL_WAIT_MESSAGE
     );
     assert_eq!(
-        update_dialog_summary(&status, false, false).as_deref(),
+        update_dialog_summary(crate::i18n::Locale::English, &status, false, false).as_deref(),
         Some(UPDATE_INSTALL_WAIT_MESSAGE)
     );
 }
@@ -100,5 +100,36 @@ fn test_update_package() -> UpdatePackage {
         size_bytes: 1,
         sha256: "00".repeat(32),
         installer_args: Vec::new(),
+    }
+}
+
+#[test]
+fn settings_update_status_preserves_versions_and_diagnostics() {
+    use crate::i18n::Locale;
+    let status = UpdateStatus::Downloading {
+        version: "0.42.0-beta.1".into(),
+        progress_percent: Some(37),
+        received_bytes: 37,
+        total_bytes: Some(100),
+    };
+    assert_eq!(
+        update_status_text(Locale::English, &status, false),
+        "Downloading Frame 0.42.0-beta.1: 37%"
+    );
+    let error = UpdateStatus::Error("network: {x} $name".into());
+    assert_eq!(
+        update_status_text(Locale::English, &error, false),
+        "network: {x} $name"
+    );
+    #[cfg(feature = "localization-preview")]
+    {
+        assert_eq!(
+            update_status_text(Locale::Russian, &status, false),
+            "Загрузка Frame 0.42.0-beta.1: 37%"
+        );
+        assert_eq!(
+            update_status_text(Locale::Russian, &error, false),
+            "Ошибка обновления: network: {x} $name"
+        );
     }
 }

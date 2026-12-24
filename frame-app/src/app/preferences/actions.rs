@@ -4,6 +4,7 @@ use crate::app::preferences::state::AppearancePopover;
 use crate::app::root::FrameRoot;
 use crate::app::{DecreaseUiScale, IncreaseUiScale, ResetUiScale};
 use crate::appearance::{AppearanceSettings, ColorTheme, ScalePreset};
+use crate::i18n::{Locale, Message};
 use crate::native_dialogs::{output_folder_dialog, pick_output_folder};
 use gpui::{Context, Window};
 
@@ -16,8 +17,9 @@ impl FrameRoot {
         self.settings_ui.output_directory_error = None;
         self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
-        self.settings_ui.theme_popover = PopoverState::Hidden;
-        self.settings_ui.ui_scale_popover = PopoverState::Hidden;
+        for &popover in AppearancePopover::ALL {
+            *self.appearance_popover_state_mut(popover) = PopoverState::Hidden;
+        }
     }
 
     pub(in crate::app) fn close_app_settings(&mut self) {
@@ -26,8 +28,9 @@ impl FrameRoot {
         self.settings_ui.output_directory_error = None;
         self.settings_ui.preset_audio_error = None;
         self.settings_ui.appearance_error = None;
-        self.close_app_settings_appearance_popover(AppearancePopover::Theme);
-        self.close_app_settings_appearance_popover(AppearancePopover::UiScale);
+        for &popover in AppearancePopover::ALL {
+            self.close_app_settings_appearance_popover(popover);
+        }
         self.text_input_ui
             .focuses
             .clear(FrameTextInputKind::MaxConcurrency);
@@ -43,6 +46,8 @@ impl FrameRoot {
         match popover {
             AppearancePopover::Theme => self.settings_ui.theme_popover,
             AppearancePopover::UiScale => self.settings_ui.ui_scale_popover,
+            #[cfg(feature = "localization-preview")]
+            AppearancePopover::Language => self.settings_ui.language_popover,
         }
     }
 
@@ -96,18 +101,37 @@ impl FrameRoot {
         match popover {
             AppearancePopover::Theme => &mut self.settings_ui.theme_popover,
             AppearancePopover::UiScale => &mut self.settings_ui.ui_scale_popover,
+            #[cfg(feature = "localization-preview")]
+            AppearancePopover::Language => &mut self.settings_ui.language_popover,
         }
     }
 
     const fn hide_other_appearance_popover(&mut self, popover: AppearancePopover) {
-        match popover {
-            AppearancePopover::Theme => {
-                self.settings_ui.ui_scale_popover = PopoverState::Hidden;
-            }
-            AppearancePopover::UiScale => {
-                self.settings_ui.theme_popover = PopoverState::Hidden;
-            }
+        if !matches!(popover, AppearancePopover::Theme) {
+            self.settings_ui.theme_popover = PopoverState::Hidden;
         }
+        if !matches!(popover, AppearancePopover::UiScale) {
+            self.settings_ui.ui_scale_popover = PopoverState::Hidden;
+        }
+        #[cfg(feature = "localization-preview")]
+        if !matches!(popover, AppearancePopover::Language) {
+            self.settings_ui.language_popover = PopoverState::Hidden;
+        }
+    }
+
+    pub(in crate::app) fn active_appearance_popover(&self) -> Option<AppearancePopover> {
+        AppearancePopover::ALL
+            .iter()
+            .copied()
+            .find(|&popover| self.appearance_popover_state(popover).is_open())
+    }
+
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) fn set_language(&mut self, language: crate::appearance::Language) -> bool {
+        self.set_appearance(AppearanceSettings {
+            language,
+            ..self.appearance
+        })
     }
 
     pub(in crate::app) const fn finish_app_settings_close(&mut self) -> bool {
@@ -123,8 +147,7 @@ impl FrameRoot {
             return false;
         }
         let Some(value) = self.parsed_max_concurrency_draft() else {
-            self.settings_ui.max_concurrency_error =
-                Some("Enter a whole number greater than zero.".to_string());
+            self.settings_ui.max_concurrency_error = Some(Message::InvalidLimit);
             return false;
         };
 
@@ -134,13 +157,16 @@ impl FrameRoot {
                 self.settings_ui.max_concurrency_draft = value.to_string();
                 self.settings_ui.max_concurrency_error = None;
                 if let Err(error) = self.persist_app_settings() {
-                    self.settings_ui.max_concurrency_error =
-                        Some(format!("Failed to save settings: {error}"));
+                    self.settings_ui.max_concurrency_error = Some(Message::SaveFailure {
+                        detail: error.to_string(),
+                    });
                 }
                 true
             }
             Err(error) => {
-                self.settings_ui.max_concurrency_error = Some(error.to_string());
+                self.settings_ui.max_concurrency_error = Some(Message::ConcurrencyFailure {
+                    detail: error.to_string(),
+                });
                 false
             }
         }
@@ -152,7 +178,9 @@ impl FrameRoot {
         self.new_presets_enable_source_audio = !self.new_presets_enable_source_audio;
         self.settings_ui.preset_audio_error = self.persist_app_settings().err().map(|error| {
             self.new_presets_enable_source_audio = !self.new_presets_enable_source_audio;
-            format!("Failed to save settings: {error}")
+            Message::SaveFailure {
+                detail: error.to_string(),
+            }
         });
     }
 
@@ -222,7 +250,9 @@ impl FrameRoot {
         self.appearance = appearance;
         if let Err(error) = self.persist_app_settings() {
             self.appearance = previous;
-            self.settings_ui.appearance_error = Some(format!("Failed to save settings: {error}"));
+            self.settings_ui.appearance_error = Some(Message::SaveFailure {
+                detail: error.to_string(),
+            });
             return false;
         }
 
@@ -230,8 +260,13 @@ impl FrameRoot {
         true
     }
 
-    pub(in crate::app) fn prompt_default_output_folder(window: &Window, cx: &Context<Self>) {
-        let dialog = output_folder_dialog(window);
+    pub(in crate::app) fn prompt_output_folder_in(
+        locale: Locale,
+        window: &Window,
+        cx: &Context<Self>,
+    ) {
+        let dialog =
+            output_folder_dialog(window).set_title(locale.text(Message::ChooseFolderTitle));
         cx.spawn(async move |this, cx| {
             let Some(path) = pick_output_folder(dialog).await else {
                 return;
@@ -257,8 +292,9 @@ impl FrameRoot {
             }
             Err(error) => {
                 self.open_app_settings();
-                self.settings_ui.output_directory_error =
-                    Some(format!("Failed to save settings: {error}"));
+                self.settings_ui.output_directory_error = Some(Message::SaveFailure {
+                    detail: error.to_string(),
+                });
                 false
             }
         }

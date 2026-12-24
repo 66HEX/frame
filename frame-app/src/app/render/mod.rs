@@ -11,7 +11,6 @@ use crate::app::inspector::subtitles::state::{
 use crate::app::layout::CONTENT_PADDING;
 use crate::app::logs::view::logs_view;
 use crate::app::model::ActiveView;
-use crate::app::preferences::state::AppearancePopover;
 use crate::app::preview;
 use crate::app::preview::{
     PreviewEditToolbarFocus, PreviewEditToolbarFocuses, PreviewPanelProps,
@@ -48,6 +47,7 @@ impl Render for FrameRoot {
         reason = "The root GPUI render function assembles the full application shell from a single state snapshot."
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::app::runtime::sync_native_menu_language(cx, self.appearance.language.locale());
         window.set_rem_size(px(
             crate::appearance::BASE_REM_PX * self.appearance.ui_scale.factor()
         ));
@@ -182,7 +182,12 @@ impl Render for FrameRoot {
             Some(state.active_view)
         };
         let content = match active_content_view {
-            None => content.child(welcome_view(palette, window, cx)),
+            None => content.child(welcome_view(
+                self.appearance.language.locale(),
+                palette,
+                window,
+                cx,
+            )),
             Some(ActiveView::Workspace) => {
                 let output_name_focus =
                     self.ensure_text_input_focus(FrameTextInputKind::OutputName, cx);
@@ -287,6 +292,7 @@ impl Render for FrameRoot {
                 );
                 let crop_settings_preview = self.crop_settings_preview();
                 let settings = SettingsRenderState {
+                    locale: self.appearance.language.locale(),
                     apply_all: if self.settings_ui.active_tab
                         == crate::settings::SettingsTab::Output
                         && self.file_queue.files().len() > 1
@@ -398,6 +404,7 @@ impl Render for FrameRoot {
                     runtime_capabilities_loading: self.runtime_capabilities_loading,
                 };
                 content.child(workspace_view(
+                    self.appearance.language.locale(),
                     &self.file_queue,
                     &self.file_list_scroll_handle,
                     &settings,
@@ -466,6 +473,7 @@ impl Render for FrameRoot {
                 ))
             }
             Some(ActiveView::Logs) => content.child(logs_view(
+                self.appearance.language.locale(),
                 &self.file_queue,
                 &self.conversion_events,
                 &self.logs_scroll_handle,
@@ -481,6 +489,7 @@ impl Render for FrameRoot {
             && source_export.running)
             .then(|| {
                 preview::source_frame_cancel_button(
+                    self.appearance.language.locale(),
                     &source_frame_export_focus,
                     source_export.status
                         != preview::actions::source_export::SourceFrameExportStatus::Cancelling,
@@ -524,12 +533,8 @@ impl Render for FrameRoot {
                         root.close_subtitle_popover();
                         cx.notify();
                     }
-                    if root.settings_ui.theme_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::Theme);
-                        cx.notify();
-                    }
-                    if root.settings_ui.ui_scale_popover.is_open() {
-                        root.close_app_settings_appearance_popover(AppearancePopover::UiScale);
+                    if let Some(popover) = root.active_appearance_popover() {
+                        root.close_app_settings_appearance_popover(popover);
                         cx.notify();
                     }
                 }),
@@ -554,9 +559,16 @@ impl Render for FrameRoot {
                 },
             ))
             .child(
-                titlebar(state, source_activity, palette, window, cx)
-                    .id("frame-titlebar-content")
-                    .when(stats_present, gpui::StatefulInteractiveElement::aria_hidden),
+                titlebar(
+                    self.appearance.language.locale(),
+                    state,
+                    source_activity,
+                    palette,
+                    window,
+                    cx,
+                )
+                .id("frame-titlebar-content")
+                .when(stats_present, gpui::StatefulInteractiveElement::aria_hidden),
             )
             .child(
                 content

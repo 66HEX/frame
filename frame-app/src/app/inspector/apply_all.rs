@@ -1,10 +1,12 @@
 //! One-shot reuse of committed output settings, with source-bound state kept per file.
 
 use crate::app::components::frame_text_button;
+use crate::app::inspector::presets::{localized_preset_name, localized_preset_status};
 use crate::app::inspector::shared::settings_hint_text;
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
 use crate::file_queue::FileItem;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, PresetDefinition, SourceKind, SourceMetadata, apply_preset,
     audio_settings_error, container_supports_audio, create_custom_preset, is_audio_only_container,
@@ -469,19 +471,20 @@ impl FrameRoot {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let locale = self.appearance.language.locale();
         let reasons = all
             .audio_skip_reasons
             .iter()
-            .copied()
+            .map(|reason| localized_preset_status(locale, reason))
             .collect::<Vec<_>>()
             .join(". ");
         if all.targets.is_empty() {
             if !reasons.is_empty() {
                 let _dismissed = window.prompt(
                     PromptLevel::Info,
-                    "No files can use this preset",
+                    &locale.text(Message::BatchNoPresetFiles),
                     Some(&reasons),
-                    &[PromptButton::ok("OK")],
+                    &[PromptButton::ok(locale.text(Message::BatchOk))],
                     cx,
                 );
             }
@@ -489,37 +492,46 @@ impl FrameRoot {
         }
         let selected = self.selected_batch_snapshot(&all);
         let describe = |snapshot: &ApplyAllSnapshot| {
-            let count = snapshot.targets.len();
-            let noun = if count == 1 { "file" } else { "files" };
-            format!("{count} {noun}; {} skipped.", snapshot.skipped)
+            locale.text(Message::BatchSummary {
+                count: snapshot.targets.len(),
+                skipped: snapshot.skipped,
+            })
         };
-        let mut detail = format!(
-            "Replace output settings.\nSelected for conversion: {}\nAll files: {}",
-            describe(&selected),
-            describe(&all),
-        );
+        let mut detail = locale.text(Message::BatchDetail {
+            selected: describe(&selected),
+            all: describe(&all),
+        });
         if !reasons.is_empty() {
-            detail.push_str("\nSkipped audio: ");
-            detail.push_str(&reasons);
+            detail.push('\n');
+            detail.push_str(&locale.text(Message::BatchSkippedAudio { reasons }));
         }
         let title = if all.donor.is_some() {
-            "Apply output settings?".to_string()
+            locale.text(Message::BatchApplyOutput)
         } else {
-            format!("Apply \"{}\"?", all.preset.name)
+            locale.text(Message::BatchApplyPreset {
+                name: localized_preset_name(locale, &all.preset),
+            })
         };
         let mut choices = Vec::new();
         if !selected.targets.is_empty() {
             choices.push((
-                format!("Apply to selected ({})", selected.targets.len()),
+                locale.text(Message::BatchApplySelected {
+                    count: selected.targets.len(),
+                }),
                 selected,
             ));
         }
-        choices.push((format!("Apply to all ({})", all.targets.len()), all));
+        choices.push((
+            locale.text(Message::BatchApplyAll {
+                count: all.targets.len(),
+            }),
+            all,
+        ));
         let mut buttons: Vec<_> = choices
             .iter()
             .map(|(label, _)| PromptButton::ok(label.clone()))
             .collect();
-        buttons.push(PromptButton::cancel("Cancel"));
+        buttons.push(PromptButton::cancel(locale.text(Message::Cancel)));
         let receiver = window.prompt(PromptLevel::Warning, &title, Some(&detail), &buttons, cx);
         cx.spawn(async move |this, cx| {
             let Ok(answer) = receiver.await else {
@@ -540,6 +552,7 @@ impl FrameRoot {
 }
 
 pub(super) fn apply_all_control(
+    locale: Locale,
     availability: ApplyAllAvailability,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -547,7 +560,7 @@ pub(super) fn apply_all_control(
 ) -> gpui::Div {
     let reason = match availability {
         ApplyAllAvailability::Hidden => return div(),
-        ApplyAllAvailability::Disabled(reason) => Some(reason),
+        ApplyAllAvailability::Disabled(reason) => Some(localized_apply_reason(locale, reason)),
         ApplyAllAvailability::Enabled => None,
     };
     let enabled = reason.is_none();
@@ -561,7 +574,7 @@ pub(super) fn apply_all_control(
         .child(
             frame_text_button(
                 "settings-apply-all",
-                "Apply to files…",
+                locale.text(Message::BatchApplyFiles),
                 if palette.is_light() {
                     ButtonVariant::Accent
                 } else {
@@ -574,7 +587,10 @@ pub(super) fn apply_all_control(
                 cx,
             )
             .w_full()
-            .when_some(reason, gpui::StatefulInteractiveElement::aria_description)
+            .when_some(
+                reason.clone(),
+                gpui::StatefulInteractiveElement::aria_description,
+            )
             .on_click(cx.listener(move |root, _, window, cx| {
                 cx.stop_propagation();
                 if enabled {
@@ -584,7 +600,7 @@ pub(super) fn apply_all_control(
         )
         .when_some(reason, |body, reason| {
             body.child(
-                settings_hint_text(reason, palette)
+                settings_hint_text(&reason, palette)
                     .id("settings-apply-all-reason")
                     .debug_selector(|| "settings-apply-all-reason".into()),
             )
@@ -596,3 +612,15 @@ thread_local! { static CANDIDATES: std::cell::Cell<usize> = const { std::cell::C
 
 #[cfg(test)]
 mod tests;
+
+fn localized_apply_reason(locale: Locale, reason: &str) -> String {
+    locale.text(match reason {
+        DONOR_LOADING => Message::BatchDonorLoading,
+        DONOR_ERROR => Message::BatchDonorError,
+        DONOR_LOCKED => Message::BatchDonorLocked,
+        TARGETS_LOADING => Message::BatchTargetsLoading,
+        NO_TARGETS => Message::BatchNoTargets,
+        UPDATER => Message::Installing,
+        _ => return reason.to_owned(),
+    })
+}

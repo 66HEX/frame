@@ -1,8 +1,9 @@
 use crate::app::components::{FrameOption, frame_option_field, frame_select_field};
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::panel::settings_field;
 use crate::app::inspector::shared::settings_hint_text;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, ProcessingStream, SourceMetadata, apply_output_container,
     apply_processing_mode, container_supports_audio, normalize_output_config,
@@ -17,6 +18,7 @@ use gpui::{Context, FocusHandle, Window};
     reason = "The output tab explicitly receives conversion state, editable input, focus, palette, and render context."
 )]
 pub(in crate::app) fn settings_output_tab(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
@@ -39,6 +41,7 @@ pub(in crate::app) fn settings_output_tab(
     for stream in [ProcessingStream::Video, ProcessingStream::Audio] {
         if processing_stream_available(config, metadata, stream) {
             fields = fields.child(settings_processing_mode_grid(
+                locale,
                 stream,
                 config,
                 metadata,
@@ -53,41 +56,52 @@ pub(in crate::app) fn settings_output_tab(
         .child(
             crate::app::inspector::panel::settings_fields_grid()
                 .child(
-                    settings_field("Output name", palette).child(settings_output_name_field(
-                        output_name,
-                        settings_disabled,
-                        output_name_focus,
-                        palette,
-                        window,
-                        cx,
-                    )),
+                    settings_field(&locale.text(Message::OutputName), palette).child(
+                        settings_output_name_field(
+                            locale,
+                            output_name,
+                            settings_disabled,
+                            output_name_focus,
+                            palette,
+                            window,
+                            cx,
+                        ),
+                    ),
                 )
                 .child(
-                    settings_field("Container", palette).child(settings_container_grid(
-                        config,
-                        metadata,
-                        jxl_available,
-                        settings_disabled,
-                        palette,
-                        window,
-                        cx,
-                    )),
+                    settings_field(&locale.text(Message::OutputContainer), palette).child(
+                        settings_container_grid(
+                            locale,
+                            config,
+                            metadata,
+                            jxl_available,
+                            settings_disabled,
+                            palette,
+                            window,
+                            cx,
+                        ),
+                    ),
                 ),
         )
         .child(settings_hint_text(
-            "Output is saved to the default folder selected in Settings.",
+            &locale.text(Message::OutputFolderHint),
             palette,
         ))
         .when_some(dimensions, |panel, (width, height)| {
             panel.child(crate::app::inspector::shared::settings_value_row(
-                "Output dimensions",
+                &locale.text(Message::OutputDimensions),
                 format!("{width} × {height} px"),
                 palette,
             ))
         })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The output control receives an explicit locale, config constraints, palette, and render context."
+)]
 fn settings_processing_mode_grid(
+    locale: Locale,
     stream: ProcessingStream,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
@@ -97,9 +111,10 @@ fn settings_processing_mode_grid(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let (id, label) = match stream {
-        ProcessingStream::Video => ("video", "Video mode"),
-        ProcessingStream::Audio => ("audio", "Audio mode"),
+        ProcessingStream::Video => ("video", Message::OutputVideoMode),
+        ProcessingStream::Audio => ("audio", Message::OutputAudioMode),
     };
+    let label = locale.text(label);
     let mut grid = Vec::new();
     for option in output_processing_mode_options(config, metadata, stream, settings_disabled) {
         let copy = option.copy;
@@ -107,7 +122,11 @@ fn settings_processing_mode_grid(
         let is_enabled = !option.is_disabled;
         grid.push(FrameOption::new(
             format!("output-{id}-mode-{action}"),
-            option.label,
+            locale.text(if copy {
+                Message::OutputStreamCopy
+            } else {
+                Message::OutputReencode
+            }),
             option.is_selected,
             is_enabled,
             move |root, _window, cx| {
@@ -130,7 +149,7 @@ fn settings_processing_mode_grid(
             },
         ));
     }
-    let field = settings_field(label, palette).child(frame_option_field(
+    let field = settings_field(&label, palette).child(frame_option_field(
         format!("{id}-processing-mode-select"),
         label,
         grid,
@@ -140,7 +159,7 @@ fn settings_processing_mode_grid(
     ));
     if stream == ProcessingStream::Video && config.processing_mode.copies_video() {
         field.child(settings_hint_text(
-            "Video cuts depend on source keyframes.",
+            &locale.text(Message::OutputKeyframes),
             palette,
         ))
     } else {
@@ -148,7 +167,12 @@ fn settings_processing_mode_grid(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The output control receives an explicit locale, config constraints, palette, and render context."
+)]
 fn settings_container_grid(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     jxl_available: bool,
@@ -164,7 +188,7 @@ fn settings_container_grid(
         grid.push(FrameOption::with_caption(
             format!("output-container-{container}"),
             container.clone(),
-            option.disabled_reason.unwrap_or_default(),
+            container_caption(option.disabled_reason, locale),
             option.is_selected,
             is_enabled,
             move |root, _window, cx| {
@@ -195,10 +219,18 @@ fn settings_container_grid(
             },
         ));
     }
-    frame_select_field("container-select", "Container", grid, palette, window, cx)
+    frame_select_field(
+        "container-select",
+        locale.text(Message::OutputContainer),
+        grid,
+        palette,
+        window,
+        cx,
+    )
 }
 
 pub(in crate::app) fn settings_output_name_field(
+    locale: Locale,
     output_name: &str,
     disabled: bool,
     output_name_focus: Option<&FocusHandle>,
@@ -206,7 +238,7 @@ pub(in crate::app) fn settings_output_name_field(
     window: &Window,
     cx: &Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
-    frame_text_input(
+    frame_text_input_with_label(
         FrameTextInputSpec {
             id: "settings-output-name-field",
             value: output_name,
@@ -215,8 +247,33 @@ pub(in crate::app) fn settings_output_name_field(
             focus: output_name_focus,
             kind: FrameTextInputKind::OutputName,
         },
+        &locale.text(Message::OutputName),
         palette,
         window,
         cx,
     )
+}
+
+fn container_caption(reason: Option<&str>, locale: Locale) -> String {
+    let Some(reason) = reason else {
+        return String::new();
+    };
+    // These are static diagnostics from the conversion rules. Unknown future diagnostics are preserved.
+    locale.text(match reason {
+        "JPEG XL encoding is unavailable in this media runtime" => Message::OutputJxlUnavailable,
+        "Locked" => Message::OutputLocked,
+        "Video container unavailable for audio sources" => Message::OutputVideoContainerUnavailable,
+        "Audio container unavailable for image sources" => Message::OutputAudioContainerUnavailable,
+        "Select one audio track for this format" => Message::OutputSelectOneAudio,
+        "MP4 needs MP3 audio at 16 kHz or higher" => Message::OutputMp4Rate,
+        "Incompatible container" => Message::OutputIncompatibleContainer,
+        "This audio codec cannot be copied to the selected format." => {
+            Message::OutputAudioCodecCopy
+        }
+        "MP4 needs MP3 audio at 16 kHz or higher. Choose Re-encode or another output format." => {
+            Message::OutputMp4RateLong
+        }
+        "This audio track cannot be copied to MKV. Choose Re-encode." => Message::OutputMkvCopy,
+        other => return other.to_owned(),
+    })
 }

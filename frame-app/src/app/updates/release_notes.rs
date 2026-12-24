@@ -1,6 +1,7 @@
 use crate::app::accessibility::{focus_ring_base, focus_visible_ring, handle_scroll_area_key};
 use crate::app::components::frame_vertical_scrollbar;
 use crate::app::primitives::color;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use frame_updater::UpdateInfo;
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
@@ -41,12 +42,13 @@ pub(in crate::app) fn update_release_notes_text(info: Option<&UpdateInfo>) -> Op
 }
 
 pub(in crate::app) fn update_release_notes_block(
+    locale: Locale,
     notes: &str,
     scroll_handle: &ScrollHandle,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Stateful<gpui::Div> {
     let key_scroll = scroll_handle.clone();
-    let lines = normalized_release_note_lines(notes);
+    let lines = normalized_release_note_lines(locale, notes);
     let content_height = update_release_notes_content_height(&lines);
     let mut content = div()
         .id("update-dialog-release-notes-content")
@@ -64,7 +66,7 @@ pub(in crate::app) fn update_release_notes_block(
     div()
         .id("update-dialog-release-notes")
         .role(gpui::Role::Pane)
-        .aria_label("Release notes")
+        .aria_label(locale.text(Message::ReleaseNotes))
         .focusable()
         .tab_stop(true)
         .map(|element| focus_ring_base(element, palette))
@@ -98,7 +100,7 @@ pub(in crate::app) fn update_release_notes_content_height(lines: &[String]) -> f
         })
 }
 
-pub(in crate::app) fn normalized_release_note_lines(notes: &str) -> Vec<String> {
+pub(in crate::app) fn normalized_release_note_lines(locale: Locale, notes: &str) -> Vec<String> {
     let mut lines = notes
         .lines()
         .map(str::trim_end)
@@ -111,7 +113,7 @@ pub(in crate::app) fn normalized_release_note_lines(notes: &str) -> Vec<String> 
         lines.pop();
     }
     if lines.is_empty() {
-        vec!["No release notes were published for this version.".to_string()]
+        vec![locale.text(Message::ReleaseNoNotes)]
     } else {
         lines
     }

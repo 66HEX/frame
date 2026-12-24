@@ -8,6 +8,7 @@ use crate::app::components::{
 use crate::app::motion::{DialogPresence, surface_motion};
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, FocusHandle, KeyDownEvent, Window};
@@ -31,13 +32,13 @@ impl RecoveryAction {
             Self::Continue => "recovery-continue",
         }
     }
-    const fn label(self) -> &'static str {
+    const fn label(self) -> Message {
         match self {
-            Self::Cancel => "Cancel",
-            Self::Restore => "Restore queue",
-            Self::Discard => "Discard queue",
-            Self::Later => "Later",
-            Self::Continue => "Continue",
+            Self::Cancel => Message::Cancel,
+            Self::Restore => Message::RecoveryRestore,
+            Self::Discard => Message::RecoveryDiscard,
+            Self::Later => Message::Later,
+            Self::Continue => Message::Continue,
         }
     }
     fn apply(self, root: &mut FrameRoot, cx: &mut Context<FrameRoot>) {
@@ -56,7 +57,7 @@ impl RecoveryAction {
 
 #[derive(Clone)]
 struct RecoveryView {
-    title: &'static str,
+    title: String,
     description: String,
     actions: &'static [RecoveryAction],
     close_action: Option<RecoveryAction>,
@@ -71,25 +72,19 @@ struct RecoveryPresentation {
 
 impl FrameRoot {
     fn recovery_dialog_view(&self) -> Option<RecoveryView> {
+        let language = self.appearance.language.locale();
         if self.recovery_loading() {
             Some(RecoveryView {
-                title: "Loading saved queue…",
-                description: "Checking the previous workspace.".into(),
+                title: language.text(Message::RecoveryLoading),
+                description: language.text(Message::RecoveryChecking),
                 actions: &[RecoveryAction::Cancel],
                 close_action: None,
                 escape_action: None,
             })
         } else if let Some(count) = self.recovery_prompt_count().filter(|count| *count > 0) {
-            let files = if count == 1 {
-                "1 prepared file".into()
-            } else {
-                format!("{count} prepared files")
-            };
             Some(RecoveryView {
-                title: "Restore prepared queue?",
-                description: format!(
-                    "{files} can be restored. Conversions will not start automatically. Later keeps this queue for the next start; new changes will not be saved for recovery."
-                ),
+                title: language.text(Message::RecoveryTitle),
+                description: language.text(Message::RecoveryDescription { count }),
                 actions: &[
                     RecoveryAction::Cancel,
                     RecoveryAction::Later,
@@ -100,8 +95,8 @@ impl FrameRoot {
             })
         } else {
             self.recovery_notice().map(|notice| RecoveryView {
-                title: "Queue recovery unavailable",
-                description: notice.into(),
+                title: language.text(Message::RecoveryUnavailable),
+                description: language.text(notice),
                 actions: &[RecoveryAction::Cancel, RecoveryAction::Continue],
                 close_action: Some(RecoveryAction::Continue),
                 escape_action: Some(RecoveryAction::Continue),
@@ -179,7 +174,13 @@ impl FrameRoot {
                 initial_focus = Some(focus.clone());
             }
             footer = footer.child(recovery_button(
-                *action, &focus, enabled, palette, window, cx,
+                *action,
+                self.appearance.language.locale(),
+                &focus,
+                enabled,
+                palette,
+                window,
+                cx,
             ));
         }
         if open
@@ -190,14 +191,14 @@ impl FrameRoot {
         }
         let mut panel = frame_dialog_panel(
             "recovery-dialog",
-            view.title,
+            &view.title,
             Some(&view.description),
             &scope,
             palette,
             window,
         )
         .child(frame_dialog_header(
-            view.title,
+            &view.title,
             Some(&view.description),
             palette,
         ))
@@ -205,14 +206,15 @@ impl FrameRoot {
         if let Some(action) = view.close_action {
             let close =
                 self.ensure_focus(FrameFocusKey::Control("recovery-close".into()), open, cx);
+            let close_label = if matches!(action, RecoveryAction::Discard) {
+                action.label()
+            } else {
+                Message::RecoveryClose
+            };
             panel = panel.child(
                 frame_dialog_close_button(
                     "recovery-close",
-                    if matches!(action, RecoveryAction::Discard) {
-                        "Discard queue"
-                    } else {
-                        "Close recovery dialog"
-                    },
+                    &self.appearance.language.locale().text(close_label),
                     open,
                     &close,
                     palette,
@@ -228,6 +230,7 @@ impl FrameRoot {
 
 fn recovery_button(
     action: RecoveryAction,
+    language: Locale,
     focus: &FocusHandle,
     enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -241,7 +244,7 @@ fn recovery_button(
     };
     frame_text_button_with_focus(
         action.id(),
-        action.label(),
+        language.text(action.label()),
         variant,
         false,
         enabled,

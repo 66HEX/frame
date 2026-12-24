@@ -8,7 +8,7 @@ use crate::app::components::{
     frame_color_picker_sv_canvas, frame_color_select_value, frame_select_trigger_content,
     frame_select_trigger_content_with_focus,
 };
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::shared::settings_field_label;
 use crate::app::inspector::subtitles::color::{
     settings_subtitle_hue_label, settings_subtitle_sv_label, settings_subtitle_sv_value,
@@ -22,6 +22,7 @@ use crate::app::inspector::subtitles::state::{
 use crate::app::inspector::subtitles::view::SettingsSubtitleColorFieldSpec;
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{
@@ -114,6 +115,7 @@ impl Element for SettingsSubtitleColorBoundsProbe {
     reason = "The color field keeps trigger behavior, draft color setup, and popover mounting together."
 )]
 pub(super) fn settings_subtitle_color_field(
+    locale: Locale,
     spec: SettingsSubtitleColorFieldSpec<'_>,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
@@ -239,6 +241,7 @@ pub(super) fn settings_subtitle_color_field(
         field = field.child(
             deferred(crate::app::components::frame_floating_popover(
                 settings_subtitle_color_picker(
+                    locale,
                     target,
                     hsv,
                     draft,
@@ -266,6 +269,7 @@ pub(super) fn settings_subtitle_color_field(
     reason = "The color picker needs color state, input focus, popover focus handles, animation progress, and render context."
 )]
 pub(super) fn settings_subtitle_color_picker(
+    locale: Locale,
     target: SettingsSubtitleColorTarget,
     hsv: SettingsSubtitleHsv,
     draft: &str,
@@ -287,9 +291,9 @@ pub(super) fn settings_subtitle_color_picker(
     };
     let panel = frame_color_picker_panel(
         progress,
-        settings_subtitle_sv_square(target, hsv, popover_focuses.sv, palette, cx),
-        settings_subtitle_hue_slider(target, hsv, popover_focuses.hue, palette, cx),
-        frame_text_input(
+        settings_subtitle_sv_square(locale, target, hsv, popover_focuses.sv, palette, cx),
+        settings_subtitle_hue_slider(locale, target, hsv, popover_focuses.hue, palette, cx),
+        frame_text_input_with_label(
             FrameTextInputSpec {
                 id: match target {
                     SettingsSubtitleColorTarget::Font => "settings-subtitle-font-color-hex",
@@ -301,6 +305,11 @@ pub(super) fn settings_subtitle_color_picker(
                 focus,
                 kind: input_kind,
             },
+            &locale.text(if target == SettingsSubtitleColorTarget::Font {
+                Message::SubtitleFontHex
+            } else {
+                Message::SubtitleOutlineHex
+            }),
             palette,
             window,
             cx,
@@ -345,6 +354,7 @@ pub(super) fn settings_subtitle_color_picker(
 }
 
 pub(super) fn settings_subtitle_sv_square(
+    locale: Locale,
     target: SettingsSubtitleColorTarget,
     hsv: SettingsSubtitleHsv,
     focus: Option<&FocusHandle>,
@@ -362,8 +372,8 @@ pub(super) fn settings_subtitle_sv_square(
             SettingsSubtitleColorTarget::Outline => "settings-subtitle-outline-color-sv",
         })
         .role(gpui::Role::ColorWell)
-        .aria_label(settings_subtitle_sv_label(target))
-        .aria_value(settings_subtitle_sv_value(hsv))
+        .aria_label(settings_subtitle_sv_label(locale, target))
+        .aria_value(settings_subtitle_sv_value(locale, hsv))
         .relative()
         .h(theme::ui_rem(FRAME_COLOR_PICKER_SV_HEIGHT))
         .w_full()
@@ -436,6 +446,7 @@ pub(super) fn settings_subtitle_sv_square(
     reason = "The hue slider combines pointer, accessibility increment/decrement, and keyboard behavior for one control."
 )]
 pub(super) fn settings_subtitle_hue_slider(
+    locale: Locale,
     target: SettingsSubtitleColorTarget,
     hsv: SettingsSubtitleHsv,
     focus: Option<&FocusHandle>,
@@ -499,7 +510,7 @@ pub(super) fn settings_subtitle_hue_slider(
     let slider = if let Some(focus) = focus {
         apply_accessible_slider_with_focus(
             slider,
-            settings_subtitle_hue_label(target),
+            settings_subtitle_hue_label(locale, target),
             true,
             hsv.h,
             0.0,
@@ -511,7 +522,7 @@ pub(super) fn settings_subtitle_hue_slider(
     } else {
         apply_accessible_slider(
             slider,
-            settings_subtitle_hue_label(target),
+            settings_subtitle_hue_label(locale, target),
             true,
             hsv.h,
             0.0,

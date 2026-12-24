@@ -5,34 +5,29 @@ use crate::app::components::{
 use crate::app::inspector::{settings_field_label, settings_hint_text, settings_section};
 use crate::app::motion::{motion_is_hidden, surface_motion};
 use crate::app::preferences::state::AppearancePopover;
-use crate::app::preferences::view::AppSettingsSelectFocuses;
+use crate::app::preferences::view::{AppSettingsDrawerProps, AppSettingsSelectFocuses};
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
-use crate::appearance::{AppearanceSettings, ColorTheme, ScalePreset};
+use crate::appearance::{ColorTheme, Locale, ScalePreset};
+#[cfg(feature = "localization-preview")]
+use crate::i18n::Language;
+use crate::i18n::Message;
 use crate::theme;
 use gpui::prelude::{ParentElement, Styled};
 use gpui::{
     Context, InteractiveElement, ScrollHandle, StatefulInteractiveElement, Window, div, px,
 };
+use std::borrow::Cow;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The appearance section explicitly receives both independent select states, focus groups, and theme context."
-)]
 pub(in crate::app) fn app_settings_appearance_section(
-    appearance: AppearanceSettings,
-    error: Option<&str>,
-    theme_popover: PopoverState,
-    ui_scale_popover: PopoverState,
-    theme_scroll_handle: &ScrollHandle,
-    ui_scale_scroll_handle: &ScrollHandle,
-    theme_focuses: AppSettingsSelectFocuses<'_>,
-    ui_scale_focuses: AppSettingsSelectFocuses<'_>,
-    palette: &'static theme::ThemePalette,
+    props: &AppSettingsDrawerProps<'_>,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    let mut section = settings_section("Appearance", palette)
+    let appearance = props.appearance;
+    let palette = props.palette;
+    let locale = appearance.language.locale();
+    let mut section = settings_section(&locale.text(Message::Appearance), palette)
         .child(
             div()
                 .grid()
@@ -41,9 +36,10 @@ pub(in crate::app) fn app_settings_appearance_section(
                 .child(app_settings_appearance_select(
                     AppSettingsAppearanceSelectProps {
                         selected: appearance.color_theme,
-                        popover_state: theme_popover,
-                        scroll_handle: theme_scroll_handle,
-                        focuses: theme_focuses,
+                        popover_state: props.theme_popover,
+                        scroll_handle: props.theme_scroll_handle,
+                        focuses: props.theme_focuses,
+                        locale,
                         palette,
                     },
                     window,
@@ -52,9 +48,10 @@ pub(in crate::app) fn app_settings_appearance_section(
                 .child(app_settings_appearance_select(
                     AppSettingsAppearanceSelectProps {
                         selected: appearance.ui_scale,
-                        popover_state: ui_scale_popover,
-                        scroll_handle: ui_scale_scroll_handle,
-                        focuses: ui_scale_focuses,
+                        popover_state: props.ui_scale_popover,
+                        scroll_handle: props.ui_scale_scroll_handle,
+                        focuses: props.ui_scale_focuses,
+                        locale,
                         palette,
                     },
                     window,
@@ -62,11 +59,27 @@ pub(in crate::app) fn app_settings_appearance_section(
                 )),
         )
         .child(settings_hint_text(
-            "Changes the color theme and size of the complete interface.",
+            &locale.text(Message::AppearanceHint),
             palette,
         ));
 
-    if let Some(error) = error {
+    #[cfg(feature = "localization-preview")]
+    {
+        section = section.child(app_settings_appearance_select(
+            AppSettingsAppearanceSelectProps {
+                selected: appearance.language,
+                popover_state: props.language_popover,
+                scroll_handle: props.language_scroll_handle,
+                focuses: props.language_focuses,
+                locale,
+                palette,
+            },
+            window,
+            cx,
+        ));
+    }
+
+    if let Some(error) = props.appearance_error {
         section = section.child(
             div()
                 .id("app-settings-appearance-error")
@@ -81,7 +94,7 @@ pub(in crate::app) fn app_settings_appearance_section(
 }
 
 pub(in crate::app) trait AppSettingsAppearanceValue: Copy + Eq + 'static {
-    const LABEL: &'static str;
+    fn label(locale: Locale) -> Cow<'static, str>;
     const TRIGGER_ID: &'static str;
     const LIST_ID: &'static str;
     const PANEL_ID: &'static str;
@@ -90,13 +103,15 @@ pub(in crate::app) trait AppSettingsAppearanceValue: Copy + Eq + 'static {
     const POPOVER: AppearancePopover;
 
     fn options() -> &'static [Self];
-    fn display(self) -> &'static str;
+    fn display(self, _: Locale) -> Cow<'static, str>;
     fn option_id(self) -> String;
     fn apply(self, root: &mut FrameRoot, window: &mut Window);
 }
 
 impl AppSettingsAppearanceValue for ColorTheme {
-    const LABEL: &'static str = "Theme";
+    fn label(locale: Locale) -> Cow<'static, str> {
+        locale.text(Message::Theme).into()
+    }
     const TRIGGER_ID: &'static str = "app-settings-theme";
     const LIST_ID: &'static str = "app-settings-theme-options-list";
     const PANEL_ID: &'static str = "app-settings-theme-options";
@@ -108,8 +123,13 @@ impl AppSettingsAppearanceValue for ColorTheme {
         &Self::ALL
     }
 
-    fn display(self) -> &'static str {
-        self.display()
+    fn display(self, locale: Locale) -> Cow<'static, str> {
+        locale
+            .text(match self {
+                Self::Dark => Message::Dark,
+                Self::Light => Message::Light,
+            })
+            .into()
     }
 
     fn option_id(self) -> String {
@@ -122,7 +142,9 @@ impl AppSettingsAppearanceValue for ColorTheme {
 }
 
 impl AppSettingsAppearanceValue for ScalePreset {
-    const LABEL: &'static str = "UI scale";
+    fn label(locale: Locale) -> Cow<'static, str> {
+        locale.text(Message::UiScale).into()
+    }
     const TRIGGER_ID: &'static str = "app-settings-ui-scale";
     const LIST_ID: &'static str = "app-settings-ui-scale-options-list";
     const PANEL_ID: &'static str = "app-settings-ui-scale-options";
@@ -134,8 +156,8 @@ impl AppSettingsAppearanceValue for ScalePreset {
         &Self::ALL
     }
 
-    fn display(self) -> &'static str {
-        self.display()
+    fn display(self, _: Locale) -> Cow<'static, str> {
+        self.display().into()
     }
 
     fn option_id(self) -> String {
@@ -147,12 +169,51 @@ impl AppSettingsAppearanceValue for ScalePreset {
     }
 }
 
+#[cfg(feature = "localization-preview")]
+impl AppSettingsAppearanceValue for Language {
+    const TRIGGER_ID: &'static str = "app-settings-language";
+    const LIST_ID: &'static str = "app-settings-language-options-list";
+    const PANEL_ID: &'static str = "app-settings-language-options";
+    const SCROLLBAR_ID: &'static str = "app-settings-language-scrollbar";
+    const MOTION_ID: &'static str = "app-settings-language-motion";
+    const POPOVER: AppearancePopover = AppearancePopover::Language;
+
+    fn options() -> &'static [Self] {
+        &[
+            Self::System,
+            Self::Fixed(Locale::English),
+            Self::Fixed(Locale::Russian),
+        ]
+    }
+
+    fn label(locale: Locale) -> Cow<'static, str> {
+        locale.text(Message::Language).into()
+    }
+
+    fn display(self, locale: Locale) -> Cow<'static, str> {
+        match self {
+            Self::System => locale.text(Message::SystemLanguage).into(),
+            Self::Fixed(Locale::English) => "English".into(),
+            Self::Fixed(Locale::Russian) => "Русский".into(),
+        }
+    }
+
+    fn option_id(self) -> String {
+        format!("app-settings-language-option-{}", self.code())
+    }
+
+    fn apply(self, root: &mut FrameRoot, _window: &mut Window) {
+        root.set_language(self);
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::app) struct AppSettingsAppearanceSelectProps<'a, T> {
     pub(in crate::app) selected: T,
     pub(in crate::app) popover_state: PopoverState,
     pub(in crate::app) scroll_handle: &'a ScrollHandle,
-    pub(in crate::app) focuses: AppSettingsSelectFocuses<'a>,
+    pub(in crate::app) focuses: &'a AppSettingsSelectFocuses,
+    pub(in crate::app) locale: Locale,
     pub(in crate::app) palette: &'static theme::ThemePalette,
 }
 
@@ -166,14 +227,16 @@ pub(in crate::app) fn app_settings_appearance_select<T: AppSettingsAppearanceVal
         popover_state,
         scroll_handle,
         focuses,
+        locale,
         palette,
     } = props;
+    let label = T::label(locale);
     let items = T::options()
         .iter()
         .enumerate()
         .map(|(index, option)| FrameSelectItem {
             id: option.option_id(),
-            label: option.display().into(),
+            label: option.display(locale).into_owned(),
             selected: *option == selected,
             enabled: true,
             focus: focuses.options.get(index).cloned(),
@@ -182,15 +245,15 @@ pub(in crate::app) fn app_settings_appearance_select<T: AppSettingsAppearanceVal
     let progress =
         app_settings_appearance_popover_progress::<T>(popover_state.is_open(), window, cx);
     frame_field()
-        .child(settings_field_label(T::LABEL, palette))
+        .child(settings_field_label(&label, palette))
         .child(frame_select_control(
             FrameSelectProps {
                 id: T::TRIGGER_ID,
                 panel_id: T::PANEL_ID,
                 list_id: T::LIST_ID,
                 scrollbar_id: T::SCROLLBAR_ID,
-                label: T::LABEL,
-                display: selected.display(),
+                label: &label,
+                display: &selected.display(locale),
                 items,
                 enabled: true,
                 open: popover_state.is_open(),
@@ -201,8 +264,8 @@ pub(in crate::app) fn app_settings_appearance_select<T: AppSettingsAppearanceVal
                 } else {
                     ButtonVariant::Outline
                 },
-                trigger_focus: Some(focuses.trigger),
-                panel_focus: Some(focuses.panel),
+                trigger_focus: Some(&focuses.trigger),
+                panel_focus: Some(&focuses.panel),
                 scroll: scroll_handle,
                 palette,
             },

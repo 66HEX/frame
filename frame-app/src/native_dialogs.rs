@@ -5,6 +5,7 @@ use crate::file_filters::{
     LUT_FILE_EXTENSIONS, SELECTABLE_SUBTITLE_FILE_EXTENSIONS, SOURCE_FILE_EXTENSIONS,
     VIDEO_FILE_EXTENSIONS, selectable_subtitle_extensions_for_container,
 };
+use crate::i18n::{Locale, Message};
 use gpui::Window;
 use rfd::{AsyncFileDialog, FileHandle};
 use std::path::PathBuf;
@@ -141,13 +142,27 @@ pub async fn pick_lut_file(dialog: AsyncFileDialog) -> Option<PathBuf> {
 }
 
 #[must_use]
-pub fn source_file_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(SOURCE_FILE_DIALOG_SPEC).set_parent(parent)
+pub fn source_file_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new()
+        .set_title(locale.text(Message::ImportTitle))
+        .set_parent(parent);
+    let labels: [Message; SOURCE_FILE_DIALOG_FILTERS.len()] = [
+        Message::ImportMedia,
+        Message::ImportVideos,
+        Message::ImportAudio,
+        Message::ImportImages,
+    ];
+    for (message, filter) in labels.into_iter().zip(SOURCE_FILE_DIALOG_FILTERS) {
+        dialog = dialog.add_filter(locale.text(message), filter.extensions);
+    }
+    dialog
 }
 
 #[must_use]
-pub fn source_folder_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(SOURCE_FOLDER_DIALOG_SPEC).set_parent(parent)
+pub fn source_folder_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    AsyncFileDialog::new()
+        .set_title(locale.text(Message::ImportFolder))
+        .set_parent(parent)
 }
 
 #[must_use]
@@ -156,29 +171,45 @@ pub fn output_folder_dialog(parent: &Window) -> AsyncFileDialog {
 }
 
 #[must_use]
-pub fn subtitle_file_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(SUBTITLE_FILE_DIALOG_SPEC).set_parent(parent)
+pub fn subtitle_file_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::SubtitleChooseFile));
+    for filter in SUBTITLE_FILE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(locale.text(Message::SubtitleFiles), filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 #[must_use]
-pub fn external_subtitle_file_dialog(parent: &Window, container: &str) -> AsyncFileDialog {
+pub fn external_subtitle_file_dialog(
+    parent: &Window,
+    container: &str,
+    locale: Locale,
+) -> AsyncFileDialog {
     AsyncFileDialog::new()
-        .set_title(EXTERNAL_SUBTITLE_FILE_DIALOG_SPEC.title)
+        .set_title(locale.text(Message::SubtitleChooseExternal))
         .add_filter(
-            "Subtitles",
+            locale.text(Message::SubtitleFiles),
             selectable_subtitle_extensions_for_container(container),
         )
         .set_parent(parent)
 }
 
 #[must_use]
-pub fn overlay_image_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(OVERLAY_IMAGE_DIALOG_SPEC).set_parent(parent)
+pub fn overlay_image_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::OverlayChooseImage));
+    for filter in OVERLAY_IMAGE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(locale.text(Message::ImportImages), filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 #[must_use]
-pub fn lut_file_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(LUT_FILE_DIALOG_SPEC).set_parent(parent)
+pub fn lut_file_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::FilterLutDialog));
+    for filter in LUT_FILE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(filter.label, filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 fn file_dialog_from_spec(spec: NativeDialogSpec) -> AsyncFileDialog {

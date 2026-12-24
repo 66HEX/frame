@@ -136,8 +136,8 @@ impl FrameRoot {
         true
     }
 
-    pub(in crate::app) fn prompt_add_source(window: &Window, cx: &Context<Self>) {
-        let dialog = source_file_dialog(window);
+    pub(in crate::app) fn prompt_add_source(&self, window: &Window, cx: &Context<Self>) {
+        let dialog = source_file_dialog(window, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let paths = pick_source_files(dialog).await;
             let Some(paths) = paths else {
@@ -153,8 +153,8 @@ impl FrameRoot {
         .detach();
     }
 
-    pub(in crate::app) fn prompt_add_source_folder(window: &Window, cx: &Context<Self>) {
-        let dialog = source_folder_dialog(window);
+    pub(in crate::app) fn prompt_add_source_folder(&self, window: &Window, cx: &Context<Self>) {
+        let dialog = source_folder_dialog(window, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let Some(path) = pick_source_folder(dialog).await else {
                 return;

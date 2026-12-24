@@ -21,6 +21,8 @@ pub fn active_view_from_env_value(value: Option<&str>) -> ActiveView {
 pub enum VisualFixture {
     AppSettings,
     AppSettingsThemeOpen,
+    #[cfg(feature = "localization-preview")]
+    AppSettingsLanguageOpen,
     AppSettingsUiOpen,
     LogsActive,
     PreviewCrop,
@@ -33,6 +35,7 @@ pub enum VisualFixture {
     SettingsVideoVp9,
     SettingsVideoHardware,
     PreviewReady,
+    PreviewSourceFrameSaved,
     PreviewTransport,
     PreviewTrim,
     SettingsAudio,
@@ -40,6 +43,7 @@ pub enum VisualFixture {
     SettingsAudioSampleRate,
     SettingsAudioFilters,
     SettingsImages,
+    SettingsImagesWebp,
     SettingsMetadata,
     SettingsOutput,
     SettingsPresets,
@@ -61,6 +65,8 @@ pub fn visual_fixture_from_env_value(value: Option<&str>) -> Option<VisualFixtur
     match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
         Some("app-settings") => Some(VisualFixture::AppSettings),
         Some("app-settings-theme-open") => Some(VisualFixture::AppSettingsThemeOpen),
+        #[cfg(feature = "localization-preview")]
+        Some("app-settings-language-open") => Some(VisualFixture::AppSettingsLanguageOpen),
         Some("app-settings-ui-open") => Some(VisualFixture::AppSettingsUiOpen),
         Some("logs-active") => Some(VisualFixture::LogsActive),
         Some("preview-crop-options") => Some(VisualFixture::PreviewCropOptions),
@@ -73,6 +79,7 @@ pub fn visual_fixture_from_env_value(value: Option<&str>) -> Option<VisualFixtur
         Some("preview-anamorphic-overlay") => Some(VisualFixture::PreviewAnamorphicOverlay),
         Some("preview-crop") => Some(VisualFixture::PreviewCrop),
         Some("preview-ready") => Some(VisualFixture::PreviewReady),
+        Some("preview-source-frame-saved") => Some(VisualFixture::PreviewSourceFrameSaved),
         Some("preview-transport") => Some(VisualFixture::PreviewTransport),
         Some("preview-trim") => Some(VisualFixture::PreviewTrim),
         Some("settings-audio") => Some(VisualFixture::SettingsAudio),
@@ -80,6 +87,7 @@ pub fn visual_fixture_from_env_value(value: Option<&str>) -> Option<VisualFixtur
         Some("settings-audio-tracks") => Some(VisualFixture::SettingsAudioTracks),
         Some("settings-audio-filters") => Some(VisualFixture::SettingsAudioFilters),
         Some("settings-images") => Some(VisualFixture::SettingsImages),
+        Some("settings-images-webp") => Some(VisualFixture::SettingsImagesWebp),
         Some("settings-metadata") => Some(VisualFixture::SettingsMetadata),
         Some("settings-output") => Some(VisualFixture::SettingsOutput),
         Some("settings-presets") => Some(VisualFixture::SettingsPresets),
@@ -121,27 +129,29 @@ pub enum StartAvailability {
 
 impl StartAvailability {
     #[must_use]
-    pub const fn button_label(self) -> &'static str {
-        match self {
-            Self::Ready => "Start",
-            Self::Processing => "Processing",
-            Self::NoFiles => "Add a source",
-            Self::NoSelectedFiles => "Select files",
-            Self::NoActionableFiles => "Nothing pending",
-            Self::MissingOutputDirectory => "Choose output",
-        }
+    pub fn button_label(self, locale: crate::i18n::Locale) -> String {
+        use crate::i18n::Message;
+        locale.text(match self {
+            Self::Ready => Message::StartReady,
+            Self::Processing => Message::StartProcessing,
+            Self::NoFiles => Message::StartNoFiles,
+            Self::NoSelectedFiles => Message::StartNoSelected,
+            Self::NoActionableFiles => Message::StartNoActionable,
+            Self::MissingOutputDirectory => Message::StartMissingOutput,
+        })
     }
 
     #[must_use]
-    pub const fn accessibility_label(self) -> &'static str {
-        match self {
-            Self::Ready => "Start conversion",
-            Self::Processing => "Conversion in progress",
-            Self::NoFiles => "Add a source to start a conversion",
-            Self::NoSelectedFiles => "Select at least one file to start a conversion",
-            Self::NoActionableFiles => "No selected files are ready to convert",
-            Self::MissingOutputDirectory => "Choose an output folder before starting",
-        }
+    pub fn accessibility_label(self, locale: crate::i18n::Locale) -> String {
+        use crate::i18n::Message;
+        locale.text(match self {
+            Self::Ready => Message::StartReadyHint,
+            Self::Processing => Message::StartProcessingHint,
+            Self::NoFiles => Message::StartNoFilesHint,
+            Self::NoSelectedFiles => Message::StartNoSelectedHint,
+            Self::NoActionableFiles => Message::StartNoActionableHint,
+            Self::MissingOutputDirectory => Message::StartMissingOutputHint,
+        })
     }
 
     #[must_use]

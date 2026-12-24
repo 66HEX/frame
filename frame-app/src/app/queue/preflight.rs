@@ -2,6 +2,7 @@ use crate::app::root::FrameRoot;
 use crate::conversion_runner::ConversionProcessController;
 use crate::conversion_runner::video_route::{needs_video_route, plan_task_video};
 use crate::file_queue::FileStatus;
+use crate::i18n::{Locale, Message};
 use frame_core::args::VideoRoute;
 use frame_core::events::ConversionEvent;
 use frame_core::types::ConversionTask;
@@ -14,7 +15,27 @@ struct PlannedBatch {
     tasks: Vec<ConversionTask>,
     routes: HashMap<String, VideoRoute>,
     messages: Vec<ConversionEvent>,
-    fallbacks: HashMap<String, String>,
+    fallbacks: HashMap<String, FallbackNotice>,
+}
+
+#[derive(Clone, Debug)]
+struct FallbackNotice {
+    name: String,
+    reason: String,
+    route: VideoRoute,
+}
+impl FallbackNotice {
+    fn display(&self, locale: Locale) -> String {
+        let route = &self.route;
+        let summary = locale.text(Message::PreflightDecode {
+            decoder: route.decoder.clone(),
+            filters: route.filters.clone(),
+            encoder: route.encoder.clone(),
+            format: route.format.clone(),
+            device: route.device.clone(),
+        });
+        format!("{}: {}\n{summary}", self.name, self.reason)
+    }
 }
 
 fn exports_jpeg_xl(task: &ConversionTask) -> bool {
@@ -85,9 +106,14 @@ impl PlannedBatch {
                         batch
                             .messages
                             .push(ConversionEvent::log(&id, format!("[WARN] {reason}")));
-                        batch
-                            .fallbacks
-                            .insert(id.clone(), format!("{name}: {reason}\n{summary}"));
+                        batch.fallbacks.insert(
+                            id.clone(),
+                            FallbackNotice {
+                                name: name.into_owned(),
+                                reason: reason.clone(),
+                                route: route.clone(),
+                            },
+                        );
                     }
                     batch.routes.insert(id, route);
                 }
@@ -159,10 +185,16 @@ impl FrameRoot {
             return;
         }
 
+        let locale = self.appearance.language.locale();
         let details: Vec<_> = batch
             .tasks
             .iter()
-            .filter_map(|task| batch.fallbacks.remove(&task.id))
+            .filter_map(|task| {
+                batch
+                    .fallbacks
+                    .remove(&task.id)
+                    .map(|notice| notice.display(locale))
+            })
             .collect();
         if details.is_empty() {
             self.spawn_conversion_batch(batch.tasks, batch.routes, cx);
@@ -171,11 +203,11 @@ impl FrameRoot {
 
         let decision = window.prompt(
             PromptLevel::Warning,
-            "Use the available video settings?",
+            &locale.text(Message::PreflightQuestion),
             Some(&details.join("\n\n")),
             &[
-                PromptButton::ok("Continue export"),
-                PromptButton::cancel("Cancel batch"),
+                PromptButton::ok(locale.text(Message::PreflightContinue)),
+                PromptButton::cancel(locale.text(Message::PreflightCancel)),
             ],
             cx,
         );

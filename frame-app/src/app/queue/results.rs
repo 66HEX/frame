@@ -1,4 +1,5 @@
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use gpui::{Context, PromptButton, PromptLevel, Window};
 use std::path::{Path, PathBuf};
 
@@ -9,10 +10,10 @@ pub(super) enum ResultAction {
 }
 
 impl ResultAction {
-    pub(super) const fn label(self) -> &'static str {
+    pub(super) const fn message(self) -> Message {
         match self {
-            Self::Open => "Open result",
-            Self::Reveal => "Show result in folder",
+            Self::Open => Message::QueueResultOpen,
+            Self::Reveal => Message::QueueResultReveal,
         }
     }
 
@@ -59,38 +60,51 @@ impl FrameRoot {
         else {
             return;
         };
+        let locale = self.appearance.language.locale();
         let (title, detail) = match std::fs::metadata(&path) {
             Ok(metadata) if metadata.is_file() => {
                 action.dispatch(&path, cx);
                 return;
             }
-            Ok(_) => (
-                "Result is not a file",
-                format!(
-                    "The saved result path is no longer a file:\n{}\nChoose Convert again to create a new result.",
-                    path.display()
-                ),
-            ),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
-                "Result file not found",
-                format!(
-                    "The result may have been moved or deleted:\n{}\nChoose Convert again to create a new result.",
-                    path.display()
-                ),
-            ),
-            Err(error) => (
-                "Unable to access result",
-                format!(
-                    "Unable to access {}: {error}\nCheck that the drive is available and you have permission to open the file.",
-                    path.display()
-                ),
-            ),
+            result => {
+                let (title, first, last) = match result {
+                    Ok(_) => (
+                        Message::ResultNotFile,
+                        Message::ResultNotFileHint,
+                        Message::ResultRetry,
+                    ),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => (
+                        Message::ResultNotFound,
+                        Message::ResultNotFoundHint,
+                        Message::ResultRetry,
+                    ),
+                    Err(error) => (
+                        Message::ResultUnavailable,
+                        Message::ResultAccessHint {
+                            path: path.display().to_string(),
+                            error: error.to_string(),
+                        },
+                        Message::ResultCheck,
+                    ),
+                };
+                let detail = if matches!(first, Message::ResultAccessHint { .. }) {
+                    format!("{}\n{}", locale.text(first), locale.text(last))
+                } else {
+                    format!(
+                        "{}\n{}\n{}",
+                        locale.text(first),
+                        path.display(),
+                        locale.text(last)
+                    )
+                };
+                (locale.text(title), detail)
+            }
         };
         let response = window.prompt(
             PromptLevel::Warning,
-            title,
+            &title,
             Some(&detail),
-            &[PromptButton::cancel("Cancel")],
+            &[PromptButton::cancel(locale.text(Message::Cancel))],
             cx,
         );
         cx.spawn(async move |_, _| {

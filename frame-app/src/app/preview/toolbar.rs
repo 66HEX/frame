@@ -12,6 +12,7 @@ use crate::app::preview::source_export_toolbar::{
 use crate::app::preview::state::PreviewCanvasZoomDirection;
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
 use gpui::{
@@ -93,7 +94,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-rotate",
                 assets::ICON_ROTATE_CW,
-                "Rotate preview",
+                state.locale.text(Message::PreviewRotate),
                 None,
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -111,7 +112,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-flip-horizontal",
                 assets::ICON_FLIP_HORIZONTAL,
-                "Flip horizontally",
+                state.locale.text(Message::PreviewFlipHorizontal),
                 Some(state.crop.flip_horizontal),
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -129,7 +130,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-flip-vertical",
                 assets::ICON_FLIP_VERTICAL,
-                "Flip vertically",
+                state.locale.text(Message::PreviewFlipVertical),
                 Some(state.crop.flip_vertical),
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -147,7 +148,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button_with_focus(
                 "preview-tool-crop",
                 assets::ICON_CROP,
-                "Crop",
+                state.locale.text(Message::PreviewCrop),
                 Some(state.crop.crop_mode || state.crop.applied_crop.is_some()),
                 crop_enabled,
                 focuses.crop,
@@ -167,7 +168,7 @@ pub(in crate::app) fn preview_toolbar(
                 preview_tool_button_with_focus(
                     "preview-tool-overlay",
                     assets::ICON_FILE_IMAGE,
-                    "Overlay image",
+                    state.locale.text(Message::PreviewOverlay),
                     Some(state.overlay.overlay_mode || state.overlay.has_overlay),
                     overlay_enabled,
                     focuses.overlay,
@@ -184,11 +185,18 @@ pub(in crate::app) fn preview_toolbar(
             )
         })
         .when_some(source_frame_export, |toolbar, control| {
-            toolbar.child(source_frame_export_button(control, palette, window, cx))
+            toolbar.child(source_frame_export_button(
+                state.locale,
+                control,
+                palette,
+                window,
+                cx,
+            ))
         })
 }
 
 pub(in crate::app) fn source_frame_only_toolbar(
+    locale: Locale,
     control: SourceFrameExportControl<'_>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -198,10 +206,13 @@ pub(in crate::app) fn source_frame_only_toolbar(
         .absolute()
         .top(theme::ui_rem(PREVIEW_TOOLBAR_OFFSET))
         .left(theme::ui_rem(PREVIEW_TOOLBAR_OFFSET))
-        .child(source_frame_export_button(control, palette, window, cx))
+        .child(source_frame_export_button(
+            locale, control, palette, window, cx,
+        ))
 }
 
 fn source_frame_export_button(
+    locale: Locale,
     control: SourceFrameExportControl<'_>,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -211,23 +222,23 @@ fn source_frame_export_button(
     let (icon, label, description) = match action {
         SourceFrameToolbarAction::Export => (
             assets::ICON_CAMERA_FRAME,
-            "Export source frame",
-            super::source_export_toolbar::SOURCE_FRAME_DESCRIPTION,
+            Message::ExportSourceFrame,
+            Message::ExportSourceDescription,
         ),
         SourceFrameToolbarAction::Cancel => (
             assets::ICON_CLOSE,
             if control.enabled {
-                "Cancel export"
+                Message::ExportCancel
             } else {
-                "Cancelling export…"
+                Message::ExportCancelling
             },
-            "Cancel the current source frame export.",
+            Message::ExportCancelHint,
         ),
     };
     preview_tool_button_with_focus(
         "source-frame-export",
         icon,
-        label,
+        locale.text(label),
         None,
         control.enabled,
         control.focus,
@@ -236,7 +247,7 @@ fn source_frame_export_button(
         window,
         cx,
     )
-    .aria_description(description)
+    .aria_description(locale.text(description))
     .on_click(
         cx.listener(move |root, _: &ClickEvent, _, cx| match action {
             SourceFrameToolbarAction::Export => root.start_source_frame_export(cx),
@@ -246,6 +257,7 @@ fn source_frame_export_button(
 }
 
 pub(in crate::app) fn source_frame_cancel_button(
+    locale: Locale,
     focus: &FocusHandle,
     enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -253,6 +265,7 @@ pub(in crate::app) fn source_frame_cancel_button(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
     source_frame_export_button(
+        locale,
         SourceFrameExportControl {
             focus,
             enabled,
@@ -285,7 +298,7 @@ pub(in crate::app) fn preview_zoom_toolbar(
             preview_tool_button(
                 "preview-zoom-out",
                 assets::ICON_MINUS,
-                "Zoom out",
+                state.locale.text(Message::PreviewZoomOut),
                 None,
                 enabled,
                 TooltipPlacement::Above,
@@ -303,7 +316,7 @@ pub(in crate::app) fn preview_zoom_toolbar(
             preview_tool_button(
                 "preview-zoom-in",
                 assets::ICON_PLUS,
-                "Zoom in",
+                state.locale.text(Message::PreviewZoomIn),
                 None,
                 enabled,
                 TooltipPlacement::Above,

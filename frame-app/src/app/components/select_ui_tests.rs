@@ -10,7 +10,7 @@ struct SelectCase {
     panel: &'static str,
 }
 
-const SELECTS: [SelectCase; 6] = [
+const SELECTS: &[SelectCase] = &[
     SelectCase {
         fixture: VisualFixture::AppSettings,
         trigger: "app-settings-theme",
@@ -40,6 +40,12 @@ const SELECTS: [SelectCase; 6] = [
         fixture: VisualFixture::PreviewCropCustom,
         trigger: "crop-units",
         panel: "crop-units-panel",
+    },
+    #[cfg(feature = "localization-preview")]
+    SelectCase {
+        fixture: VisualFixture::AppSettings,
+        trigger: "app-settings-language",
+        panel: "app-settings-language-options",
     },
 ];
 
@@ -199,7 +205,7 @@ fn select_window<'a>(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Frame select test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(case.fixture));
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;
@@ -324,7 +330,7 @@ fn select_highlight_stays_consistent_between_open_pointer_and_keyboard_focus() {
 fn every_select_opens_navigates_closes_and_reopens_in_both_themes_and_scales() {
     for theme in [ColorTheme::Dark, ColorTheme::Light] {
         for scale in [ScalePreset::Percent100, ScalePreset::Percent200] {
-            for case in &SELECTS {
+            for case in SELECTS {
                 let mut app = TestAppContext::single();
                 let (root, cx) = select_window(&mut app, case, theme, scale);
                 for keyboard in [false, true] {

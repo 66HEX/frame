@@ -4,6 +4,7 @@ use crate::app::components::{
 };
 use crate::app::preview::PreviewTimelineDragPreview;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::f64_to_f32;
 use crate::theme;
 use gpui::prelude::*;
@@ -90,6 +91,7 @@ impl Element for PreviewOverlayOpacityBoundsProbe {
 }
 
 pub(super) fn preview_overlay_opacity_slider(
+    locale: Locale,
     value: f64,
     enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -102,7 +104,7 @@ pub(super) fn preview_overlay_opacity_slider(
 
     frame_slider(
         "preview-overlay-opacity-slider",
-        "Overlay opacity",
+        locale.text(Message::PreviewOverlayOpacity),
         value,
         !enabled,
         palette,

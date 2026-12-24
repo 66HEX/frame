@@ -5,12 +5,15 @@ use crate::app::inspector::shared::{
     settings_filter_slider_row, settings_filter_subcontrols, signed_range_fraction,
     signed_range_value_for_key, signed_range_value_from_fraction,
 };
-use crate::app::inspector::video_filters::controls::settings_video_filter_reset;
+use crate::app::inspector::video_filters::controls::{
+    localize_filter_text, settings_video_filter_reset,
+};
 use crate::app::inspector::video_filters::spec::{
     VideoFilterRangeSpec, apply_video_filter_range, video_handle_id, video_slider_id,
     video_slider_label, video_target_id,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{Context, DragMoveEvent, IntoElement, Render, Window, div};
@@ -51,6 +54,7 @@ impl Render for VideoFilterRangeDragPreview {
 }
 
 pub(super) fn settings_video_filter_range_field(
+    locale: Locale,
     spec: VideoFilterRangeSpec,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -66,11 +70,11 @@ pub(super) fn settings_video_filter_range_field(
             "settings-video-filter-{}-toggle",
             video_target_id(spec.target)
         ),
-        spec.label,
+        localize_filter_text(locale, spec.label),
         if unavailable {
-            "This FFmpeg runtime does not provide the required filter."
+            locale.text(Message::FilterUnavailable)
         } else {
-            ""
+            String::new()
         },
         spec.enabled,
         toggle_disabled,
@@ -89,6 +93,7 @@ pub(super) fn settings_video_filter_range_field(
         },
     );
     let slider = settings_video_filter_range_slider(
+        locale,
         spec.value,
         spec.min,
         spec.max,
@@ -99,6 +104,7 @@ pub(super) fn settings_video_filter_range_field(
         cx,
     );
     let reset = settings_video_filter_reset(
+        locale,
         spec.target,
         spec.default_value,
         false,
@@ -127,6 +133,7 @@ pub(super) fn settings_video_filter_range_field(
     reason = "Range controls require domain limits, target, state and rendering context."
 )]
 pub(super) fn settings_video_filter_range_slider(
+    locale: Locale,
     value: i32,
     min: i32,
     max: i32,
@@ -143,7 +150,7 @@ pub(super) fn settings_video_filter_range_slider(
 
     frame_slider(
         video_slider_id(target),
-        video_slider_label(target),
+        localize_filter_text(locale, video_slider_label(target)),
         fraction,
         disabled,
         palette,

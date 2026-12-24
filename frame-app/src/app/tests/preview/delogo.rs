@@ -3,7 +3,7 @@ use crate::preview::Point as PreviewPoint;
 use crate::settings::{CropSettings, DelogoConfig, LensCorrectionConfig, ProcessingMode};
 
 fn root_with_delogo_video() -> FrameRoot {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     seed_ready_video(&mut root, "video", "/tmp/one.mp4");
     root.available_filters.delogo = true;
     root

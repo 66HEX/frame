@@ -33,6 +33,14 @@ and intentionally override only the state they need for the target scenario.
 
 ## Deterministic Native PNG Capture
 
+On macOS the snapshot process uses a prohibited activation policy and a
+hidden, unfocused window; it does not activate Frame or install app menus.
+This is native GPU readback, not a desktop screenshot, and does not include
+AppKit window decorations. To render a localized fixture, include
+`localization-preview` in the build features and set
+`FRAME_VISUAL_LANGUAGE=ru` (default: `en`). The language and fixture state
+are in-memory only; the installed application's settings are not loaded.
+
 The `render-snapshot` example draws a hidden 1200 × 800 logical-pixel window,
 settles motion, moves the simulated pointer outside the window, and draws three
 frames synchronously before GPU readback. It uses in-memory settings and does
@@ -47,6 +55,8 @@ FRAME_GPUI_UI_SCALE=100 \
 FRAME_VISUAL_THEME=dark \
 target/debug/examples/render-snapshot /tmp/frame-settings-video.png
 ```
+
+For launchers that normalize Unicode in environment variables (including macOS Foundation), pass the exact UTF-8 byte sequence as ASCII hexadecimal via `FRAME_VISUAL_CLICK_LABEL_HEX` instead. This targets the same in-process fixture control, not the physical pointer.
 
 Set `FRAME_VISUAL_CLICK_LABEL="Video encoder"` with
 `FRAME_GPUI_VISUAL_FIXTURE=settings-video-hardware` to capture the open encoder
@@ -128,6 +138,7 @@ Frame's application code retains its normal debug settings.
 | `app-settings-ui-open` | App settings with UI scale open at 200% | Scaled geometry and typography, scrollable sheet body, popover placement, and titlebar coexistence. |
 | `logs-active` | Logs tab with an active FFmpeg conversion | Log tab navigation, active file state, plain FFmpeg log rendering, progress line wrapping, monospaced text rendering, and scroll density. |
 | `preview-ready` | Workspace with a selected ready video source | Preview panel shell, selected video metadata, timeline controls, toolbar visibility, empty frame handling, and source video state. |
+| `preview-source-frame-saved` | Synthetic saved source frame dialog | Localized result file name, footer actions and wrapping, without exporting or opening a file. |
 | `preview-anamorphic-crop` | Real 320×180 grid with 2:1 sample aspect | A 128×128 raster crop displays twice as wide as it is tall; handles remain aligned with the visible frame. |
 | `preview-anamorphic-overlay` | Same anamorphic grid with a square logo | An 80×80 raster overlay displays at 160×80; the image fills its selection bounds. Both anamorphic fixtures seed a frame with request token zero and bypass asynchronous decoding only for their selected fixture file. |
 | `preview-crop` | Preview panel with crop mode enabled | Crop aspect bar, crop overlay geometry, crop handles, preview toolbar coexistence, and canvas framing while editing crop bounds. |

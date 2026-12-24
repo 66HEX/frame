@@ -1,6 +1,7 @@
 use crate::app::motion::{motion_is_hidden, surface_motion};
 use crate::app::primitives::{color, icon_svg};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use gpui::prelude::{ParentElement, Styled};
 use gpui::{Context, ExternalPaths, InteractiveElement, IntoElement, Window, div, px};
@@ -8,6 +9,7 @@ use gpui::{Context, ExternalPaths, InteractiveElement, IntoElement, Window, div,
 const DROP_HEADING_SIZE: f32 = 20.0;
 
 pub(in crate::app) fn drag_drop_overlay(
+    locale: Locale,
     is_open: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -71,7 +73,7 @@ pub(in crate::app) fn drag_drop_overlay(
                         .line_height(gpui::relative(1.4))
                         .font_weight(theme::TEXT_WEIGHT_MEDIUM)
                         .text_color(color(palette.text_primary))
-                        .child(theme::ui_text("Drop to add files")),
+                        .child(theme::ui_text(&locale.text(Message::QueueDrop))),
                 ),
         )
 }

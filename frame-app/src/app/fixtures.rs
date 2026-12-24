@@ -7,7 +7,7 @@ use crate::app::preferences::state::AppearancePopover;
 use crate::app::preview::state::CropSelect;
 use crate::app::root::FrameRoot;
 use crate::app::updates::state::UpdateStatus;
-use crate::appearance::{AppearanceSettings, ScalePreset};
+use crate::appearance::ScalePreset;
 use crate::file_queue::{FileItem, FileQueue, FileStatus};
 use crate::preview::CropRect;
 use crate::settings::{
@@ -50,18 +50,27 @@ const UPDATE_AVAILABLE_RELEASE_NOTES: &str = r"
 ";
 
 impl FrameRoot {
+    fn open_appearance_fixture(&mut self, popover: AppearancePopover) {
+        self.open_app_settings();
+        self.open_app_settings_appearance_popover(popover);
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The visual fixture dispatcher explicitly maps each synthetic scenario to its own state setup."
+    )]
     pub(super) fn apply_visual_fixture(&mut self, fixture: Option<VisualFixture>) {
         match fixture {
             Some(VisualFixture::AppSettings) => self.open_app_settings(),
             Some(VisualFixture::AppSettingsThemeOpen) => {
-                self.open_app_settings();
-                self.open_app_settings_appearance_popover(AppearancePopover::Theme);
+                self.open_appearance_fixture(AppearancePopover::Theme);
+            }
+            #[cfg(feature = "localization-preview")]
+            Some(VisualFixture::AppSettingsLanguageOpen) => {
+                self.open_appearance_fixture(AppearancePopover::Language);
             }
             Some(VisualFixture::AppSettingsUiOpen) => {
-                self.appearance = AppearanceSettings {
-                    ui_scale: ScalePreset::Percent200,
-                    ..self.appearance
-                };
+                self.appearance.ui_scale = ScalePreset::Percent200;
                 self.open_app_settings();
                 self.toggle_app_settings_appearance_popover(AppearancePopover::UiScale);
             }
@@ -98,6 +107,10 @@ impl FrameRoot {
             Some(VisualFixture::PreviewAnamorphicOverlay) => self.apply_anamorphic_fixture(true),
             Some(VisualFixture::PreviewCrop) => self.apply_preview_crop_fixture(),
             Some(VisualFixture::PreviewReady) => self.apply_preview_ready_fixture(),
+            Some(VisualFixture::PreviewSourceFrameSaved) => {
+                self.apply_preview_source_frame_saved_fixture();
+            }
+
             Some(VisualFixture::PreviewTransport | VisualFixture::PreviewTrim) => {
                 self.apply_preview_ready_fixture();
                 self.preview_ui.playback_file_id = Some("fixture-preview".into());
@@ -128,6 +141,13 @@ impl FrameRoot {
                 self.apply_settings_audio_filters_fixture();
             }
             Some(VisualFixture::SettingsImages) => self.apply_settings_images_fixture(),
+            Some(VisualFixture::SettingsImagesWebp) => {
+                self.apply_settings_images_fixture();
+                if let Some(file) = self.file_queue.selected_file_mut() {
+                    file.config.container = "webp".into();
+                    file.config.image_webp_lossless = true;
+                }
+            }
             Some(VisualFixture::SettingsMetadata) => self.apply_settings_metadata_fixture(),
             Some(VisualFixture::SettingsOutput) => self.apply_settings_output_fixture(),
             Some(VisualFixture::SettingsPresets) => self.apply_settings_presets_fixture(),
@@ -255,6 +275,19 @@ impl FrameRoot {
             );
         }
     }
+    fn apply_preview_source_frame_saved_fixture(&mut self) {
+        use crate::app::preview::actions::source_export::{
+            SourceFrameExportResult, SourceFrameExportStatus,
+        };
+        self.apply_preview_ready_fixture();
+        self.preview_ui.source_export.status = SourceFrameExportStatus::Saved;
+        self.preview_ui.source_export.result = Some(SourceFrameExportResult {
+            source_id: "fixture-preview".into(),
+            path: "/tmp/source_render_00-00-05.png".into(),
+        });
+        self.preview_ui.source_export.dialog.open();
+    }
+
     pub(super) fn apply_preview_ready_fixture(&mut self) {
         self.active_view = ActiveView::Workspace;
         self.file_queue.add_file(FileItem::from_path(

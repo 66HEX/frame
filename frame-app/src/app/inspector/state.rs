@@ -3,6 +3,7 @@ use crate::app::inspector::subtitles::state::{
     SettingsSubtitleColorInputFocuses, SettingsSubtitleFocuses, SettingsSubtitleHsv,
     SettingsSubtitleMode, SettingsSubtitlePopover,
 };
+use crate::i18n::Message;
 use crate::settings::{
     ConversionConfig, OutputSection, PresetDefinition, SettingsTab, SourceMetadata,
 };
@@ -23,15 +24,19 @@ pub(in crate::app) struct SettingsUiState {
     pub(in crate::app) active_tab: SettingsTab,
     pub(in crate::app) expanded_output_sections: std::collections::BTreeSet<OutputSection>,
     pub(in crate::app) max_concurrency_draft: String,
-    pub(in crate::app) max_concurrency_error: Option<String>,
-    pub(in crate::app) output_directory_error: Option<String>,
-    pub(in crate::app) preset_audio_error: Option<String>,
-    pub(in crate::app) appearance_error: Option<String>,
+    pub(in crate::app) max_concurrency_error: Option<Message>,
+    pub(in crate::app) output_directory_error: Option<Message>,
+    pub(in crate::app) preset_audio_error: Option<Message>,
+    pub(in crate::app) appearance_error: Option<Message>,
     pub(in crate::app) theme_popover: PopoverState,
     pub(in crate::app) ui_scale_popover: PopoverState,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_popover: PopoverState,
     pub(in crate::app) app_settings_scroll_handle: ScrollHandle,
     pub(in crate::app) theme_scroll_handle: ScrollHandle,
     pub(in crate::app) ui_scale_scroll_handle: ScrollHandle,
+    #[cfg(feature = "localization-preview")]
+    pub(in crate::app) language_scroll_handle: ScrollHandle,
     pub(in crate::app) audio_editor: Option<(String, u32)>,
     pub(in crate::app) custom_audio_rate: bool,
     pub(in crate::app) preset_name_draft: String,
@@ -53,9 +58,13 @@ impl Default for SettingsUiState {
             appearance_error: None,
             theme_popover: PopoverState::Hidden,
             ui_scale_popover: PopoverState::Hidden,
+            #[cfg(feature = "localization-preview")]
+            language_popover: PopoverState::Hidden,
             app_settings_scroll_handle: ScrollHandle::new(),
             theme_scroll_handle: ScrollHandle::new(),
             ui_scale_scroll_handle: ScrollHandle::new(),
+            #[cfg(feature = "localization-preview")]
+            language_scroll_handle: ScrollHandle::new(),
             audio_editor: None,
             custom_audio_rate: false,
             preset_name_draft: String::new(),
@@ -67,6 +76,7 @@ impl Default for SettingsUiState {
 
 #[derive(Clone, Copy)]
 pub(in crate::app) struct SettingsRenderState<'a> {
+    pub(in crate::app) locale: crate::i18n::Locale,
     pub(in crate::app) apply_all: super::apply_all::ApplyAllAvailability,
     pub(in crate::app) palette: &'static theme::ThemePalette,
     pub(in crate::app) active_tab: SettingsTab,

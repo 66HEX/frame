@@ -151,7 +151,7 @@ pub(in crate::app) fn frame_boolean_field(
     label: impl Into<String>,
     value: bool,
     enabled: bool,
-    labels: [&'static str; 2],
+    labels: [&str; 2],
     on_select: impl Fn(&mut FrameRoot, bool, &mut Window, &mut Context<FrameRoot>) + 'static,
     palette: &'static theme::ThemePalette,
     window: &mut Window,

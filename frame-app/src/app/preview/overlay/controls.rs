@@ -11,6 +11,7 @@ use crate::app::preview::toolbar::{
 };
 use crate::app::primitives::{ButtonVariant, button_colors, color, icon_svg};
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::{assets, theme};
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, FocusHandle, Window, div};
@@ -37,7 +38,7 @@ pub(in crate::app) fn preview_overlay_controls(
             preview_overlay_icon_button_with_focus(
                 "replace",
                 assets::ICON_FILE_IMAGE,
-                "Replace overlay image",
+                &state.locale.text(Message::PreviewOverlayReplace),
                 ButtonVariant::Ghost,
                 enabled,
                 focuses.first,
@@ -51,6 +52,7 @@ pub(in crate::app) fn preview_overlay_controls(
         )
         .child(preview_toolbar_vertical_separator(palette))
         .child(preview_overlay_opacity_slider(
+            state.locale,
             overlay.opacity,
             enabled,
             palette,
@@ -66,7 +68,7 @@ pub(in crate::app) fn preview_overlay_controls(
             frame_icon_button(
                 "preview-overlay-remove",
                 assets::ICON_TRASH,
-                "Remove overlay",
+                state.locale.text(Message::PreviewOverlayRemove),
                 FrameIconButtonVariant::DestructiveGhost,
                 enabled,
                 FrameIconButtonSize {
@@ -88,7 +90,7 @@ pub(in crate::app) fn preview_overlay_controls(
             preview_overlay_icon_button_with_focus(
                 "done",
                 assets::ICON_CHECK,
-                "Done editing overlay",
+                &state.locale.text(Message::PreviewOverlayDone),
                 ButtonVariant::Primary,
                 enabled,
                 focuses.last,
@@ -166,7 +168,7 @@ fn overlay_toolbar_layout(
 pub(super) fn preview_overlay_icon_button_with_focus(
     id: &'static str,
     icon: &'static str,
-    label: &'static str,
+    label: &str,
     variant: ButtonVariant,
     enabled: bool,
     focus: &FocusHandle,
@@ -194,7 +196,7 @@ pub(super) fn preview_overlay_icon_button_with_focus(
 pub(super) fn preview_overlay_icon_button_inner(
     id: &'static str,
     icon: &'static str,
-    label: &'static str,
+    label: &str,
     variant: ButtonVariant,
     enabled: bool,
     focus: Option<&FocusHandle>,

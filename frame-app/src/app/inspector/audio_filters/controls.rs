@@ -9,6 +9,7 @@ use crate::app::inspector::audio_filters::spec::{
 use crate::app::inspector::shared::{settings_filter_subcontrols, settings_sub_label};
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, FilterStrength, LoudnormPreset, apply_audio_compressor,
     apply_audio_dynamic_normalize, apply_audio_loudnorm_preset, apply_audio_normalize,
@@ -19,6 +20,7 @@ use gpui::prelude::*;
 use gpui::{ClickEvent, Context, Window, div};
 
 pub(super) fn settings_audio_filter_reset(
+    locale: Locale,
     target: AudioFilterRangeTarget,
     default_value: i32,
     disabled: bool,
@@ -29,7 +31,7 @@ pub(super) fn settings_audio_filter_reset(
     frame_icon_button(
         format!("settings-audio-filter-{}-reset", audio_target_id(target)),
         assets::ICON_REFRESH,
-        "Reset filter",
+        locale.text(Message::FilterReset),
         FrameIconButtonVariant::Ghost,
         !disabled,
         FrameIconButtonSize {
@@ -52,7 +54,12 @@ pub(super) fn settings_audio_filter_reset(
     }))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 pub(super) fn settings_audio_normalize_control(
+    locale: Locale,
     checked: bool,
     preset: LoudnormPreset,
     available: bool,
@@ -72,7 +79,7 @@ pub(super) fn settings_audio_normalize_control(
     ] {
         choices.push(FrameOption::new(
             format!("settings-audio-loudnorm-{}", loudnorm_preset_id(candidate)),
-            label,
+            localize_audio_filter_text(locale, label),
             preset == candidate,
             !preset_disabled,
             move |root, _window, cx| {
@@ -94,11 +101,11 @@ pub(super) fn settings_audio_normalize_control(
         .gap_2()
         .child(frame_checkbox_row(
             "settings-audio-normalize-row",
-            "Normalize audio",
+            locale.text(Message::AudioFilterNormalize),
             if available {
-                ""
+                String::new()
             } else {
-                "This FFmpeg runtime does not provide the loudnorm filter."
+                locale.text(Message::AudioFilterLoudnormUnavailable)
             },
             checked,
             toggle_disabled,
@@ -120,10 +127,13 @@ pub(super) fn settings_audio_normalize_control(
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(settings_sub_label("Loudness target", palette))
+                    .child(settings_sub_label(
+                        &locale.text(Message::AudioFilterLoudnessTarget),
+                        palette,
+                    ))
                     .child(frame_option_field(
                         "audio-loudnorm-preset-select",
-                        "Loudness target",
+                        locale.text(Message::AudioFilterLoudnessTarget),
                         choices,
                         palette,
                         window,
@@ -133,7 +143,12 @@ pub(super) fn settings_audio_normalize_control(
         )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 pub(super) fn settings_audio_compressor_control(
+    locale: Locale,
     enabled: bool,
     strength: FilterStrength,
     available: bool,
@@ -143,6 +158,7 @@ pub(super) fn settings_audio_compressor_control(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     settings_audio_strength_control(
+        locale,
         AudioStrengthControlSpec {
             toggle_id: "settings-audio-compressor-toggle",
             toggle_label: "Compressor",
@@ -163,7 +179,12 @@ pub(super) fn settings_audio_compressor_control(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "This localized renderer keeps the existing control and diagnostic logic together."
+)]
 pub(super) fn settings_audio_dynamic_normalize_control(
+    locale: Locale,
     enabled: bool,
     strength: FilterStrength,
     available: bool,
@@ -173,6 +194,7 @@ pub(super) fn settings_audio_dynamic_normalize_control(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     settings_audio_strength_control(
+        locale,
         AudioStrengthControlSpec {
             toggle_id: "settings-audio-dynaudnorm-toggle",
             toggle_label: "Speech / Podcast Leveler",
@@ -209,6 +231,7 @@ struct AudioStrengthControlSpec {
 }
 
 fn settings_audio_strength_control(
+    locale: Locale,
     spec: AudioStrengthControlSpec,
     apply: fn(&mut ConversionConfig, bool, FilterStrength) -> bool,
     palette: &'static theme::ThemePalette,
@@ -232,7 +255,7 @@ fn settings_audio_strength_control(
                 spec.option_id_prefix,
                 filter_strength_id(candidate)
             ),
-            label,
+            localize_audio_filter_text(locale, label),
             strength == candidate,
             !options_disabled,
             move |root, _window, cx| {
@@ -247,7 +270,7 @@ fn settings_audio_strength_control(
     }
     let grid = frame_option_field(
         spec.select_id,
-        spec.select_aria_label,
+        localize_audio_filter_text(locale, spec.select_aria_label),
         grid,
         palette,
         window,
@@ -260,11 +283,11 @@ fn settings_audio_strength_control(
         .gap_2()
         .child(frame_checkbox_row(
             spec.toggle_id,
-            spec.toggle_label,
+            localize_audio_filter_text(locale, spec.toggle_label),
             if spec.available {
-                ""
+                String::new()
             } else {
-                spec.unavailable_hint
+                localize_audio_filter_text(locale, spec.unavailable_hint)
             },
             enabled,
             toggle_disabled,
@@ -286,13 +309,17 @@ fn settings_audio_strength_control(
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(settings_sub_label("Strength", palette))
+                    .child(settings_sub_label(
+                        &locale.text(Message::FilterStrength),
+                        palette,
+                    ))
                     .child(grid),
             ),
         )
 }
 
 pub(super) fn settings_audio_filters_reset_all(
+    locale: Locale,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -300,7 +327,7 @@ pub(super) fn settings_audio_filters_reset_all(
 ) -> gpui::Stateful<gpui::Div> {
     frame_text_button(
         "settings-audio-filters-reset-all",
-        "Reset audio filters",
+        locale.text(Message::AudioFilterResetAll),
         if palette.is_light() {
             ButtonVariant::Accent
         } else {
@@ -320,4 +347,57 @@ pub(super) fn settings_audio_filters_reset_all(
             cx.notify();
         }
     }))
+}
+
+// Localize only UI labels; preserve filter IDs, numeric values and presets.
+pub(super) fn localize_audio_filter_text(locale: Locale, text: &str) -> String {
+    locale.text(match text {
+        "Levels and dynamics" => Message::AudioFilterLevels,
+        "Tone and stereo" => Message::AudioFilterTone,
+        "Cleanup" => Message::AudioFilterCleanup,
+        "Stereo width needs stereo audio. Select stereo tracks or choose Stereo in Channels." => {
+            Message::AudioFilterStereoHint
+        }
+        "Volume" => Message::AudioFilterVolume,
+        "Limiter" => Message::AudioFilterLimiter,
+        "Bass" => Message::AudioFilterBass,
+        "Treble" => Message::AudioFilterTreble,
+        "High-pass" => Message::AudioFilterHighPass,
+        "Low-pass" => Message::AudioFilterLowPass,
+        "Noise Reduction" => Message::AudioFilterNoiseReduction,
+        "Noise reduction" => Message::AudioFilterNoiseReductionA11y,
+        "De-click" => Message::AudioFilterDeclick,
+        "De-esser" => Message::AudioFilterDeesser,
+        "Trim silence" => Message::AudioFilterTrimSilence,
+        "Stereo Width" => Message::AudioFilterStereoWidth,
+        "Stereo width" => Message::AudioFilterStereoWidthA11y,
+        "Normalize audio" => Message::AudioFilterNormalize,
+        "This FFmpeg runtime does not provide the loudnorm filter." => {
+            Message::AudioFilterLoudnormUnavailable
+        }
+        "Loudness target" => Message::AudioFilterLoudnessTarget,
+        "-14 Web" => Message::AudioFilterWeb14,
+        "-16 Standard" => Message::AudioFilterStandard16,
+        "Compressor" => Message::AudioFilterCompressor,
+        "This FFmpeg runtime does not provide the acompressor filter." => {
+            Message::AudioFilterCompressorUnavailable
+        }
+        "Audio compressor control" => Message::AudioFilterCompressorControl,
+        "Gentle" => Message::AudioFilterGentle,
+        "Balanced" => Message::AudioFilterBalanced,
+        "Strong" => Message::AudioFilterStrong,
+        "Speech / Podcast Leveler" => Message::AudioFilterLeveler,
+        "This FFmpeg runtime does not provide the dynaudnorm filter." => {
+            Message::AudioFilterLevelerUnavailable
+        }
+        "Speech leveler strength" => Message::AudioFilterLevelerStrength,
+        "Reset audio filters" => Message::AudioFilterResetAll,
+        "Speed" => Message::FilterSpeed,
+        "Fade in" => Message::FilterFadeIn,
+        "Fade out" => Message::FilterFadeOut,
+        "Low" => Message::FilterLow,
+        "Medium" => Message::FilterMedium,
+        "High" => Message::FilterHigh,
+        other => return other.to_owned(),
+    })
 }

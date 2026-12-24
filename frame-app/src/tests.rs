@@ -95,9 +95,12 @@ mod frame_app_state {
         let availability = StartAvailability::MissingOutputDirectory;
 
         assert!(availability.button_enabled());
-        assert_eq!(availability.button_label(), "Choose output");
         assert_eq!(
-            availability.accessibility_label(),
+            availability.button_label(crate::i18n::Locale::English),
+            "Choose output"
+        );
+        assert_eq!(
+            availability.accessibility_label(crate::i18n::Locale::English),
             "Choose an output folder before starting"
         );
     }

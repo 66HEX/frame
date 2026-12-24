@@ -4,12 +4,13 @@ use crate::app::components::{
     FRAME_ICON_SM_SIZE, FrameIconButtonSize, FrameIconButtonVariant, FrameOption,
     frame_boolean_field, frame_icon_button, frame_option_field,
 };
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::panel::settings_field;
 use crate::app::inspector::shared::{settings_field_label, settings_hint_text};
 use crate::app::inspector::subtitles::view::SettingsSubtitlesTabState;
 use crate::app::layout::SETTINGS_CONTROL_HEIGHT;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, MetadataMode, apply_external_subtitle_default,
     apply_external_subtitle_forced, remove_external_subtitle_track,
@@ -19,6 +20,10 @@ use crate::{assets, theme};
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, FocusHandle, Window, div};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "External subtitle actions, selection, and their localized labels share one render section."
+)]
 pub(super) fn settings_external_subtitles_section(
     state: &SettingsSubtitlesTabState<'_>,
     window: &mut Window,
@@ -26,11 +31,13 @@ pub(super) fn settings_external_subtitles_section(
 ) -> gpui::Div {
     let config = state.config;
     let palette = state.palette;
+    let locale = state.locale;
     let needs_unavailable_dvbsub =
         config.container.eq_ignore_ascii_case("m2t") && !state.available_encoders.dvbsub;
     let enabled = !state.settings_disabled && !needs_unavailable_dvbsub;
-    let mut section = settings_field("External files", palette)
+    let mut section = settings_field(&locale.text(Message::SubtitleExternalFiles), palette)
         .child(settings_subtitle_file_button(
+            locale,
             SettingsSubtitleMode::Selectable,
             enabled,
             state.focuses.add_external_files,
@@ -39,16 +46,19 @@ pub(super) fn settings_external_subtitles_section(
             cx,
         ))
         .child(settings_hint_text(
-            if needs_unavailable_dvbsub {
-                "This build of Frame needs the DVB subtitle encoder to embed .sup/PGS tracks in this format."
+            &locale.text(if needs_unavailable_dvbsub {
+                Message::SubtitleDvbEncoder
             } else {
-                "Embedded as switchable tracks in the exported file; they are not shown in the preview."
-            },
+                Message::SubtitleEmbedded
+            }),
             palette,
         ));
 
     if config.external_subtitle_tracks.is_empty() {
-        return section.child(settings_hint_text("No external subtitle files", palette));
+        return section.child(settings_hint_text(
+            &locale.text(Message::SubtitleNoExternalFiles),
+            palette,
+        ));
     }
 
     let selected_index = state
@@ -82,7 +92,7 @@ pub(super) fn settings_external_subtitles_section(
         .gap_2()
         .child(div().flex_1().min_w_0().child(frame_option_field(
             "external-subtitle-track-select",
-            "External subtitle file",
+            locale.text(Message::SubtitleExternalFile),
             choices,
             palette,
             window,
@@ -90,7 +100,7 @@ pub(super) fn settings_external_subtitles_section(
         )));
     if let Some(index) = selected_index {
         selection = selection.child(settings_external_subtitle_remove(
-            index, enabled, palette, window, cx,
+            locale, index, enabled, palette, window, cx,
         ));
     }
     section = section.child(selection);
@@ -102,11 +112,11 @@ pub(super) fn settings_external_subtitles_section(
             .is_some_and(|extension| extension.eq_ignore_ascii_case("sup"))
     {
         section = section.child(settings_hint_text(
-            if state.available_filters.subtitles {
-                "Use Burn-in to include this text track."
+            &locale.text(if state.available_filters.subtitles {
+                Message::SubtitleUseBurn
             } else {
-                "This format cannot embed a switchable text track."
-            },
+                Message::SubtitleFormatCannotEmbed
+            }),
             palette,
         ));
     }
@@ -115,6 +125,7 @@ pub(super) fn settings_external_subtitles_section(
         && external_subtitle_metadata_visibility(&config.container).has_any()
     {
         section = section.child(settings_external_subtitle_editor(
+            locale,
             config,
             index,
             enabled,
@@ -165,6 +176,7 @@ pub(super) const fn external_subtitle_metadata_visibility(
 }
 
 fn settings_external_subtitle_remove(
+    locale: Locale,
     index: usize,
     enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -174,7 +186,9 @@ fn settings_external_subtitle_remove(
     frame_icon_button(
         format!("external-subtitle-remove-{index}"),
         assets::ICON_TRASH,
-        format!("Remove selectable subtitle {}", index + 1),
+        locale.text(Message::SubtitleRemoveExternal {
+            index: (index + 1).to_string(),
+        }),
         FrameIconButtonVariant::DestructiveGhost,
         enabled,
         FrameIconButtonSize {
@@ -211,9 +225,11 @@ fn settings_external_subtitle_remove(
 
 #[expect(
     clippy::too_many_arguments,
+    clippy::too_many_lines,
     reason = "The editor follows the explicit settings-control render contract used across the panel."
 )]
 pub(super) fn settings_external_subtitle_editor(
+    locale: Locale,
     config: &ConversionConfig,
     index: usize,
     enabled: bool,
@@ -236,16 +252,20 @@ pub(super) fn settings_external_subtitle_editor(
     if visibility.language {
         fields = fields.child(
             crate::app::components::frame_field()
-                .child(settings_field_label("Language", palette))
-                .child(frame_text_input(
+                .child(settings_field_label(
+                    &locale.text(Message::AudioTrackLanguage),
+                    palette,
+                ))
+                .child(frame_text_input_with_label(
                     FrameTextInputSpec {
                         id: "settings-external-subtitle-language",
                         value: language,
-                        placeholder: "e.g. eng",
+                        placeholder: &locale.text(Message::AudioLanguageExample),
                         disabled: !enabled,
                         focus: language_focus,
                         kind: FrameTextInputKind::ExternalSubtitleLanguage,
                     },
+                    &locale.text(Message::SubtitleLanguageA11y),
                     palette,
                     window,
                     cx,
@@ -255,16 +275,20 @@ pub(super) fn settings_external_subtitle_editor(
     if visibility.descriptive {
         fields = fields.child(
             crate::app::components::frame_field()
-                .child(settings_field_label("Title", palette))
-                .child(frame_text_input(
+                .child(settings_field_label(
+                    &locale.text(Message::AudioTrackTitle),
+                    palette,
+                ))
+                .child(frame_text_input_with_label(
                     FrameTextInputSpec {
                         id: "settings-external-subtitle-title",
                         value: title,
-                        placeholder: "Optional label",
+                        placeholder: &locale.text(Message::AudioOptionalLabel),
                         disabled: !enabled,
                         focus: title_focus,
                         kind: FrameTextInputKind::ExternalSubtitleTitle,
                     },
+                    &locale.text(Message::SubtitleTitleA11y),
                     palette,
                     window,
                     cx,
@@ -280,7 +304,7 @@ pub(super) fn settings_external_subtitle_editor(
         .child(fields);
     if visibility.has_any() && config.metadata.mode != MetadataMode::Preserve {
         editor = editor.child(settings_hint_text(
-            "Language and title are saved here but exported only when Metadata is set to Preserve.",
+            &locale.text(Message::SubtitlePreserveHint),
             palette,
         ));
     }
@@ -289,26 +313,29 @@ pub(super) fn settings_external_subtitle_editor(
         for (id, label, selected, apply) in [
             (
                 "settings-external-subtitle-default",
-                "Default",
+                Message::AudioDefaultTrack,
                 is_default,
                 apply_external_subtitle_default as fn(&mut ConversionConfig, usize, bool) -> bool,
             ),
             (
                 "settings-external-subtitle-forced",
-                "Forced",
+                Message::SubtitleForced,
                 is_forced,
                 apply_external_subtitle_forced,
             ),
         ] {
             flags = flags.child(
                 crate::app::components::frame_field()
-                    .child(settings_field_label(label, palette))
+                    .child(settings_field_label(&locale.text(&label), palette))
                     .child(frame_boolean_field(
                         id,
-                        label,
+                        locale.text(label),
                         selected,
                         enabled,
-                        ["No", "Yes"],
+                        [
+                            &locale.text(Message::AudioNo),
+                            &locale.text(Message::AudioYes),
+                        ],
                         move |root, value, _, cx| {
                             if root.update_selected_config(|config| apply(config, index, value)) {
                                 cx.notify();
@@ -326,6 +353,7 @@ pub(super) fn settings_external_subtitle_editor(
 }
 
 pub(in crate::app) fn settings_subtitle_track_button(
+    locale: Locale,
     option: crate::settings::SubtitleTrackOption,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -333,10 +361,15 @@ pub(in crate::app) fn settings_subtitle_track_button(
 ) -> gpui::Div {
     let index = option.index;
     let detail = match option.disabled_reason {
-        Some(reason) => format!("{} · {reason}", option.detail),
+        Some(reason) => format!(
+            "{} · {}",
+            option.detail,
+            localize_subtitle_reason(locale, &reason)
+        ),
         None => option.detail,
     };
     crate::app::inspector::shared::settings_track_choice(
+        locale,
         format!("subtitle-track-{index}"),
         format!("{} · {}", option.index_label, option.codec),
         detail,
@@ -352,4 +385,22 @@ pub(in crate::app) fn settings_subtitle_track_button(
         window,
         cx,
     )
+}
+
+fn localize_subtitle_reason(locale: Locale, reason: &str) -> String {
+    if let Some((codec, container)) = reason
+        .strip_suffix("; choose another output or leave it unselected")
+        .and_then(|s| s.split_once(" cannot be represented in "))
+    {
+        return locale.text(Message::SubtitleIncompatible {
+            codec: codec.to_owned(),
+            container: container.to_owned(),
+        });
+    }
+    if reason
+        == "This bitmap track requires the DVB subtitle encoder, which is unavailable in the active FFmpeg runtime"
+    {
+        return locale.text(Message::SubtitleDvbTrack);
+    }
+    reason.to_owned()
 }

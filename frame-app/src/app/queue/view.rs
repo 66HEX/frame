@@ -17,6 +17,7 @@ use crate::file_queue::{
     BatchSelectionState, FileItem, FileQueue, FileStateTone, RowPrimaryAction, RowSecondaryAction,
     format_file_size,
 };
+use crate::i18n::{Locale, Message};
 use crate::numeric::usize_to_f32;
 use crate::{assets, theme};
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
@@ -25,13 +26,20 @@ use gpui::{
     StatefulInteractiveElement, UniformListScrollHandle, Window, div, uniform_list,
 };
 
+#[derive(Clone, Copy)]
+pub(in crate::app) struct QueueStyle {
+    pub(in crate::app) locale: Locale,
+    pub(in crate::app) palette: &'static theme::ThemePalette,
+}
+
 pub(in crate::app) fn file_list_panel(
     queue: &FileQueue,
     scroll_handle: &UniformListScrollHandle,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let palette = style.palette;
     div()
         .flex()
         .flex_col()
@@ -44,19 +52,20 @@ pub(in crate::app) fn file_list_panel(
         })
         .child(file_list_header(
             queue.batch_selection_state(),
-            palette,
+            style,
             window,
             cx,
         ))
-        .child(file_list_body(queue, scroll_handle, palette, window, cx))
+        .child(file_list_body(queue, scroll_handle, style, window, cx))
 }
 
 pub(in crate::app) fn file_list_header(
     selection: BatchSelectionState,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let QueueStyle { palette, locale } = style;
     let selection_enabled = selection.is_enabled;
     let header_checkbox = div()
         .id("file-list-header-checkbox-hit-area")
@@ -103,7 +112,7 @@ pub(in crate::app) fn file_list_header(
                     }
                 },
             )),
-            "Select all files for conversion",
+            locale.text(Message::QueueSelectAll),
             selection_enabled,
             selection.is_checked,
             selection.is_indeterminate,
@@ -128,19 +137,19 @@ pub(in crate::app) fn file_list_header(
                         .child(header_checkbox),
                 )
                 .child(
-                    header_label("Name", 5, false)
+                    header_label(&locale.text(Message::QueueName), 5, false)
                         .debug_selector(|| "file-list-header-col-name".to_string()),
                 )
                 .child(
-                    header_label("Size", 2, true)
+                    header_label(&locale.text(Message::QueueSize), 2, true)
                         .debug_selector(|| "file-list-header-col-size".to_string()),
                 )
                 .child(
-                    header_label("Target", 2, true)
+                    header_label(&locale.text(Message::QueueTarget), 2, true)
                         .debug_selector(|| "file-list-header-col-target".to_string()),
                 )
                 .child(
-                    header_label("State", 2, true)
+                    header_label(&locale.text(Message::QueueState), 2, true)
                         .debug_selector(|| "file-list-header-col-state".to_string()),
                 ),
         )
@@ -154,7 +163,7 @@ pub(in crate::app) fn file_list_header(
                 .font_weight(theme::TEXT_WEIGHT_MEDIUM)
                 .text_color(color(palette.text_muted))
                 .text_right()
-                .child(theme::ui_text("Actions")),
+                .child(theme::ui_text(&locale.text(Message::QueueActions))),
         )
         .child(panel_bottom_separator(palette))
 }
@@ -189,10 +198,11 @@ pub(in crate::app) struct QueueReturnFocus {
 pub(in crate::app) fn file_list_body(
     queue: &FileQueue,
     scroll_handle: &UniformListScrollHandle,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> impl IntoElement {
+    let QueueStyle { palette, locale } = style;
     let navigation = queue_navigation_state(window, cx);
     let (focus, reveal_selected) = navigation.update(cx, |state, _| {
         let focused = state.focus.is_focused(window);
@@ -220,10 +230,8 @@ pub(in crate::app) fn file_list_body(
         .id("file-list-body")
         .debug_selector(|| "file-list-body".to_string())
         .role(gpui::Role::List)
-        .aria_label("File queue")
-        .aria_description(
-            "Use Up and Down to select a file; Space toggles its conversion selection.",
-        )
+        .aria_label(locale.text(Message::QueueLabel))
+        .aria_description(locale.text(Message::QueueNavigation))
         .track_focus(&focus)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             // Child controls run first in GPUI's bubble phase. Its automatic
@@ -278,7 +286,7 @@ pub(in crate::app) fn file_list_body(
         .overflow_hidden();
     if queue.files().is_empty() {
         return body.child(frame_empty(
-            theme::ui_text("Drop files or use Add Source"),
+            theme::ui_text(&locale.text(Message::QueueEmpty)),
             palette,
         ));
     }
@@ -296,7 +304,7 @@ pub(in crate::app) fn file_list_body(
                         file,
                         selected_id == Some(file.id.as_str()),
                         &return_focus,
-                        palette,
+                        style,
                         window,
                         cx,
                     )
@@ -329,10 +337,11 @@ pub(in crate::app) fn file_list_row(
     file: &FileItem,
     is_selected: bool,
     return_focus: &QueueReturnFocus,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
+    let QueueStyle { palette, locale } = style;
     let group_name = format!("file-list-row-{}", file.id);
     let select_id = file.id.clone();
     let row_accessible_label = format!(
@@ -340,7 +349,7 @@ pub(in crate::app) fn file_list_row(
         file.name,
         format_file_size(file.size_bytes),
         file.original_format,
-        file.row_state_label()
+        queue_state_label(file, locale)
     );
 
     div()
@@ -372,12 +381,12 @@ pub(in crate::app) fn file_list_row(
                 cx.notify();
             }
         }))
-        .child(file_list_row_columns(file, palette, window, cx))
+        .child(file_list_row_columns(file, style, window, cx))
         .child(row_actions_cell(
             file,
             group_name,
             return_focus,
-            palette,
+            style,
             window,
             cx,
         ))
@@ -386,10 +395,11 @@ pub(in crate::app) fn file_list_row(
 
 fn file_list_row_columns(
     file: &FileItem,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
+    let QueueStyle { palette, locale } = style;
     let row_col_selector = |column: &'static str| {
         let id = file.id.clone();
         move || format!("file-list-row-{id}-col-{column}")
@@ -408,7 +418,7 @@ fn file_list_row_columns(
                     file.id.as_str(),
                     file.name.as_str(),
                     file.is_selected_for_conversion,
-                    palette,
+                    style,
                     window,
                     cx,
                 )),
@@ -437,7 +447,7 @@ fn file_list_row_columns(
         )
         .child(
             row_label(
-                file.row_state_label(),
+                queue_state_label(file, locale),
                 2,
                 true,
                 state_tone_color(file.row_state_tone(), palette),
@@ -456,7 +466,7 @@ fn file_list_columns_grid() -> gpui::Div {
         .items_center()
 }
 
-pub(in crate::app) fn header_label(label: &'static str, span: u16, align_right: bool) -> gpui::Div {
+pub(in crate::app) fn header_label(label: &str, span: u16, align_right: bool) -> gpui::Div {
     let cell = div()
         .col_span(span)
         .min_w_0()
@@ -486,7 +496,7 @@ pub(in crate::app) fn row_actions_cell(
     file: &FileItem,
     group_name: String,
     return_focus: &QueueReturnFocus,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> impl IntoElement {
@@ -515,7 +525,7 @@ pub(in crate::app) fn row_actions_cell(
             cx.stop_propagation();
         }));
 
-    if let Some(button) = row_stats_button(file, return_focus, palette, window, cx) {
+    if let Some(button) = row_stats_button(file, return_focus, style, window, cx) {
         cell = cell.child(button);
     }
     for action in [ResultAction::Open, ResultAction::Reveal] {
@@ -523,7 +533,7 @@ pub(in crate::app) fn row_actions_cell(
             &file_id,
             file.completed_output_path().is_some(),
             action,
-            palette,
+            style,
             window,
             cx,
         ) {
@@ -532,18 +542,13 @@ pub(in crate::app) fn row_actions_cell(
     }
 
     if let Some(primary) =
-        row_primary_action_button(file_id.clone(), actions.primary, palette, window, cx)
+        row_primary_action_button(file_id.clone(), actions.primary, style, window, cx)
     {
         cell = cell.child(primary);
     }
-    if let Some(secondary) = row_secondary_action_button(
-        file_id,
-        actions.secondary,
-        return_focus,
-        palette,
-        window,
-        cx,
-    ) {
+    if let Some(secondary) =
+        row_secondary_action_button(file_id, actions.secondary, return_focus, style, window, cx)
+    {
         cell = cell.child(secondary);
     }
 
@@ -553,10 +558,11 @@ pub(in crate::app) fn row_actions_cell(
 fn row_stats_button(
     file: &FileItem,
     return_focus: &QueueReturnFocus,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> Option<gpui::Stateful<gpui::Div>> {
+    let QueueStyle { palette, locale } = style;
     let focus = row_action_focus(&file.id, "stats", window, cx);
     if !file.status.has_encoding_statistics() {
         if focus.is_focused(window) {
@@ -572,7 +578,7 @@ fn row_stats_button(
             button_id.clone(),
             button_id,
             assets::ICON_LAYOUT_LIST,
-            "Show encoding statistics",
+            locale.text(Message::QueueStats),
             true,
             RowActionTone::Normal,
             Some(&focus),
@@ -592,10 +598,11 @@ fn row_result_action_button(
     file_id: &str,
     available: bool,
     action: ResultAction,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> Option<gpui::Stateful<gpui::Div>> {
+    let QueueStyle { palette, locale } = style;
     let focus = row_action_focus(file_id, action.key(), window, cx);
     if !available {
         if focus.is_focused(window) {
@@ -613,7 +620,7 @@ fn row_result_action_button(
                 ResultAction::Open => assets::ICON_FILE,
                 ResultAction::Reveal => assets::ICON_FOLDER_IMPORT,
             },
-            action.label(),
+            locale.text(action.message()),
             true,
             RowActionTone::Normal,
             Some(&focus),
@@ -631,10 +638,11 @@ fn row_result_action_button(
 fn row_primary_action_button(
     file_id: String,
     action: RowPrimaryAction,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> Option<gpui::Stateful<gpui::Div>> {
+    let QueueStyle { palette, locale } = style;
     // Pause, Resume and Convert again occupy one keyboard position even when
     // a conversion event changes their label or removes the primary action.
     let focus = row_action_focus(&file_id, "primary", window, cx);
@@ -648,17 +656,17 @@ fn row_primary_action_button(
         RowPrimaryAction::Pause => (
             "file-row-action-pause",
             assets::ICON_PAUSE,
-            "Pause conversion",
+            locale.text(Message::QueuePause),
         ),
         RowPrimaryAction::Resume => (
             "file-row-action-resume",
             assets::ICON_PLAY,
-            "Resume conversion",
+            locale.text(Message::QueueResume),
         ),
         RowPrimaryAction::Reconvert => (
             "file-row-action-reconvert",
             assets::ICON_REFRESH,
-            "Convert again",
+            locale.text(Message::QueueAgain),
         ),
     };
     let id = file_id;
@@ -694,10 +702,11 @@ fn row_secondary_action_button(
     file_id: String,
     action: RowSecondaryAction,
     return_focus: &QueueReturnFocus,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> Option<gpui::Stateful<gpui::Div>> {
+    let QueueStyle { palette, locale } = style;
     let focus = row_action_focus(&file_id, "secondary", window, cx);
     let queue_focus = return_focus.list.clone();
     let welcome_focus = return_focus.welcome.clone();
@@ -711,9 +720,13 @@ fn row_secondary_action_button(
         RowSecondaryAction::Cancel => (
             "file-row-action-cancel",
             assets::ICON_SQUARE,
-            "Cancel conversion",
+            locale.text(Message::QueueCancel),
         ),
-        RowSecondaryAction::Delete => ("file-row-action-delete", assets::ICON_TRASH, "Remove file"),
+        RowSecondaryAction::Delete => (
+            "file-row-action-delete",
+            assets::ICON_TRASH,
+            locale.text(Message::QueueRemove),
+        ),
     };
     let id = file_id;
     Some(
@@ -778,7 +791,7 @@ pub(in crate::app) fn row_action_button(
     id: String,
     motion_key: String,
     icon: &'static str,
-    label: &'static str,
+    label: String,
     enabled: bool,
     tone: RowActionTone,
     focus: Option<&gpui::FocusHandle>,
@@ -812,11 +825,14 @@ pub(in crate::app) fn row_checkbox_control(
     file_id: &str,
     file_name: &str,
     is_checked: bool,
-    palette: &'static theme::ThemePalette,
+    style: QueueStyle,
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> impl IntoElement {
-    let label = format!("Select {file_name} for conversion");
+    let QueueStyle { palette, locale } = style;
+    let label = locale.text(Message::QueueSelectFile {
+        name: file_name.to_owned(),
+    });
     let click_id = file_id.to_string();
     let key_id = file_id.to_string();
 
@@ -882,4 +898,17 @@ pub(in crate::app) const fn state_tone_color(
         FileStateTone::Amber => color(palette.warning),
         FileStateTone::Red => color(palette.danger),
     }
+}
+
+fn queue_state_label(file: &FileItem, locale: Locale) -> String {
+    use crate::file_queue::FileStatus;
+    locale.text(match file.status {
+        FileStatus::Idle => Message::QueueIdle,
+        FileStatus::Completed => Message::QueueReady,
+        FileStatus::Queued => Message::QueueQueued,
+        FileStatus::Error => Message::QueueError,
+        FileStatus::Converting | FileStatus::Paused | FileStatus::Cancelling => {
+            return file.row_state_label();
+        }
+    })
 }
