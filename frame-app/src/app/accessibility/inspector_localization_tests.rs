@@ -274,3 +274,49 @@ fn metadata_editor_localizes_labels_and_keeps_user_text() {
         assert_eq!(input["aria"]["value"], "Render Scene 24A");
     }
 }
+
+#[test]
+fn preset_names_and_actions_follow_explicit_language_and_preserve_custom_name() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::SettingsPresets,
+            ScalePreset::Percent100,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let expected = if russian {
+            [
+                "MP4 (баланс)",
+                "Применить пресет к файлам…",
+                "Сохранить",
+                "Название пресета",
+                "Client Review MP4",
+            ]
+        } else {
+            [
+                "Balanced MP4",
+                "Save",
+                "Preset name",
+                "Client Review MP4",
+                "Apply preset to files…",
+            ]
+        };
+        for label in expected {
+            assert!(
+                nodes.values().any(|node| node["aria"]["label"] == label),
+                "missing {label}"
+            );
+        }
+    }
+}

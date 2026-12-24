@@ -224,6 +224,7 @@ pub(in crate::app) fn settings_tab_content(
             let mut sections = div().flex().flex_col().w_full();
             if settings.apply_all != super::apply_all::ApplyAllAvailability::Hidden {
                 sections = sections.child(super::apply_all::apply_all_control(
+                    settings.locale,
                     settings.apply_all,
                     palette,
                     window,
@@ -255,6 +256,7 @@ pub(in crate::app) fn settings_tab_content(
         }
         SettingsTab::Presets => content.child(settings_presets_tab(
             SettingsPresetsTabState {
+                locale: settings.locale,
                 config: settings.config,
                 metadata: settings.metadata,
                 settings_disabled: settings.settings_disabled,

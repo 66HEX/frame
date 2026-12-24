@@ -466,3 +466,35 @@ fn drawer_audio_preference_applies_only_to_new_presets() {
         );
     });
 }
+
+#[test]
+fn batch_prompt_follows_explicit_language_and_cancel_keeps_queue() {
+    use crate::appearance::{Language, Locale};
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = window(&mut app, ColorTheme::Dark, ScalePreset::Percent100);
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let before = root.read_with(cx, |root, _| root.file_queue.files().to_vec());
+        click_apply(cx);
+        let (title, detail) = pending_prompt(cx).expect("batch prompt");
+        if russian {
+            assert_eq!(title, "Применить настройки вывода?");
+            assert!(detail.contains("Все файлы: 1 файл; пропущено 0."));
+            answer_prompt(cx, "Отмена");
+        } else {
+            assert_eq!(title, "Apply output settings?");
+            assert!(detail.contains("All files: 1 file; 0 skipped."));
+            answer_prompt(cx, "Cancel");
+        }
+        draw(cx);
+        assert_eq!(
+            root.read_with(cx, |root, _| root.file_queue.files().to_vec()),
+            before
+        );
+    }
+}

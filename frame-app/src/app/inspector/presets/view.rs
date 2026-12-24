@@ -2,9 +2,10 @@ use crate::app::components::{
     FRAME_ICON_BUTTON_SM_SIZE, FRAME_ICON_SM_SIZE, FrameIconButtonSize, FrameIconButtonVariant,
     frame_icon_button, frame_list_item, frame_text_button,
 };
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, PresetDefinition, PresetOption, SourceMetadata, preset_options,
 };
@@ -16,6 +17,7 @@ use gpui::{
 
 #[derive(Clone, Copy)]
 pub(in crate::app) struct SettingsPresetsTabState<'a> {
+    pub(in crate::app) locale: Locale,
     pub(in crate::app) config: &'a ConversionConfig,
     pub(in crate::app) metadata: Option<&'a SourceMetadata>,
     pub(in crate::app) settings_disabled: bool,
@@ -41,6 +43,7 @@ pub(in crate::app) fn settings_presets_tab(
             option.status = Some("Modified");
         }
         list = list.child(settings_preset_row(
+            state.locale,
             option,
             state.settings_disabled,
             palette,
@@ -51,6 +54,7 @@ pub(in crate::app) fn settings_presets_tab(
 
     crate::app::components::frame_field_group()
         .child(settings_presets_save_row(
+            state.locale,
             state.preset_name,
             state.settings_disabled,
             state.preset_name_focus,
@@ -62,6 +66,7 @@ pub(in crate::app) fn settings_presets_tab(
 }
 
 fn settings_presets_save_row(
+    locale: Locale,
     preset_name: &str,
     settings_disabled: bool,
     preset_name_focus: Option<&FocusHandle>,
@@ -73,20 +78,22 @@ fn settings_presets_save_row(
     div()
         .flex()
         .gap_2()
-        .child(div().flex_1().child(frame_text_input(
+        .child(div().flex_1().child(frame_text_input_with_label(
             FrameTextInputSpec {
                 id: "settings-preset-name-field",
                 value: preset_name,
-                placeholder: "Preset label",
+                placeholder: &locale.text(Message::PresetNameLabel),
                 disabled: settings_disabled,
                 focus: preset_name_focus,
                 kind: FrameTextInputKind::PresetName,
             },
+            &locale.text(Message::PresetNameA11y),
             palette,
             window,
             cx,
         )))
         .child(settings_save_preset_button(
+            locale,
             save_enabled,
             palette,
             window,
@@ -95,6 +102,7 @@ fn settings_presets_save_row(
 }
 
 fn settings_save_preset_button(
+    locale: Locale,
     enabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -102,7 +110,7 @@ fn settings_save_preset_button(
 ) -> gpui::Stateful<gpui::Div> {
     frame_text_button(
         "settings-save-preset",
-        "Save",
+        locale.text(Message::PresetSave),
         if palette.is_light() {
             ButtonVariant::Accent
         } else {
@@ -123,6 +131,7 @@ fn settings_save_preset_button(
 }
 
 fn settings_preset_row(
+    locale: Locale,
     option: PresetOption,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -136,35 +145,34 @@ fn settings_preset_row(
     let is_enabled = !settings_disabled && option.is_compatible;
     let selected = option.is_selected;
     let status = option.status;
+    let name = localized_preset_name(locale, &preset);
     let status_id = format!(
         "preset-{}-{}",
         status.unwrap_or_default().to_lowercase(),
         preset.id
     );
 
+    let status = status.map(|value| localized_preset_status(locale, value));
     frame_list_item(
         format!("preset-{}", preset.id),
-        preset.name.clone(),
+        name.clone(),
         selected,
         is_enabled,
         palette,
         window,
         cx,
     )
-    .when_some(status, gpui::StatefulInteractiveElement::aria_description)
+    .when_some(
+        status.clone(),
+        gpui::StatefulInteractiveElement::aria_description,
+    )
     .on_click(cx.listener(move |root, _: &ClickEvent, _window, cx| {
         cx.stop_propagation();
         if is_enabled && root.apply_preset_to_selected(&preset_id) {
             cx.notify();
         }
     }))
-    .child(
-        div()
-            .min_w_0()
-            .flex_1()
-            .truncate()
-            .child(preset.name.clone()),
-    )
+    .child(div().min_w_0().flex_1().truncate().child(name))
     .child(
         div()
             .flex_none()
@@ -183,14 +191,14 @@ fn settings_preset_row(
                         } else {
                             palette.text_muted
                         }))
-                        .child(theme::ui_text(status)),
+                        .child(theme::ui_text(&status)),
                 )
             })
             .when(option.is_compatible, |this| {
                 this.child(settings_preset_icon_button(
                     format!("settings-preset-apply-all-{apply_all_id}"),
                     assets::ICON_LIST_CHECKS,
-                    "Apply preset to files…",
+                    locale.text(Message::PresetApplyFiles),
                     FrameIconButtonVariant::Ghost,
                     !settings_disabled,
                     palette,
@@ -205,7 +213,7 @@ fn settings_preset_row(
                 this.child(settings_preset_icon_button(
                     format!("settings-preset-delete-{delete_id}"),
                     assets::ICON_TRASH,
-                    "Delete preset",
+                    locale.text(Message::PresetDelete),
                     FrameIconButtonVariant::DestructiveGhost,
                     !settings_disabled,
                     palette,
@@ -228,7 +236,7 @@ fn settings_preset_row(
 fn settings_preset_icon_button(
     id: String,
     icon: &'static str,
-    label: &'static str,
+    label: String,
     variant: FrameIconButtonVariant,
     enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -256,4 +264,44 @@ fn settings_preset_icon_button(
             action(root, window, cx);
         }
     }))
+}
+
+pub(in crate::app::inspector) fn localized_preset_name(
+    locale: Locale,
+    preset: &PresetDefinition,
+) -> String {
+    if !preset.built_in {
+        return preset.name.clone();
+    }
+    locale.text(match preset.id.as_str() {
+        "balanced-mp4" => Message::PresetBalancedMp4,
+        "broadcast-m2t" => Message::PresetBroadcastM2t,
+        "m2ts-h264" => Message::PresetM2tsH264,
+        "archive-hq" => Message::PresetArchiveHq,
+        "web-share" => Message::PresetWebShare,
+        "gif-web-small" => Message::PresetGifWebSmall,
+        "gif-quality" => Message::PresetGifQuality,
+        "audio-only" => Message::PresetAudioOnly,
+        "audio-flac" => Message::PresetAudioFlac,
+        "audio-alac" => Message::PresetAudioAlac,
+        "audio-wav" => Message::PresetAudioWav,
+        "social-tiktok" => Message::PresetSocialTiktok,
+        "yt-1080p" => Message::PresetYt1080p,
+        "yt-4k" => Message::PresetYt4k,
+        "x-landscape" => Message::PresetXLandscape,
+        "x-portrait" => Message::PresetXPortrait,
+        "discord" => Message::PresetDiscord,
+        _ => return preset.name.clone(),
+    })
+}
+pub(in crate::app::inspector) fn localized_preset_status(locale: Locale, status: &str) -> String {
+    locale.text(match status {
+        "Applied" => Message::PresetApplied,
+        "Modified" => Message::PresetModified,
+        "Incompatible container" => Message::OutputIncompatibleContainer,
+        "No source audio" => Message::PresetNoAudio,
+        "Source track unavailable" => Message::PresetTrackUnavailable,
+        "Incompatible audio for copying" => Message::PresetAudioIncompatible,
+        _ => return status.to_owned(),
+    })
 }

@@ -583,3 +583,54 @@ metadata-comment-a11y = Комментарий в метаданных
 metadata-service-name-a11y = Название службы транспортного потока MPEG
 metadata-service-provider-a11y = Поставщик службы транспортного потока MPEG
 source-track-number = Дорожка №{ $index }
+
+preset-name-label = Название пресета
+preset-name-a11y = Название пресета
+preset-save = Сохранить
+preset-applied = Применён
+preset-modified = Изменён
+preset-no-audio = Нет исходного аудио
+preset-track-unavailable = Исходная дорожка недоступна
+preset-audio-incompatible = Аудио несовместимо с копированием
+preset-apply-files = Применить пресет к файлам…
+preset-delete = Удалить пресет
+preset-balanced-mp4 = MP4 (баланс)
+preset-broadcast-m2t = M2T для вещания (TS 188 байт)
+preset-m2ts-h264 = M2TS H.264 (192 байта)
+preset-archive-hq = Архив H.265
+preset-web-share = Для интернета
+preset-gif-web-small = Компактный GIF для интернета
+preset-gif-quality = GIF высокого качества
+preset-audio-only = Аудио MP3
+preset-audio-flac = Аудио FLAC (без потерь)
+preset-audio-alac = Аудио ALAC (Apple)
+preset-audio-wav = Аудио WAV (без потерь)
+preset-social-tiktok = Соцсети (TikTok/Reels)
+preset-yt-1080p = YouTube 1080p
+preset-yt-4k = YouTube 4K
+preset-x-landscape = X (горизонтальное)
+preset-x-portrait = X (вертикальное)
+preset-discord = Discord
+batch-donor-loading = Дождитесь загрузки этого файла.
+batch-donor-error = Выберите успешно загруженный файл.
+batch-donor-locked = Выберите ожидающий файл, чтобы скопировать его настройки.
+batch-targets-loading = Дождитесь загрузки остальных файлов.
+batch-no-targets = Нет других ожидающих файлов, к которым можно применить эти настройки.
+batch-no-preset-files = Нет файлов, к которым можно применить этот пресет
+batch-ok = ОК
+batch-apply-output = Применить настройки вывода?
+batch-apply-files = Применить к файлам…
+batch-summary =
+    { $count ->
+        [one] { $count } файл; пропущено { $skipped }.
+        [few] { $count } файла; пропущено { $skipped }.
+       *[many] { $count } файлов; пропущено { $skipped }.
+    }
+batch-detail =
+    Заменить настройки вывода.
+    Выбрано для преобразования: { $selected }
+    Все файлы: { $all }
+batch-skipped-audio = Пропущено аудио: { $reasons }
+batch-apply-preset = Применить «{ $name }»?
+batch-apply-selected = Применить к выбранным ({ $count })
+batch-apply-all = Применить ко всем ({ $count })

@@ -575,3 +575,53 @@ metadata-comment-a11y = Metadata comment
 metadata-service-name-a11y = MPEG transport stream service name
 metadata-service-provider-a11y = MPEG transport stream service provider
 source-track-number = Track #{ $index }
+
+preset-name-label = Preset label
+preset-name-a11y = Preset name
+preset-save = Save
+preset-applied = Applied
+preset-modified = Modified
+preset-no-audio = No source audio
+preset-track-unavailable = Source track unavailable
+preset-audio-incompatible = Incompatible audio for copying
+preset-apply-files = Apply preset to files…
+preset-delete = Delete preset
+preset-balanced-mp4 = Balanced MP4
+preset-broadcast-m2t = M2T Broadcast (188-byte TS)
+preset-m2ts-h264 = M2TS H.264 (192-byte)
+preset-archive-hq = Archive H.265
+preset-web-share = Web Share
+preset-gif-web-small = GIF Web Small
+preset-gif-quality = GIF High Quality
+preset-audio-only = Audio MP3
+preset-audio-flac = Audio FLAC (Lossless)
+preset-audio-alac = Audio ALAC (Apple)
+preset-audio-wav = Audio WAV (Lossless)
+preset-social-tiktok = Social (TikTok/Reels)
+preset-yt-1080p = YouTube 1080p
+preset-yt-4k = YouTube 4K
+preset-x-landscape = X (Landscape)
+preset-x-portrait = X (Mobile/Portrait)
+preset-discord = Discord
+batch-donor-loading = Wait for this file to finish loading.
+batch-donor-error = Choose a file that loaded successfully.
+batch-donor-locked = Choose a pending file to copy settings from.
+batch-targets-loading = Wait for other files to finish loading.
+batch-no-targets = No other pending files can use these settings.
+batch-no-preset-files = No files can use this preset
+batch-ok = OK
+batch-apply-output = Apply output settings?
+batch-apply-files = Apply to files…
+batch-summary =
+    { $count ->
+        [one] { $count } file; { $skipped } skipped.
+       *[other] { $count } files; { $skipped } skipped.
+    }
+batch-detail =
+    Replace output settings.
+    Selected for conversion: { $selected }
+    All files: { $all }
+batch-skipped-audio = Skipped audio: { $reasons }
+batch-apply-preset = Apply "{ $name }"?
+batch-apply-selected = Apply to selected ({ $count })
+batch-apply-all = Apply to all ({ $count })

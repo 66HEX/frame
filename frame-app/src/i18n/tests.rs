@@ -186,3 +186,22 @@ fn incomplete_locale_requires_explicit_preview() {
         assert_eq!(Locale::from_persisted(value), Locale::English);
     }
 }
+
+#[test]
+fn batch_summary_preserves_english_and_localizes_russian_plural_forms() {
+    let en = Locale::English.bundle().unwrap();
+    let ru = Locale::Russian.bundle().unwrap();
+    for (count, english, russian) in [
+        (0, "0 files; 2 skipped.", "0 файлов; пропущено 2."),
+        (1, "1 file; 2 skipped.", "1 файл; пропущено 2."),
+        (2, "2 files; 2 skipped.", "2 файла; пропущено 2."),
+        (5, "5 files; 2 skipped.", "5 файлов; пропущено 2."),
+        (11, "11 files; 2 skipped.", "11 файлов; пропущено 2."),
+        (21, "21 files; 2 skipped.", "21 файл; пропущено 2."),
+        (22, "22 files; 2 skipped.", "22 файла; пропущено 2."),
+    ] {
+        let message = Message::BatchSummary { count, skipped: 2 };
+        assert_eq!(message.format(en).as_deref(), Some(english));
+        assert_eq!(message.format(ru).as_deref(), Some(russian));
+    }
+}

@@ -16,6 +16,63 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    PresetNameLabel,
+    PresetNameA11y,
+    PresetSave,
+    PresetApplied,
+    PresetModified,
+    PresetNoAudio,
+    PresetTrackUnavailable,
+    PresetAudioIncompatible,
+    PresetApplyFiles,
+    PresetDelete,
+    PresetBalancedMp4,
+    PresetBroadcastM2t,
+    PresetM2tsH264,
+    PresetArchiveHq,
+    PresetWebShare,
+    PresetGifWebSmall,
+    PresetGifQuality,
+    PresetAudioOnly,
+    PresetAudioFlac,
+    PresetAudioAlac,
+    PresetAudioWav,
+    PresetSocialTiktok,
+    PresetYt1080p,
+    PresetYt4k,
+    PresetXLandscape,
+    PresetXPortrait,
+    PresetDiscord,
+    BatchDonorLoading,
+    BatchDonorError,
+    BatchDonorLocked,
+    BatchTargetsLoading,
+    BatchNoTargets,
+    BatchNoPresetFiles,
+    BatchOk,
+    BatchApplyOutput,
+    BatchApplyFiles,
+    BatchSummary {
+        count: usize,
+        skipped: usize,
+    },
+    BatchDetail {
+        selected: String,
+        all: String,
+    },
+    BatchSkippedAudio {
+        reasons: String,
+    },
+    BatchApplyPreset {
+        name: String,
+    },
+    BatchApplySelected {
+        count: usize,
+    },
+    BatchApplyAll {
+        count: usize,
+    },
+
     SourceFileInformation,
     SourceVideoStream,
     SourceAudioStream,
@@ -689,6 +746,48 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::PresetNameLabel => "preset-name-label",
+            Self::PresetNameA11y => "preset-name-a11y",
+            Self::PresetSave => "preset-save",
+            Self::PresetApplied => "preset-applied",
+            Self::PresetModified => "preset-modified",
+            Self::PresetNoAudio => "preset-no-audio",
+            Self::PresetTrackUnavailable => "preset-track-unavailable",
+            Self::PresetAudioIncompatible => "preset-audio-incompatible",
+            Self::PresetApplyFiles => "preset-apply-files",
+            Self::PresetDelete => "preset-delete",
+            Self::PresetBalancedMp4 => "preset-balanced-mp4",
+            Self::PresetBroadcastM2t => "preset-broadcast-m2t",
+            Self::PresetM2tsH264 => "preset-m2ts-h264",
+            Self::PresetArchiveHq => "preset-archive-hq",
+            Self::PresetWebShare => "preset-web-share",
+            Self::PresetGifWebSmall => "preset-gif-web-small",
+            Self::PresetGifQuality => "preset-gif-quality",
+            Self::PresetAudioOnly => "preset-audio-only",
+            Self::PresetAudioFlac => "preset-audio-flac",
+            Self::PresetAudioAlac => "preset-audio-alac",
+            Self::PresetAudioWav => "preset-audio-wav",
+            Self::PresetSocialTiktok => "preset-social-tiktok",
+            Self::PresetYt1080p => "preset-yt-1080p",
+            Self::PresetYt4k => "preset-yt-4k",
+            Self::PresetXLandscape => "preset-x-landscape",
+            Self::PresetXPortrait => "preset-x-portrait",
+            Self::PresetDiscord => "preset-discord",
+            Self::BatchDonorLoading => "batch-donor-loading",
+            Self::BatchDonorError => "batch-donor-error",
+            Self::BatchDonorLocked => "batch-donor-locked",
+            Self::BatchTargetsLoading => "batch-targets-loading",
+            Self::BatchNoTargets => "batch-no-targets",
+            Self::BatchNoPresetFiles => "batch-no-preset-files",
+            Self::BatchOk => "batch-ok",
+            Self::BatchApplyOutput => "batch-apply-output",
+            Self::BatchApplyFiles => "batch-apply-files",
+            Self::BatchSummary { .. } => "batch-summary",
+            Self::BatchDetail { .. } => "batch-detail",
+            Self::BatchSkippedAudio { .. } => "batch-skipped-audio",
+            Self::BatchApplyPreset { .. } => "batch-apply-preset",
+            Self::BatchApplySelected { .. } => "batch-apply-selected",
+            Self::BatchApplyAll { .. } => "batch-apply-all",
             Self::SourceFileInformation => "source-file-information",
             Self::SourceVideoStream => "source-video-stream",
             Self::SourceAudioStream => "source-audio-stream",
@@ -1258,6 +1357,18 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::BatchSummary { count, skipped } => {
+                args.set("count", *count);
+                args.set("skipped", *skipped);
+            }
+            Self::BatchApplySelected { count } | Self::BatchApplyAll { count } => {
+                args.set("count", *count);
+            }
+            Self::BatchDetail { selected, all } => {
+                args.set("selected", selected.as_str());
+                args.set("all", all.as_str());
+            }
+            Self::BatchSkippedAudio { reasons } => args.set("reasons", reasons.as_str()),
             Self::SubtitleSpeedWarning { speed } | Self::SubtitleSpeedHint { speed } => {
                 args.set("speed", speed.as_str());
             }
@@ -1341,7 +1452,9 @@ impl Message {
                 args.set("path", path.as_str());
                 args.set("error", error.as_str());
             }
-            Self::QueueSelectFile { name } => args.set("name", name.as_str()),
+            Self::BatchApplyPreset { name } | Self::QueueSelectFile { name } => {
+                args.set("name", name.as_str());
+            }
             Self::RecoveryDescription { count } => args.set("count", *count),
             Self::SaveFailure { detail }
             | Self::ConcurrencyFailure { detail }
