@@ -508,3 +508,42 @@ fn webp_effort_labels_distinguish_the_two_lossless_sliders() {
         );
     }
 }
+
+#[test]
+fn custom_audio_sample_rate_has_localized_accessible_units() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::SettingsAudioSampleRate,
+            ScalePreset::Percent100,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            let config = &mut root.file_queue.selected_file_mut().unwrap().config;
+            config
+                .audio_track_overrides
+                .entry(0)
+                .or_default()
+                .sample_rate = Some(44_056);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let expected = if russian {
+            "Пользовательская частота дискретизации в герцах"
+        } else {
+            "Custom sample rate in hertz"
+        };
+        let nodes = tree["nodes"].as_object().unwrap();
+        let field = nodes
+            .values()
+            .find(|node| node["aria"]["label"] == expected)
+            .expect("custom sample rate input should have a localized accessible label");
+        assert_eq!(field["aria"]["value"], "44056");
+    }
+}
