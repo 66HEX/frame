@@ -56,6 +56,8 @@ FRAME_VISUAL_THEME=dark \
 target/debug/examples/render-snapshot /tmp/frame-settings-video.png
 ```
 
+For launchers that normalize Unicode in environment variables (including macOS Foundation), pass the exact UTF-8 byte sequence as ASCII hexadecimal via `FRAME_VISUAL_CLICK_LABEL_HEX` instead. This targets the same in-process fixture control, not the physical pointer.
+
 Set `FRAME_VISUAL_CLICK_LABEL="Video encoder"` with
 `FRAME_GPUI_VISUAL_FIXTURE=settings-video-hardware` to capture the open encoder
 menu. The example clicks the rendered accessibility node with native pointer

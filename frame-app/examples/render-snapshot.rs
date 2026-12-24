@@ -2,6 +2,8 @@
 //! Set `FRAME_GPUI_VISUAL_FIXTURE`, `FRAME_VISUAL_THEME` and `FRAME_GPUI_UI_SCALE`.
 //! Set `FRAME_VISUAL_DRAG_DROP=1` to capture the native file-drop target over any fixture.
 //! Set `FRAME_VISUAL_CLICK_LABEL` to click a control by its accessibility label.
+//! `FRAME_VISUAL_CLICK_LABEL_HEX` accepts its UTF-8 bytes in ASCII hexadecimal to
+//! avoid Unicode normalization by the host process launcher.
 //! Pass the destination PNG path as the first argument.
 //! Build with `--features gpui_platform/test-support` for native GPU readback.
 
@@ -69,7 +71,7 @@ fn capture_fixture(output: String, cx: &mut gpui::App) {
         .expect("open fixture window");
     cx.defer(move |cx| {
         cx.update_window(handle.into(), |_, window, cx| {
-            let click_label = std::env::var("FRAME_VISUAL_CLICK_LABEL").ok();
+            let click_label = fixture_click_label();
             window.set_a11y_forced(click_label.is_some());
             // Keep physical pointer position from changing group-hover styles.
             window.dispatch_event(
@@ -123,7 +125,9 @@ fn click_label_control(window: &mut gpui::Window, cx: &mut gpui::App, label: &st
                 .find(|(_, node)| node.label() == Some(label))
                 .map(|(id, _)| *id)
         })
-        .expect("click label must identify a rendered accessibility node");
+        .unwrap_or_else(|| {
+            panic!("click label {label:?} must identify a rendered accessibility node")
+        });
     let position = window
         .a11y_node_bounds(node)
         .expect("click target must have bounds")
@@ -146,4 +150,19 @@ fn click_label_control(window: &mut gpui::Window, cx: &mut gpui::App, label: &st
         }),
         cx,
     );
+}
+
+fn fixture_click_label() -> Option<String> {
+    if let Ok(hex) = std::env::var("FRAME_VISUAL_CLICK_LABEL_HEX") {
+        assert!(
+            hex.is_ascii() && hex.len().is_multiple_of(2),
+            "invalid hex label"
+        );
+        let bytes = (0..hex.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&hex[index..index + 2], 16).expect("invalid hex label"))
+            .collect::<Vec<_>>();
+        return Some(String::from_utf8(bytes).expect("click label must be UTF-8"));
+    }
+    std::env::var("FRAME_VISUAL_CLICK_LABEL").ok()
 }
