@@ -1,11 +1,12 @@
 use crate::app::components::{FrameOption, frame_option_field, frame_option_tabs};
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::inspector::panel::settings_field;
 use crate::app::inspector::shared::{settings_field_label, settings_hint_text};
 use crate::app::inspector::video::encoding::{
     fps_label, gif_dither_label, resolution_label, scaling_algorithm_label,
 };
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, apply_fps, apply_gif_colors, apply_gif_dither, apply_resolution,
     apply_scaling_algorithm, fps_options, gif_color_options, gif_dither_options, is_gif_container,
@@ -15,7 +16,12 @@ use crate::theme;
 use gpui::prelude::*;
 use gpui::{Context, FocusHandle, Window, div};
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Resolution controls receive explicit locale and focus handles."
+)]
 pub(in crate::app) fn settings_video_resolution_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     video_width_focus: Option<&FocusHandle>,
@@ -24,16 +30,13 @@ pub(in crate::app) fn settings_video_resolution_section(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
-    let mut section = settings_field("Resolution", palette).child(settings_resolution_grid(
-        config,
-        settings_disabled,
-        palette,
-        window,
-        cx,
-    ));
+    let mut section = settings_field(&locale.text(Message::VideoResolution), palette).child(
+        settings_resolution_grid(locale, config, settings_disabled, palette, window, cx),
+    );
 
     if config.resolution == "custom" {
         section = section.child(settings_custom_dimensions_grid(
+            locale,
             config,
             settings_disabled,
             video_width_focus,
@@ -48,6 +51,7 @@ pub(in crate::app) fn settings_video_resolution_section(
 }
 
 pub(in crate::app) fn settings_resolution_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -57,7 +61,7 @@ pub(in crate::app) fn settings_resolution_grid(
     let mut grid = Vec::new();
     for resolution in resolution_options() {
         let selected = config.resolution == *resolution;
-        let label = resolution_label(resolution);
+        let label = resolution_label(locale, resolution);
         grid.push(FrameOption::new(
             format!("video-resolution-{resolution}"),
             label,
@@ -74,10 +78,22 @@ pub(in crate::app) fn settings_resolution_grid(
             },
         ));
     }
-    frame_option_tabs("resolution-tabs", "Resolution", grid, palette, window, cx)
+    frame_option_tabs(
+        "resolution-tabs",
+        locale.text(Message::VideoResolution),
+        grid,
+        palette,
+        window,
+        cx,
+    )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Dimension inputs receive explicit locale and focus handles."
+)]
 pub(super) fn settings_custom_dimensions_grid(
+    locale: Locale,
     config: &ConversionConfig,
     disabled: bool,
     video_width_focus: Option<&FocusHandle>,
@@ -96,8 +112,11 @@ pub(super) fn settings_custom_dimensions_grid(
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(settings_field_label("Width", palette))
-                .child(frame_text_input(
+                .child(settings_field_label(
+                    &locale.text(Message::VideoWidth),
+                    palette,
+                ))
+                .child(frame_text_input_with_label(
                     FrameTextInputSpec {
                         id: "settings-video-width-field",
                         value: config.custom_width.as_deref().unwrap_or_default(),
@@ -106,6 +125,7 @@ pub(super) fn settings_custom_dimensions_grid(
                         focus: video_width_focus,
                         kind: FrameTextInputKind::VideoCustomWidth,
                     },
+                    &locale.text(Message::VideoWidthA11y),
                     palette,
                     window,
                     cx,
@@ -116,8 +136,11 @@ pub(super) fn settings_custom_dimensions_grid(
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(settings_field_label("Height", palette))
-                .child(frame_text_input(
+                .child(settings_field_label(
+                    &locale.text(Message::VideoHeight),
+                    palette,
+                ))
+                .child(frame_text_input_with_label(
                     FrameTextInputSpec {
                         id: "settings-video-height-field",
                         value: config.custom_height.as_deref().unwrap_or_default(),
@@ -126,6 +149,7 @@ pub(super) fn settings_custom_dimensions_grid(
                         focus: video_height_focus,
                         kind: FrameTextInputKind::VideoCustomHeight,
                     },
+                    &locale.text(Message::VideoHeightA11y),
                     palette,
                     window,
                     cx,
@@ -134,6 +158,7 @@ pub(super) fn settings_custom_dimensions_grid(
 }
 
 pub(in crate::app) fn settings_video_scaling_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -145,7 +170,7 @@ pub(in crate::app) fn settings_video_scaling_section(
     for algorithm in scaling_algorithm_options() {
         grid.push(FrameOption::new(
             format!("video-scaling-{algorithm}"),
-            scaling_algorithm_label(algorithm),
+            scaling_algorithm_label(locale, algorithm),
             config.scaling_algorithm == *algorithm,
             !disabled,
             move |root, _window, cx| {
@@ -162,17 +187,18 @@ pub(in crate::app) fn settings_video_scaling_section(
     }
     let grid = frame_option_field(
         "video-scaling-select",
-        "Scaling algorithm",
+        locale.text(Message::VideoScaling),
         grid,
         palette,
         window,
         cx,
     );
 
-    settings_field("Scaling algorithm", palette).child(grid)
+    settings_field(&locale.text(Message::VideoScaling), palette).child(grid)
 }
 
 pub(in crate::app) fn settings_video_fps_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -184,7 +210,7 @@ pub(in crate::app) fn settings_video_fps_section(
     for fps in fps_options(is_gif) {
         grid.push(FrameOption::new(
             format!("video-fps-{fps}"),
-            fps_label(fps),
+            fps_label(locale, fps),
             config.fps == *fps,
             !settings_disabled,
             move |root, _window, cx| {
@@ -198,12 +224,20 @@ pub(in crate::app) fn settings_video_fps_section(
             },
         ));
     }
-    let grid = frame_option_field("video-fps-select", "Framerate", grid, palette, window, cx);
+    let grid = frame_option_field(
+        "video-fps-select",
+        locale.text(Message::VideoFrameRate),
+        grid,
+        palette,
+        window,
+        cx,
+    );
 
-    settings_field("Framerate", palette).child(grid)
+    settings_field(&locale.text(Message::VideoFrameRate), palette).child(grid)
 }
 
 pub(in crate::app) fn settings_video_gif_colors_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -230,17 +264,18 @@ pub(in crate::app) fn settings_video_gif_colors_section(
     }
     let grid = frame_option_field(
         "video-gif-colors-select",
-        "Palette colors",
+        locale.text(Message::VideoPaletteColors),
         grid,
         palette,
         window,
         cx,
     );
 
-    settings_field("Palette colors", palette).child(grid)
+    settings_field(&locale.text(Message::VideoPaletteColors), palette).child(grid)
 }
 
 pub(in crate::app) fn settings_video_gif_dither_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -252,7 +287,7 @@ pub(in crate::app) fn settings_video_gif_dither_section(
         let dither = *dither;
         list.push(FrameOption::with_caption(
             format!("video-gif-dither-{dither}"),
-            gif_dither_label(dither),
+            gif_dither_label(locale, dither),
             dither.to_string(),
             config.gif_dither == dither,
             !settings_disabled,
@@ -269,17 +304,18 @@ pub(in crate::app) fn settings_video_gif_dither_section(
     }
     let list = frame_option_field(
         "video-gif-dither-select",
-        "Dithering",
+        locale.text(Message::VideoDithering),
         list,
         palette,
         window,
         cx,
     );
 
-    settings_field("Dithering", palette).child(list)
+    settings_field(&locale.text(Message::VideoDithering), palette).child(list)
 }
 
 pub(super) fn settings_video_gif_loop_section(
+    locale: Locale,
     config: &ConversionConfig,
     settings_disabled: bool,
     gif_loop_focus: Option<&FocusHandle>,
@@ -287,8 +323,8 @@ pub(super) fn settings_video_gif_loop_section(
     window: &Window,
     cx: &Context<FrameRoot>,
 ) -> gpui::Div {
-    settings_field("Loop count", palette)
-        .child(frame_text_input(
+    settings_field(&locale.text(Message::VideoLoopCount), palette)
+        .child(frame_text_input_with_label(
             FrameTextInputSpec {
                 id: "settings-gif-loop-field",
                 value: &config.gif_loop.to_string(),
@@ -297,9 +333,13 @@ pub(super) fn settings_video_gif_loop_section(
                 focus: gif_loop_focus,
                 kind: FrameTextInputKind::GifLoop,
             },
+            &locale.text(Message::VideoGifLoopA11y),
             palette,
             window,
             cx,
         ))
-        .child(settings_hint_text("Use 0 for infinite looping.", palette))
+        .child(settings_hint_text(
+            &locale.text(Message::VideoLoopHint),
+            palette,
+        ))
 }

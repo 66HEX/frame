@@ -7,6 +7,7 @@ use crate::app::inspector::shared::{
 };
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::u32_to_u8;
 use crate::settings::{ConversionConfig, apply_crf, apply_quality};
 use crate::theme;
@@ -39,13 +40,14 @@ impl Render for SettingsVideoRangeDragPreview {
     reason = "keeps slider construction close to visual contract"
 )]
 pub(super) fn settings_video_range_field(
-    label: &'static str,
+    locale: Locale,
+    label: &str,
     value_label: String,
     value: u32,
     min: u32,
     max: u32,
-    lower_label: &'static str,
-    upper_label: &'static str,
+    lower_label: &str,
+    upper_label: &str,
     target: SettingsVideoRangeTarget,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -66,7 +68,7 @@ pub(super) fn settings_video_range_field(
                 .child(settings_value_badge(value_label, palette)),
         )
         .child(settings_video_range_slider(
-            value, min, max, disabled, target, palette, window, cx,
+            locale, value, min, max, disabled, target, palette, window, cx,
         ))
         .child(
             div()
@@ -84,6 +86,7 @@ pub(super) fn settings_video_range_field(
     reason = "Range controls require domain limits, target, state and rendering context."
 )]
 pub(super) fn settings_video_range_slider(
+    locale: Locale,
     value: u32,
     min: u32,
     max: u32,
@@ -104,8 +107,8 @@ pub(super) fn settings_video_range_slider(
             SettingsVideoRangeTarget::Quality => "settings-video-quality-slider",
         },
         match target {
-            SettingsVideoRangeTarget::Crf => "Video CRF",
-            SettingsVideoRangeTarget::Quality => "Video quality",
+            SettingsVideoRangeTarget::Crf => locale.text(Message::VideoCrfA11y),
+            SettingsVideoRangeTarget::Quality => locale.text(Message::VideoQualityA11y),
         },
         fraction,
         disabled,

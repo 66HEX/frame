@@ -296,6 +296,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::Video => content.child(settings_video_tab(
+            settings.locale,
             settings.config,
             settings.settings_disabled,
             settings.available_encoders,
@@ -323,6 +324,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::Images => content.child(settings_images_tab(
+            settings.locale,
             settings.config,
             settings.settings_disabled,
             settings.crop_editing,

@@ -59,3 +59,60 @@ fn inspector_localizes_general_output_and_preserves_output_name() {
         assert_eq!(name_field["aria"]["value"], "source_render_review.mov");
     }
 }
+
+#[test]
+fn video_and_image_fields_follow_explicit_language() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        for fixture in [VisualFixture::SettingsVideo, VisualFixture::SettingsImages] {
+            let mut app = TestAppContext::single();
+            let (root, cx) = test_window(&mut app, fixture, ScalePreset::Percent100);
+            cx.update(|window, _| window.set_a11y_forced(true));
+            root.update(cx, |root, cx| {
+                root.appearance.language = Language::Fixed(locale);
+                cx.notify();
+            });
+            draw(cx);
+            let tree: serde_json::Value = cx.update(|window, _| {
+                serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+            });
+            let nodes = tree["nodes"].as_object().unwrap();
+            let expected: &[&str] = match (fixture, russian) {
+                (VisualFixture::SettingsVideo, true) => &[
+                    "Разрешение",
+                    "Масштабирование",
+                    "Частота кадров",
+                    "Видеокодер",
+                    "Формат пикселей",
+                ],
+                (VisualFixture::SettingsVideo, false) => &[
+                    "Resolution",
+                    "Scaling algorithm",
+                    "Framerate",
+                    "Video encoder",
+                    "Pixel format",
+                ],
+                (_, true) => &[
+                    "Разрешение",
+                    "Ширина видео",
+                    "Высота видео",
+                    "Формат пикселей",
+                    "Предсказание PNG",
+                ],
+                (_, false) => &[
+                    "Resolution",
+                    "Video width",
+                    "Video height",
+                    "Pixel format",
+                    "PNG prediction",
+                ],
+            };
+            for label in expected {
+                assert!(
+                    nodes.values().any(|node| node["aria"]["label"] == *label),
+                    "missing {label}"
+                );
+            }
+        }
+    }
+}
