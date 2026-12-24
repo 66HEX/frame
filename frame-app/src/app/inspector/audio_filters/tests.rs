@@ -40,7 +40,7 @@ fn audio_filters_new_controls_update_config_and_speed_visibility() {
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Audio filters test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_settings_audio_filters_fixture();
         root.available_filters = all_audio_filters();
         root
@@ -114,7 +114,7 @@ fn audio_speed_is_hidden_for_video_with_video_container_and_shown_for_audio_cont
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Audio speed visibility test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_preview_ready_fixture();
         root.settings_ui.active_tab = crate::settings::SettingsTab::Output;
         root.settings_ui
@@ -154,7 +154,7 @@ fn audio_filter_subcontrols_stay_indented_within_panel_width() {
     let (_, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Audio filter hierarchy test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_settings_audio_filters_fixture();
         root.available_filters = all_audio_filters();
         root

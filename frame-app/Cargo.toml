@@ -18,6 +18,7 @@ path = "src/bin/frame-qa.rs"
 required-features = ["qa-harness"]
 
 [features]
+default = ["localization-preview"]
 qa-harness = []
 localization-preview = ["dep:sys-locale"]
 

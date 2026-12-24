@@ -102,6 +102,19 @@ fn system_language_respects_priority_regions_and_manual_overrides() {
         assert_eq!(Language::from_persisted(Some(fixed.code())), fixed);
     }
     assert_eq!(Language::from_persisted(Some("system")), Language::System);
+    assert_eq!(Language::default(), Language::System);
+    assert_eq!(Language::from_persisted(None), Language::System);
+    assert_eq!(
+        Language::from_persisted(Some("unsupported")),
+        Language::Fixed(Locale::English)
+    );
+    let russian = Language::System.resolve(|| Locale::preferred(["ru-RU"]));
+    let english = Language::System.resolve(|| Locale::preferred(["fr-FR"]));
+    assert_eq!(english.text(Message::NativeQuit), "Quit");
+    if cfg!(feature = "localization-preview") {
+        assert_eq!(russian.text(Message::Settings), "Настройки");
+        assert_eq!(russian.text(Message::NativeQuit), "Завершить Frame");
+    }
 }
 
 #[test]

@@ -36,7 +36,7 @@ fn test_window(
     let (root, cx) = app.add_window_view(|_, cx| {
         init_app(cx, "Frame accessibility test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(fixture));
         root.appearance.ui_scale = scale;
         root.available_filters.lutyuv = true;

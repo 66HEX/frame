@@ -172,6 +172,18 @@ fn settings_drawer_language_updates_accessible_names_and_restores_focus() {
         keyboard_tests::focused_node(cx)["aria"]["label"],
         "Language"
     );
+    click(cx, "app-settings-language");
+    click(cx, "app-settings-language-option-system");
+    assert_eq!(
+        root.read_with(cx, |root, _| root.appearance.language),
+        Language::System
+    );
+    let system_locale = Language::System.locale();
+    let expected = match system_locale {
+        Locale::Russian => "Язык",
+        Locale::English => "Language",
+    };
+    assert_eq!(keyboard_tests::focused_node(cx)["aria"]["label"], expected);
 }
 
 #[cfg(not(feature = "localization-preview"))]

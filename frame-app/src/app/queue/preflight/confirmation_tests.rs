@@ -9,7 +9,7 @@ fn window(app: &mut TestAppContext) -> (Entity<FrameRoot>, &mut VisualTestContex
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Preflight confirmation");
         cx.set_reduce_motion(true);
-        FrameRoot::new()
+        FrameRoot::new_snapshot(crate::appearance::Locale::English)
     });
     cx.update(|window, _| {
         window.activate();

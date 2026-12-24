@@ -37,7 +37,7 @@ fn window(
             opened: std::cell::RefCell::default(),
             revealed: std::cell::RefCell::default(),
         });
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;
         root.file_queue.add_file(FileItem::from_path(

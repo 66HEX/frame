@@ -281,7 +281,7 @@ struct PersistedAppSettings {
     ui_scale_percent: u16,
     #[serde(deserialize_with = "deserialize_optional_string")]
     color_theme: Option<String>,
-    #[serde(deserialize_with = "deserialize_optional_string")]
+    #[serde(deserialize_with = "deserialize_language")]
     language: Option<String>,
     max_concurrency: usize,
     default_output_directory: Option<PathBuf>,
@@ -368,6 +368,17 @@ where
 {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(value.as_str().map(str::to_string))
+}
+
+// Missing preferences default to System via the struct default. An explicitly
+// malformed value is preserved as an unsupported preference so it falls back to
+// English without resetting other settings.
+fn deserialize_language<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(Some(value.as_str().unwrap_or_default().to_owned()))
 }
 
 const fn valid_max_concurrency(value: usize) -> usize {

@@ -25,7 +25,7 @@ fn test_window(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Frame file drop test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(fixture));
         root.appearance.ui_scale = scale;
         // Keep populated fixtures from starting an asynchronous media preview.

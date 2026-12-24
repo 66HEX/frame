@@ -200,7 +200,7 @@ mod tests {
             AppearanceSettings {
                 ui_scale: ScalePreset::Percent100,
                 color_theme: ColorTheme::Dark,
-                language: Language::Fixed(Locale::English),
+                language: Language::System,
             }
         );
     }

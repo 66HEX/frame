@@ -22,7 +22,7 @@ fn click(cx: &mut VisualTestContext, id: &'static str) {
 fn crop_window(app: &mut TestAppContext) -> (Entity<FrameRoot>, &mut VisualTestContext) {
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Frame crop test");
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(crate::VisualFixture::PreviewCrop));
         // Exercise the real view without starting FFmpeg for the fixture path.
         let metadata = root.selected_source_metadata_entry();
@@ -38,7 +38,7 @@ fn crop_window(app: &mut TestAppContext) -> (Entity<FrameRoot>, &mut VisualTestC
 }
 
 fn video_root(rotation: &str) -> FrameRoot {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.file_queue
         .add_file(FileItem::from_path("video", "/tmp/crop.mp4", 1));
     root.file_queue.selected_file_mut().unwrap().config.rotation = rotation.into();

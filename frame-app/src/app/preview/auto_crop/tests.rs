@@ -7,7 +7,7 @@ use crate::settings::{CropSettings, ProcessingMode, SourceMetadata};
 use gpui::{TestAppContext, VisualTestContext, px, size};
 
 fn video_root() -> FrameRoot {
-    let mut root = FrameRoot::new();
+    let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
     root.file_queue
         .add_file(FileItem::from_path("video", "/tmp/auto-crop.mp4", 1));
     root.source_metadata.mark_ready(

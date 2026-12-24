@@ -145,7 +145,7 @@ fn control_window(
     let (view, cx) = app.add_window_view(|window, cx| {
         let root_focus = cx.focus_handle();
         root_focus.focus(window, cx);
-        let root = cx.new(|_| FrameRoot::new());
+        let root = cx.new(|_| FrameRoot::new_snapshot(crate::appearance::Locale::English));
         let subscription = cx.observe(&root, |_, _, cx| cx.notify());
         IconTooltipView {
             root,
@@ -380,7 +380,7 @@ fn fixture_window(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Frame icon tooltip coverage");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(fixture));
         if fixture == VisualFixture::SettingsPresets {
             root.presets.retain(|preset| preset.id == "custom-review");

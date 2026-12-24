@@ -27,7 +27,7 @@ fn window(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Recovery dialog test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.appearance.ui_scale = scale;
         root.workspace_recovery.pending = Some(prepared_snapshot());
         root

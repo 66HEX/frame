@@ -205,7 +205,7 @@ fn select_window<'a>(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Frame select test");
         cx.set_reduce_motion(true);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.apply_visual_fixture(Some(case.fixture));
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;

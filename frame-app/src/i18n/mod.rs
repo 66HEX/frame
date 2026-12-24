@@ -1944,22 +1944,17 @@ impl Message {
 }
 
 /// The saved preference is independent of the language resolved on this machine.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Language {
+    #[default]
     System,
     Fixed(Locale),
-}
-
-impl Default for Language {
-    fn default() -> Self {
-        Self::Fixed(Locale::English)
-    }
 }
 
 impl Language {
     pub(crate) fn from_persisted(value: Option<&str>) -> Self {
         match value {
-            Some("system") => Self::System,
+            None | Some("system") => Self::System,
             _ => Self::Fixed(Locale::from_persisted(value)),
         }
     }

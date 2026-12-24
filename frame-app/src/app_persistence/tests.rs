@@ -290,17 +290,35 @@ fn load_version_four_settings_defaults_theme_without_losing_existing_values() {
 
 #[test]
 fn language_defaults_without_resetting_other_settings() {
-    for field in [
-        "",
-        r#","language":null"#,
-        r#","language":42"#,
-        r#","language":"future""#,
+    for (field, expected) in [
+        ("", Language::System),
+        (
+            r#","language":null"#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":42"#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"future""#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"en""#,
+            Language::Fixed(crate::appearance::Locale::English),
+        ),
+        (
+            r#","language":"ru""#,
+            Language::Fixed(crate::appearance::Locale::Russian),
+        ),
+        (r#","language":"system""#, Language::System),
     ] {
         let json = format!(r#"{{"uiScalePercent":125,"maxConcurrency":5{field}}}"#);
         let settings = serde_json::from_str::<PersistedAppSettings>(&json)
             .unwrap()
             .into_app_settings();
-        assert_eq!(settings.appearance.language, Language::default());
+        assert_eq!(settings.appearance.language, expected);
         assert_eq!(settings.appearance.ui_scale, ScalePreset::Percent125);
         assert_eq!(settings.max_concurrency, 5);
     }

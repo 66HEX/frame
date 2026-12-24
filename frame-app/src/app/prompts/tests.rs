@@ -81,7 +81,7 @@ fn setup(
     let (root, cx) = app.add_window_view(|_, cx| {
         crate::app::init_app(cx, "Mira prompts");
         cx.set_reduce_motion(reduced);
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;
         root

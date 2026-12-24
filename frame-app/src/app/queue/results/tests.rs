@@ -72,7 +72,7 @@ fn window<'a>(
         crate::app::init_app(cx, "Completed result test");
         cx.set_reduce_motion(true);
         cx.set_global(ResultRequests::default());
-        let mut root = FrameRoot::new();
+        let mut root = FrameRoot::new_snapshot(crate::appearance::Locale::English);
         root.appearance.color_theme = theme;
         root.appearance.ui_scale = scale;
         let mut file = FileItem::from_path("source", "/tmp/original-source.mov", 100);
