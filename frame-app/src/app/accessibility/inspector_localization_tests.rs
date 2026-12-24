@@ -354,9 +354,11 @@ fn preview_tools_follow_explicit_language() {
                 (VisualFixture::PreviewCropCustom, false) => {
                     &["Crop aspect ratio", "Crop width", "Crop height", "Apply"]
                 }
-                (VisualFixture::PreviewTrim, true) => {
-                    &["Обрезка по времени", "Время начала", "Время окончания"]
-                }
+                (VisualFixture::PreviewTrim, true) => &[
+                    "Обрезка по времени",
+                    "Время начала обрезки",
+                    "Время окончания обрезки",
+                ],
                 (VisualFixture::PreviewTrim, false) => {
                     &["Trim preview", "Preview start time", "Preview end time"]
                 }

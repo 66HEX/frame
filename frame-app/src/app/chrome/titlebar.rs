@@ -410,7 +410,7 @@ pub(in crate::app) fn titlebar_start_button(
         match availability {
             StartAvailability::Ready => root.start_selected_conversions(window, cx),
             StartAvailability::MissingOutputDirectory => {
-                FrameRoot::prompt_default_output_folder(window, cx);
+                FrameRoot::prompt_output_folder_in(root.appearance.language.locale(), window, cx);
             }
             StartAvailability::Processing
             | StartAvailability::NoFiles

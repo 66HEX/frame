@@ -260,10 +260,6 @@ impl FrameRoot {
         true
     }
 
-    pub(in crate::app) fn prompt_default_output_folder(window: &Window, cx: &Context<Self>) {
-        Self::prompt_output_folder_in(Locale::English, window, cx);
-    }
-
     pub(in crate::app) fn prompt_output_folder_in(
         locale: Locale,
         window: &Window,
