@@ -12,6 +12,7 @@ use crate::app::preview::source_export_toolbar::{
 use crate::app::preview::state::PreviewCanvasZoomDirection;
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::{assets, theme};
 use gpui::prelude::{FluentBuilder, ParentElement, Styled};
 use gpui::{
@@ -93,7 +94,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-rotate",
                 assets::ICON_ROTATE_CW,
-                "Rotate preview",
+                state.locale.text(Message::PreviewRotate),
                 None,
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -111,7 +112,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-flip-horizontal",
                 assets::ICON_FLIP_HORIZONTAL,
-                "Flip horizontally",
+                state.locale.text(Message::PreviewFlipHorizontal),
                 Some(state.crop.flip_horizontal),
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -129,7 +130,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button(
                 "preview-tool-flip-vertical",
                 assets::ICON_FLIP_VERTICAL,
-                "Flip vertically",
+                state.locale.text(Message::PreviewFlipVertical),
                 Some(state.crop.flip_vertical),
                 transform_enabled,
                 TooltipPlacement::Right,
@@ -147,7 +148,7 @@ pub(in crate::app) fn preview_toolbar(
             preview_tool_button_with_focus(
                 "preview-tool-crop",
                 assets::ICON_CROP,
-                "Crop",
+                state.locale.text(Message::PreviewCrop),
                 Some(state.crop.crop_mode || state.crop.applied_crop.is_some()),
                 crop_enabled,
                 focuses.crop,
@@ -167,7 +168,7 @@ pub(in crate::app) fn preview_toolbar(
                 preview_tool_button_with_focus(
                     "preview-tool-overlay",
                     assets::ICON_FILE_IMAGE,
-                    "Overlay image",
+                    state.locale.text(Message::PreviewOverlay),
                     Some(state.overlay.overlay_mode || state.overlay.has_overlay),
                     overlay_enabled,
                     focuses.overlay,
@@ -285,7 +286,7 @@ pub(in crate::app) fn preview_zoom_toolbar(
             preview_tool_button(
                 "preview-zoom-out",
                 assets::ICON_MINUS,
-                "Zoom out",
+                state.locale.text(Message::PreviewZoomOut),
                 None,
                 enabled,
                 TooltipPlacement::Above,
@@ -303,7 +304,7 @@ pub(in crate::app) fn preview_zoom_toolbar(
             preview_tool_button(
                 "preview-zoom-in",
                 assets::ICON_PLUS,
-                "Zoom in",
+                state.locale.text(Message::PreviewZoomIn),
                 None,
                 enabled,
                 TooltipPlacement::Above,

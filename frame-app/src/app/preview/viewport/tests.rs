@@ -36,6 +36,7 @@ fn preview_canvas_layout_ready_requires_measured_viewport() {
 #[test]
 fn preview_waiting_for_visual_render_only_hides_visual_media_without_frame() {
     let mut state = PreviewShellState {
+        locale: crate::i18n::Locale::English,
         palette: theme::palette(crate::appearance::ColorTheme::Dark),
         selected_file_name: Some("sample.mov".to_string()),
         metadata_status: PreviewMetadataStatus::Ready,

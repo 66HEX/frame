@@ -1,4 +1,4 @@
-use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input};
+use crate::app::input::{FrameTextInputKind, FrameTextInputSpec, frame_text_input_with_label};
 use crate::app::preview::crop_options::select::crop_select;
 use crate::app::preview::panel::{
     PreviewCropOptionsProps, PreviewEditToolbarFocus, PreviewShellState,
@@ -6,6 +6,7 @@ use crate::app::preview::panel::{
 use crate::app::preview::state::CropSelect;
 use crate::app::primitives::color;
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::theme;
 use gpui::{Context, InteractiveElement, ParentElement, Styled, Window, div};
 
@@ -35,14 +36,14 @@ pub(in crate::app) fn preview_crop_custom_fields(
         .gap_2();
     for (label, id, kind, value, focus) in [
         (
-            "W",
+            state.locale.text(Message::PreviewCropWidthShort),
             "crop-custom-width",
             FrameTextInputKind::CropWidth,
             props.width,
             props.width_focus,
         ),
         (
-            "H",
+            state.locale.text(Message::PreviewCropHeightShort),
             "crop-custom-height",
             FrameTextInputKind::CropHeight,
             props.height,
@@ -61,7 +62,7 @@ pub(in crate::app) fn preview_crop_custom_fields(
                 )
                 .child(
                     div().w(theme::ui_rem(68.0)).child(
-                        frame_text_input(
+                        frame_text_input_with_label(
                             FrameTextInputSpec {
                                 id,
                                 value,
@@ -70,6 +71,11 @@ pub(in crate::app) fn preview_crop_custom_fields(
                                 focus: Some(focus),
                                 kind,
                             },
+                            &state.locale.text(if kind == FrameTextInputKind::CropWidth {
+                                Message::PreviewCropWidth
+                            } else {
+                                Message::PreviewCropHeight
+                            }),
                             state.palette,
                             window,
                             cx,

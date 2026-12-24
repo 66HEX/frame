@@ -14,6 +14,7 @@ use crate::app::preview::{
 };
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::unit_f64_to_f32;
 use crate::preview::DragHandle;
 use crate::{assets, theme};
@@ -26,6 +27,10 @@ pub(super) struct PreviewDelogoDrag {
     pub(super) handle: DragHandle,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "The explicit resize handle layout keeps geometry and locale visible at each call site."
+)]
 pub(in crate::app) fn preview_delogo_overlay(
     state: &PreviewShellState,
     cx: &Context<FrameRoot>,
@@ -49,6 +54,7 @@ pub(in crate::app) fn preview_delogo_overlay(
             .child(crop_mask_rect(right, y, (1.0 - right).max(0.0), height))
             .child(crop_mask_rect(0.0, bottom, 1.0, (1.0 - bottom).max(0.0)))
             .child(delogo_outline_rect(
+                state.locale,
                 x,
                 y,
                 width,
@@ -58,6 +64,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::NorthWest,
                 x,
                 y,
@@ -67,6 +74,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::North,
                 x + width / 2.0,
                 y,
@@ -76,6 +84,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::NorthEast,
                 right,
                 y,
@@ -85,6 +94,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::East,
                 right,
                 y + height / 2.0,
@@ -94,6 +104,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::SouthEast,
                 right,
                 bottom,
@@ -103,6 +114,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::South,
                 x + width / 2.0,
                 bottom,
@@ -112,6 +124,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::SouthWest,
                 x,
                 bottom,
@@ -121,6 +134,7 @@ pub(in crate::app) fn preview_delogo_overlay(
                 cx,
             ))
             .child(preview_delogo_handle(
+                state.locale,
                 DragHandle::West,
                 x,
                 y + height / 2.0,
@@ -132,7 +146,12 @@ pub(in crate::app) fn preview_delogo_overlay(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The delogo handle needs locale, geometry, request ownership and render context."
+)]
 fn delogo_outline_rect(
+    locale: Locale,
     left: f32,
     top: f32,
     width: f32,
@@ -162,15 +181,20 @@ fn delogo_outline_rect(
 
     apply_accessible_button(
         outline,
-        delogo_handle_label(DragHandle::Move),
+        locale.text(delogo_handle_message(DragHandle::Move)),
         true,
         palette,
     )
-    .aria_description(delogo_keyboard_description())
+    .aria_description(locale.text(Message::PreviewDelogoKeyboard))
     .on_key_down(delogo_handle_key_handler(DragHandle::Move, cx))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The delogo handle needs locale, geometry, request ownership and render context."
+)]
 fn preview_delogo_handle(
+    locale: Locale,
     handle: DragHandle,
     x: f32,
     y: f32,
@@ -197,10 +221,14 @@ fn preview_delogo_handle(
         |_drag, _position, _window, cx| cx.new(|_| PreviewTimelineDragPreview),
     );
 
-    let handle_element =
-        apply_accessible_button(handle_element, delogo_handle_label(handle), true, palette)
-            .aria_description(delogo_keyboard_description())
-            .on_key_down(delogo_handle_key_handler(handle, cx));
+    let handle_element = apply_accessible_button(
+        handle_element,
+        locale.text(delogo_handle_message(handle)),
+        true,
+        palette,
+    )
+    .aria_description(locale.text(Message::PreviewDelogoKeyboard))
+    .on_key_down(delogo_handle_key_handler(handle, cx));
     frame_handle_hit_region(x, y, spacing.0, spacing.1, handle_element)
 }
 
@@ -274,7 +302,7 @@ pub(in crate::app) fn preview_delogo_controls(
         .child(
             delogo_toolbar_action_button(
                 "preview-delogo-cancel",
-                "Cancel",
+                state.locale.text(Message::Cancel),
                 ButtonVariant::Ghost,
                 focuses.first,
                 palette,
@@ -292,7 +320,7 @@ pub(in crate::app) fn preview_delogo_controls(
         .child(
             delogo_toolbar_action_button(
                 "preview-delogo-done",
-                "Done",
+                state.locale.text(Message::PreviewDone),
                 ButtonVariant::Primary,
                 focuses.last,
                 palette,
@@ -357,7 +385,7 @@ fn delogo_toolbar_readout(
 
 fn delogo_toolbar_action_button(
     id: &'static str,
-    label: &'static str,
+    label: String,
     variant: ButtonVariant,
     focus: &FocusHandle,
     palette: &'static theme::ThemePalette,
@@ -378,20 +406,16 @@ fn delogo_toolbar_action_button(
     .debug_selector(move || id.to_owned())
 }
 
-const fn delogo_handle_label(handle: DragHandle) -> &'static str {
+const fn delogo_handle_message(handle: DragHandle) -> Message {
     match handle {
-        DragHandle::Move => "Move logo removal selection",
-        DragHandle::North => "Resize logo removal top edge",
-        DragHandle::South => "Resize logo removal bottom edge",
-        DragHandle::East => "Resize logo removal right edge",
-        DragHandle::West => "Resize logo removal left edge",
-        DragHandle::NorthEast => "Resize logo removal top right corner",
-        DragHandle::NorthWest => "Resize logo removal top left corner",
-        DragHandle::SouthEast => "Resize logo removal bottom right corner",
-        DragHandle::SouthWest => "Resize logo removal bottom left corner",
+        DragHandle::Move => Message::PreviewDelogoMove,
+        DragHandle::North => Message::PreviewDelogoTop,
+        DragHandle::South => Message::PreviewDelogoBottom,
+        DragHandle::East => Message::PreviewDelogoRight,
+        DragHandle::West => Message::PreviewDelogoLeft,
+        DragHandle::NorthEast => Message::PreviewDelogoTopRight,
+        DragHandle::NorthWest => Message::PreviewDelogoTopLeft,
+        DragHandle::SouthEast => Message::PreviewDelogoBottomRight,
+        DragHandle::SouthWest => Message::PreviewDelogoBottomLeft,
     }
-}
-
-const fn delogo_keyboard_description() -> &'static str {
-    "Use arrow keys to move or resize the logo removal box. Hold Shift for a larger step. Press Enter to apply or Escape to cancel."
 }

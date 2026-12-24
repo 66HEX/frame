@@ -45,6 +45,7 @@ pub(in crate::app) struct PreviewCropRenderState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::app) struct PreviewShellState {
+    pub(in crate::app) locale: crate::i18n::Locale,
     pub(in crate::app) palette: &'static theme::ThemePalette,
     pub(in crate::app) selected_file_name: Option<String>,
     pub(in crate::app) metadata_status: PreviewMetadataStatus,
@@ -333,6 +334,7 @@ pub(in crate::app) fn preview_shell_state(input: PreviewShellStateInput<'_>) -> 
     });
     let duration_seconds = preview_duration_seconds(settings.metadata);
     PreviewShellState {
+        locale: settings.locale,
         palette: settings.palette,
         selected_file_name: selected_file.map(|file| file.name.clone()),
         metadata_status,

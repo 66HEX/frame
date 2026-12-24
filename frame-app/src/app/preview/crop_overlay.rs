@@ -20,6 +20,7 @@ use crate::app::preview::{
 };
 use crate::app::primitives::{ButtonVariant, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::numeric::unit_f64_to_f32;
 use crate::preview::{CropRect, DragHandle, PreviewRotation, clamp_rect, transform_crop_rect};
 use crate::{assets, theme};
@@ -63,6 +64,7 @@ pub(in crate::app) fn preview_crop_overlay(
         .child(crop_mask_rect(right, y, (1.0 - right).max(0.0), height))
         .child(crop_mask_rect(0.0, bottom, 1.0, (1.0 - bottom).max(0.0)))
         .child(crop_outline_rect(
+            state.locale,
             x,
             y,
             width,
@@ -80,6 +82,7 @@ pub(in crate::app) fn preview_crop_overlay(
             width,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::NorthWest,
             x,
             y,
@@ -89,6 +92,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::North,
             x + width / 2.0,
             y,
@@ -98,6 +102,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::NorthEast,
             right,
             y,
@@ -107,6 +112,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::East,
             right,
             y + height / 2.0,
@@ -116,6 +122,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::SouthEast,
             right,
             bottom,
@@ -125,6 +132,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::South,
             x + width / 2.0,
             bottom,
@@ -134,6 +142,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::SouthWest,
             x,
             bottom,
@@ -143,6 +152,7 @@ pub(in crate::app) fn preview_crop_overlay(
             cx,
         ))
         .child(preview_crop_handle(
+            state.locale,
             DragHandle::West,
             x,
             y + height / 2.0,
@@ -175,7 +185,12 @@ pub(in crate::app) fn crop_mask_rect(left: f32, top: f32, width: f32, height: f3
         .bg(hsla(0.0, 0.0, 0.0, 0.55))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The crop handle needs locale, geometry, request ownership and render context."
+)]
 pub(in crate::app) fn crop_outline_rect(
+    locale: Locale,
     left: f32,
     top: f32,
     width: f32,
@@ -203,37 +218,42 @@ pub(in crate::app) fn crop_outline_rect(
             |_drag, _position, _window, cx| cx.new(|_| PreviewTimelineDragPreview),
         );
 
-    apply_accessible_button(outline, crop_handle_label(DragHandle::Move), true, palette)
-        .aria_description(crop_keyboard_description())
-        .on_key_down(cx.listener(|root, event: &gpui::KeyDownEvent, window, cx| {
-            let key = event.keystroke.key.as_str();
-            let changed = match key {
-                "enter" => {
-                    let changed = root.apply_selected_crop();
-                    root.focus_registered_control("preview-tool-crop", window, cx);
-                    changed
-                }
-                "escape" => {
-                    let changed = root.toggle_selected_crop_mode();
-                    root.focus_registered_control("preview-tool-crop", window, cx);
-                    changed
-                }
-                "delete" | "backspace" => root.reset_preview_crop_selection(),
-                _ => root.adjust_preview_crop_from_keyboard_with_step(
-                    DragHandle::Move,
-                    key,
-                    event.keystroke.modifiers.shift,
-                ),
-            };
-            if changed {
-                cx.notify();
+    apply_accessible_button(
+        outline,
+        locale.text(crop_handle_message(DragHandle::Move)),
+        true,
+        palette,
+    )
+    .aria_description(locale.text(Message::PreviewCropKeyboard))
+    .on_key_down(cx.listener(|root, event: &gpui::KeyDownEvent, window, cx| {
+        let key = event.keystroke.key.as_str();
+        let changed = match key {
+            "enter" => {
+                let changed = root.apply_selected_crop();
+                root.focus_registered_control("preview-tool-crop", window, cx);
+                changed
             }
-            if crop_keyboard_key_is_handled(DragHandle::Move, key)
-                || matches!(key, "enter" | "escape" | "delete" | "backspace")
-            {
-                cx.stop_propagation();
+            "escape" => {
+                let changed = root.toggle_selected_crop_mode();
+                root.focus_registered_control("preview-tool-crop", window, cx);
+                changed
             }
-        }))
+            "delete" | "backspace" => root.reset_preview_crop_selection(),
+            _ => root.adjust_preview_crop_from_keyboard_with_step(
+                DragHandle::Move,
+                key,
+                event.keystroke.modifiers.shift,
+            ),
+        };
+        if changed {
+            cx.notify();
+        }
+        if crop_keyboard_key_is_handled(DragHandle::Move, key)
+            || matches!(key, "enter" | "escape" | "delete" | "backspace")
+        {
+            cx.stop_propagation();
+        }
+    }))
 }
 
 pub(in crate::app) fn crop_vertical_guide_line(left: f32, top: f32, height: f32) -> gpui::Div {
@@ -256,7 +276,12 @@ pub(in crate::app) fn crop_horizontal_guide_line(left: f32, top: f32, width: f32
         .bg(preview_selection_line_color())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The crop handle needs locale, geometry, request ownership and render context."
+)]
 pub(in crate::app) fn preview_crop_handle(
+    locale: Locale,
     handle: DragHandle,
     x: f32,
     y: f32,
@@ -283,40 +308,44 @@ pub(in crate::app) fn preview_crop_handle(
         |_drag, _position, _window, cx| cx.new(|_| PreviewTimelineDragPreview),
     );
 
-    let handle_element =
-        apply_accessible_button(handle_element, crop_handle_label(handle), true, palette)
-            .aria_description(crop_keyboard_description())
-            .on_key_down(
-                cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    let changed = match key {
-                        "enter" => {
-                            let changed = root.apply_selected_crop();
-                            root.focus_registered_control("preview-tool-crop", window, cx);
-                            changed
-                        }
-                        "escape" => {
-                            let changed = root.toggle_selected_crop_mode();
-                            root.focus_registered_control("preview-tool-crop", window, cx);
-                            changed
-                        }
-                        "delete" | "backspace" => root.reset_preview_crop_selection(),
-                        _ => root.adjust_preview_crop_from_keyboard_with_step(
-                            handle,
-                            key,
-                            event.keystroke.modifiers.shift,
-                        ),
-                    };
-                    if changed {
-                        cx.notify();
-                    }
-                    if crop_keyboard_key_is_handled(handle, key)
-                        || matches!(key, "enter" | "escape" | "delete" | "backspace")
-                    {
-                        cx.stop_propagation();
-                    }
-                }),
-            );
+    let handle_element = apply_accessible_button(
+        handle_element,
+        locale.text(crop_handle_message(handle)),
+        true,
+        palette,
+    )
+    .aria_description(locale.text(Message::PreviewCropKeyboard))
+    .on_key_down(
+        cx.listener(move |root, event: &gpui::KeyDownEvent, window, cx| {
+            let key = event.keystroke.key.as_str();
+            let changed = match key {
+                "enter" => {
+                    let changed = root.apply_selected_crop();
+                    root.focus_registered_control("preview-tool-crop", window, cx);
+                    changed
+                }
+                "escape" => {
+                    let changed = root.toggle_selected_crop_mode();
+                    root.focus_registered_control("preview-tool-crop", window, cx);
+                    changed
+                }
+                "delete" | "backspace" => root.reset_preview_crop_selection(),
+                _ => root.adjust_preview_crop_from_keyboard_with_step(
+                    handle,
+                    key,
+                    event.keystroke.modifiers.shift,
+                ),
+            };
+            if changed {
+                cx.notify();
+            }
+            if crop_keyboard_key_is_handled(handle, key)
+                || matches!(key, "enter" | "escape" | "delete" | "backspace")
+            {
+                cx.stop_propagation();
+            }
+        }),
+    );
     frame_handle_hit_region(x, y, spacing.0, spacing.1, handle_element)
 }
 
@@ -351,17 +380,17 @@ pub(in crate::app) const fn crop_handle_id(handle: DragHandle) -> &'static str {
     }
 }
 
-pub(in crate::app) const fn crop_handle_label(handle: DragHandle) -> &'static str {
+pub(in crate::app) const fn crop_handle_message(handle: DragHandle) -> Message {
     match handle {
-        DragHandle::Move => "Move crop selection",
-        DragHandle::North => "Resize crop top edge",
-        DragHandle::South => "Resize crop bottom edge",
-        DragHandle::East => "Resize crop right edge",
-        DragHandle::West => "Resize crop left edge",
-        DragHandle::NorthEast => "Resize crop top right corner",
-        DragHandle::NorthWest => "Resize crop top left corner",
-        DragHandle::SouthEast => "Resize crop bottom right corner",
-        DragHandle::SouthWest => "Resize crop bottom left corner",
+        DragHandle::Move => Message::PreviewCropMove,
+        DragHandle::North => Message::PreviewCropTop,
+        DragHandle::South => Message::PreviewCropBottom,
+        DragHandle::East => Message::PreviewCropRight,
+        DragHandle::West => Message::PreviewCropLeft,
+        DragHandle::NorthEast => Message::PreviewCropTopRight,
+        DragHandle::NorthWest => Message::PreviewCropTopLeft,
+        DragHandle::SouthEast => Message::PreviewCropBottomRight,
+        DragHandle::SouthWest => Message::PreviewCropBottomLeft,
     }
 }
 
@@ -390,10 +419,10 @@ pub(super) fn crop_keyboard_key_is_handled(handle: DragHandle, key: &str) -> boo
     matches!(key, "left" | "right") && horizontal || matches!(key, "up" | "down") && vertical
 }
 
-const fn crop_keyboard_description() -> &'static str {
-    "Use arrow keys to adjust the crop. Hold Shift for a larger step. Press Enter to apply, Escape to exit, or Delete to reset."
-}
-
+#[expect(
+    clippy::too_many_lines,
+    reason = "The localized crop toolbar retains the existing shared layout and action ordering."
+)]
 pub(in crate::app) fn preview_crop_aspect_bar(
     state: &PreviewShellState,
     options: PreviewCropOptionsProps<'_>,
@@ -423,13 +452,21 @@ pub(in crate::app) fn preview_crop_aspect_bar(
         .when(
             state.crop.auto_crop.available
                 || state.crop.auto_crop.status == AutoCropStatus::Analyzing,
-            |this| this.child(auto_crop_button(&state.crop.auto_crop, palette, window, cx)),
+            |this| {
+                this.child(auto_crop_button(
+                    state.locale,
+                    &state.crop.auto_crop,
+                    palette,
+                    window,
+                    cx,
+                ))
+            },
         )
         .child(
             preview_tool_button(
                 "preview-crop-action-reset",
                 assets::ICON_REFRESH,
-                "Reset",
+                state.locale.text(Message::PreviewReset),
                 None,
                 true,
                 TooltipPlacement::Above,
@@ -445,7 +482,7 @@ pub(in crate::app) fn preview_crop_aspect_bar(
         )
         .child(
             compact_text_button_variant_inner(
-                "Apply",
+                state.locale.text(Message::Apply),
                 ButtonVariant::Primary,
                 false,
                 state.crop.has_crop_dimensions
@@ -503,11 +540,12 @@ pub(in crate::app) fn preview_crop_aspect_bar(
                         .overflow_y_scroll()
                         .child(controls),
                 )
-                .child(auto_crop_status(&state.crop.auto_crop.status)),
+                .child(auto_crop_status(state.locale, &state.crop.auto_crop.status)),
         )
 }
 
 fn auto_crop_button(
+    locale: Locale,
     state: &AutoCropRenderState,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -515,11 +553,11 @@ fn auto_crop_button(
 ) -> gpui::Stateful<gpui::Div> {
     let analyzing = state.status == AutoCropStatus::Analyzing;
     let label = if analyzing {
-        "Cancel analysis"
+        locale.text(Message::PreviewAutoCropCancel)
     } else {
-        "Auto crop"
+        locale.text(Message::PreviewAutoCrop)
     };
-    let message = auto_crop_status_text(&state.status);
+    let message = auto_crop_status_text(locale, &state.status);
     let icon = match state.status {
         AutoCropStatus::Idle => assets::ICON_AUTO_CROP,
         AutoCropStatus::Analyzing => assets::ICON_SQUARE,
@@ -530,7 +568,7 @@ fn auto_crop_button(
         matches!(state.status, AutoCropStatus::Error(_)).then(|| color(palette.danger));
     let button = crate::app::components::frame_button_base(
         "preview-crop-auto",
-        label,
+        &label,
         ButtonVariant::Ghost,
         analyzing,
         true,
@@ -541,7 +579,7 @@ fn auto_crop_button(
     )
     .w(theme::ui_rem(PREVIEW_TOOLBAR_BUTTON_SIZE))
     .px_0()
-    .aria_description(message)
+    .aria_description(message.clone())
     .child(crate::app::components::frame_animated_icon(
         "preview-crop-auto",
         Some(icon),
@@ -551,7 +589,7 @@ fn auto_crop_button(
         cx,
     ));
     let tooltip = if message.is_empty() {
-        label.to_string()
+        label
     } else {
         format!("{label} · {message}")
     };
@@ -571,17 +609,31 @@ fn auto_crop_button(
         }))
 }
 
-const fn auto_crop_status_text(status: &AutoCropStatus) -> &str {
+fn auto_crop_status_text(locale: Locale, status: &AutoCropStatus) -> String {
     match status {
-        AutoCropStatus::Idle => "",
-        AutoCropStatus::Analyzing => "Analyzing video…",
-        AutoCropStatus::Ready => "Adjust the crop if needed, then Apply.",
-        AutoCropStatus::NoBars => "No black bars detected.",
-        AutoCropStatus::Error(message) => message.as_str(),
+        AutoCropStatus::Idle => String::new(),
+        AutoCropStatus::Analyzing => locale.text(Message::PreviewAutoCropAnalysis),
+        AutoCropStatus::Ready => locale.text(Message::PreviewAutoCropReady),
+        AutoCropStatus::NoBars => locale.text(Message::PreviewAutoCropNoBars),
+        AutoCropStatus::Error(message) => locale.text(match message.as_str() {
+            "Could not detect a reliable crop. Adjust the frame manually." => {
+                Message::PreviewAutoCropUnreliable
+            }
+            "Analysis took too long. Try again or adjust the frame manually." => {
+                Message::PreviewAutoCropTimeout
+            }
+            "Frame could not start auto crop. Adjust the frame manually." => {
+                Message::PreviewAutoCropStartFailed
+            }
+            "Could not analyze this video. Try again or adjust the frame manually." => {
+                Message::PreviewAutoCropAnalyzeFailed
+            }
+            _ => return message.clone(),
+        }),
     }
 }
 
-fn auto_crop_status(status: &AutoCropStatus) -> gpui::Stateful<gpui::Div> {
+fn auto_crop_status(locale: Locale, status: &AutoCropStatus) -> gpui::Stateful<gpui::Div> {
     // Keep a live region for assistive technology without changing toolbar geometry.
     div()
         .id("preview-crop-auto-status")
@@ -593,7 +645,7 @@ fn auto_crop_status(status: &AutoCropStatus) -> gpui::Stateful<gpui::Div> {
         .role(gpui::Role::Status)
         .aria_live(gpui::accesskit::Live::Polite)
         .aria_live_atomic(true)
-        .aria_label(auto_crop_status_text(status).to_owned())
+        .aria_label(auto_crop_status_text(locale, status))
 }
 
 #[expect(
@@ -601,7 +653,7 @@ fn auto_crop_status(status: &AutoCropStatus) -> gpui::Stateful<gpui::Div> {
     reason = "The compact button primitive keeps its state, optional focus, palette, and render context explicit."
 )]
 fn compact_text_button_variant_inner(
-    label: &'static str,
+    label: String,
     variant: ButtonVariant,
     selected: bool,
     enabled: bool,
@@ -610,7 +662,7 @@ fn compact_text_button_variant_inner(
     window: &mut Window,
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
-    let id = format!("preview-crop-action-{}", label.to_ascii_lowercase());
+    let id = "preview-crop-action-apply";
     let button = crate::app::components::frame_text_button_inner(
         id, label, variant, selected, enabled, focus, palette, window, cx,
     );
