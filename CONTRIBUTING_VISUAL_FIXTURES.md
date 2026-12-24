@@ -33,6 +33,14 @@ and intentionally override only the state they need for the target scenario.
 
 ## Deterministic Native PNG Capture
 
+On macOS the snapshot process uses a prohibited activation policy and a
+hidden, unfocused window; it does not activate Frame or install app menus.
+This is native GPU readback, not a desktop screenshot, and does not include
+AppKit window decorations. To render a localized fixture, include
+`localization-preview` in the build features and set
+`FRAME_VISUAL_LANGUAGE=ru` (default: `en`). The language and fixture state
+are in-memory only; the installed application's settings are not loaded.
+
 The `render-snapshot` example draws a hidden 1200 × 800 logical-pixel window,
 settles motion, moves the simulated pointer outside the window, and draws three
 frames synchronously before GPU readback. It uses in-memory settings and does

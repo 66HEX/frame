@@ -33,7 +33,7 @@ mod tests;
 use gpui::actions;
 
 pub use root::FrameRoot;
-pub use runtime::{frame_window_options, init_app, open_frame_window};
+pub use runtime::{frame_window_options, init_app, init_snapshot_app, open_frame_window};
 
 #[cfg(test)]
 use tests::support::*;

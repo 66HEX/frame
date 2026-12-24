@@ -15,10 +15,22 @@ use gpui::{
 };
 
 pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
+    init_app_inner(cx, name, true);
+}
+
+/// Initialize the native rendering harness without activating the app.
+#[doc(hidden)]
+pub fn init_snapshot_app(cx: &mut App, name: impl Into<SharedString>) {
+    init_app_inner(cx, name, false);
+}
+
+fn init_app_inner(cx: &mut App, name: impl Into<SharedString>, activate: bool) {
     cx.set_prompt_builder(super::prompts::render_prompt);
     #[cfg(not(test))]
     super::system_motion::observe(cx);
-    cx.activate(true);
+    if activate {
+        cx.activate(true);
+    }
     // Tailwind's `antialiased` is a macOS font-smoothing override. Apply it once
     // for all text, including custom-painted inputs and deferred popovers.
     cx.set_text_rendering_mode(if cfg!(target_os = "macos") {
@@ -74,11 +86,13 @@ pub fn init_app(cx: &mut App, name: impl Into<SharedString>) {
         KeyBinding::new("ctrl-x", TextInputCut, Some(FRAME_TEXT_INPUT_CONTEXT)),
         KeyBinding::new("ctrl-v", TextInputPaste, Some(FRAME_TEXT_INPUT_CONTEXT)),
     ]);
-    cx.set_menus(vec![Menu {
-        name: name.into(),
-        items: vec![MenuItem::action("Quit", Quit)],
-        disabled: false,
-    }]);
+    if activate {
+        cx.set_menus(vec![Menu {
+            name: name.into(),
+            items: vec![MenuItem::action("Quit", Quit)],
+            disabled: false,
+        }]);
+    }
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();

@@ -6,7 +6,7 @@
 //! Build with `--features gpui_platform/test-support` for native GPU readback.
 
 use frame_app::{
-    app::{FrameRoot, frame_window_options, init_app},
+    app::{FrameRoot, frame_window_options, init_snapshot_app},
     assets::{self, FrameAssets},
     visual_fixture_from_env_value,
 };
@@ -25,30 +25,33 @@ fn main() {
         "unknown fixture"
     );
 
-    gpui_platform::application()
-        .with_assets(FrameAssets)
-        .run(move |cx| {
-            assets::load_frame_fonts(cx).expect("load fixture fonts");
-            init_app(cx, "Frame visual snapshot");
-            cx.set_reduce_motion(true);
-            if fixture == "preview-anamorphic-overlay" {
-                let path = std::path::PathBuf::from(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/resources/app-icons/64x64.png"
-                ));
-                let resource = gpui::Resource::Path(path.into());
-                let (image, _) = cx.fetch_asset::<gpui::ImgResourceLoader>(&resource);
-                cx.spawn(async move |cx| {
-                    image
-                        .await
-                        .expect("load the anamorphic fixture logo before capture");
-                    cx.update(|cx| capture_fixture(output, cx));
-                })
-                .detach();
-            } else {
-                capture_fixture(output, cx);
-            }
-        });
+    let application = gpui_platform::application();
+    // A snapshot must never become the foreground application, even if AppKit
+    // receives an unexpected focus request. This policy is local to this process.
+    #[cfg(target_os = "macos")]
+    let application = application.with_activation_policy(gpui::MacActivationPolicy::Prohibited);
+    application.with_assets(FrameAssets).run(move |cx| {
+        assets::load_frame_fonts(cx).expect("load fixture fonts");
+        init_snapshot_app(cx, "Frame visual snapshot");
+        cx.set_reduce_motion(true);
+        if fixture == "preview-anamorphic-overlay" {
+            let path = std::path::PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/resources/app-icons/64x64.png"
+            ));
+            let resource = gpui::Resource::Path(path.into());
+            let (image, _) = cx.fetch_asset::<gpui::ImgResourceLoader>(&resource);
+            cx.spawn(async move |cx| {
+                image
+                    .await
+                    .expect("load the anamorphic fixture logo before capture");
+                cx.update(|cx| capture_fixture(output, cx));
+            })
+            .detach();
+        } else {
+            capture_fixture(output, cx);
+        }
+    });
 }
 
 fn capture_fixture(output: String, cx: &mut gpui::App) {
@@ -56,8 +59,13 @@ fn capture_fixture(output: String, cx: &mut gpui::App) {
     let mut options = frame_window_options(bounds);
     options.show = false;
     options.focus = false;
+    let locale = match std::env::var("FRAME_VISUAL_LANGUAGE").as_deref() {
+        Ok("ru") => frame_app::appearance::Locale::Russian,
+        Ok("en") | Err(_) => frame_app::appearance::Locale::English,
+        Ok(other) => panic!("unsupported fixture language: {other}"),
+    };
     let handle = cx
-        .open_window(options, |_, cx| cx.new(|_| FrameRoot::new()))
+        .open_window(options, |_, cx| cx.new(|_| FrameRoot::new_snapshot(locale)))
         .expect("open fixture window");
     cx.defer(move |cx| {
         cx.update_window(handle.into(), |_, window, cx| {
