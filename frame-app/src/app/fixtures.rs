@@ -141,6 +141,13 @@ impl FrameRoot {
                 self.apply_settings_audio_filters_fixture();
             }
             Some(VisualFixture::SettingsImages) => self.apply_settings_images_fixture(),
+            Some(VisualFixture::SettingsImagesWebp) => {
+                self.apply_settings_images_fixture();
+                if let Some(file) = self.file_queue.selected_file_mut() {
+                    file.config.container = "webp".into();
+                    file.config.image_webp_lossless = true;
+                }
+            }
             Some(VisualFixture::SettingsMetadata) => self.apply_settings_metadata_fixture(),
             Some(VisualFixture::SettingsOutput) => self.apply_settings_output_fixture(),
             Some(VisualFixture::SettingsPresets) => self.apply_settings_presets_fixture(),

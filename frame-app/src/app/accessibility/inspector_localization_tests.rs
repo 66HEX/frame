@@ -455,3 +455,56 @@ fn reviewed_aq_labels_follow_explicit_language() {
         }
     }
 }
+
+#[test]
+fn webp_effort_labels_distinguish_the_two_lossless_sliders() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::SettingsImagesWebp,
+            ScalePreset::Percent100,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let (expected, visual) = if russian {
+            (
+                ["Качество WebP", "Сжатие WebP"],
+                ["Тщательность сжатия", "Сложность метода сжатия"],
+            )
+        } else {
+            (
+                ["WebP quality", "WebP compression"],
+                ["Effort", "Compression effort"],
+            )
+        };
+        for label in expected {
+            assert!(
+                nodes.values().any(|node| node["aria"]["label"] == label),
+                "missing {label}"
+            );
+        }
+        assert!(
+            cx.debug_bounds("settings-image-webp-quality-slider")
+                .is_some()
+        );
+        assert!(
+            cx.debug_bounds("settings-image-webp-compression-slider")
+                .is_some()
+        );
+        assert_eq!(locale.text(crate::i18n::Message::ImageEffort), visual[0]);
+        assert_eq!(
+            locale.text(crate::i18n::Message::ImageCompressionEffort),
+            visual[1]
+        );
+    }
+}
