@@ -14,6 +14,7 @@ use crate::app::inspector::video_filters::range::{
 };
 use crate::app::inspector::video_filters::spec::{video_filter_spec, video_sharpen_spec};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{ConversionConfig, SourceKind, SourceMetadata, source_kind_for};
 use crate::theme;
 use frame_core::capabilities::AvailableFilters;
@@ -26,6 +27,7 @@ use gpui::{Context, Window, div};
     reason = "The tab render function keeps the approved filter section order visible."
 )]
 pub(in crate::app) fn settings_video_filters_tab(
+    locale: Locale,
     config: &ConversionConfig,
     metadata: Option<&SourceMetadata>,
     settings_disabled: bool,
@@ -41,6 +43,7 @@ pub(in crate::app) fn settings_video_filters_tab(
 
     let restoration_items = [
         settings_video_denoise_control(
+            locale,
             filters.denoise_enabled,
             filters.denoise_mode,
             filters.denoise_strength,
@@ -53,6 +56,7 @@ pub(in crate::app) fn settings_video_filters_tab(
         )
         .into_any_element(),
         settings_video_filter_range_field(
+            locale,
             video_filter_spec(
                 VideoFilterRangeTarget::Deblock,
                 filters.deblock.enabled,
@@ -66,6 +70,7 @@ pub(in crate::app) fn settings_video_filters_tab(
         )
         .into_any_element(),
         settings_video_filter_range_field(
+            locale,
             video_filter_spec(
                 VideoFilterRangeTarget::Deband,
                 filters.deband.enabled,
@@ -85,6 +90,7 @@ pub(in crate::app) fn settings_video_filters_tab(
         .flex_col()
         .gap_2()
         .child(settings_video_filter_range_field(
+            locale,
             video_sharpen_spec(
                 filters.sharpen.enabled,
                 i32::try_from(filters.sharpen.value).unwrap_or(25),
@@ -97,6 +103,7 @@ pub(in crate::app) fn settings_video_filters_tab(
             cx,
         ))
         .child(settings_video_sharpen_mode_control(
+            locale,
             filters.sharpen_mode,
             available_filters,
             settings_disabled,
@@ -110,15 +117,17 @@ pub(in crate::app) fn settings_video_filters_tab(
             theme::metrics::GROUP_GAP + theme::metrics::FIELD_GAP,
         ))
         .child(settings_video_filters_reset_all(
+            locale,
             settings_disabled,
             palette,
             window,
             cx,
         ))
         .child(settings_filter_group(
-            "Color",
+            &locale.text(Message::FilterColor),
             [
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Brightness,
                         filters.color.brightness.enabled,
@@ -132,6 +141,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Contrast,
                         filters.color.contrast.enabled,
@@ -145,6 +155,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Saturation,
                         filters.color.saturation.enabled,
@@ -158,6 +169,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Gamma,
                         filters.color.gamma.enabled,
@@ -171,6 +183,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Hue,
                         filters.hue.enabled,
@@ -184,6 +197,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Temperature,
                         filters.temperature.enabled,
@@ -197,6 +211,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_lut3d_control(
+                    locale,
                     config,
                     available_filters,
                     settings_disabled,
@@ -209,10 +224,11 @@ pub(in crate::app) fn settings_video_filters_tab(
             palette,
         ))
         .child(settings_filter_group(
-            "Detail",
+            &locale.text(Message::FilterDetail),
             [
                 sharpen_block.into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::GaussianBlur,
                         filters.gaussian_blur.enabled,
@@ -229,14 +245,15 @@ pub(in crate::app) fn settings_video_filters_tab(
             palette,
         ))
         .child(settings_filter_group(
-            "Restoration",
+            &locale.text(Message::FilterRestoration),
             restoration_items,
             palette,
         ))
         .child(settings_filter_group(
-            "Style",
+            &locale.text(Message::FilterStyle),
             [
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Vignette,
                         filters.vignette.enabled,
@@ -250,6 +267,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_grayscale_control(
+                    locale,
                     filters.grayscale,
                     settings_disabled || !available_filters.hue,
                     palette,
@@ -261,9 +279,10 @@ pub(in crate::app) fn settings_video_filters_tab(
             palette,
         ))
         .child(settings_filter_group(
-            "Lens and watermark",
+            &locale.text(Message::FilterLensWatermark),
             [
                 settings_video_lens_correction_control(
+                    locale,
                     filters.lens_correction,
                     available_filters,
                     settings_disabled,
@@ -273,6 +292,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_delogo_control(
+                    locale,
                     filters.delogo,
                     delogo_preview,
                     available_filters,
@@ -288,9 +308,10 @@ pub(in crate::app) fn settings_video_filters_tab(
 
     if !is_image_source {
         content = content.child(settings_filter_group(
-            "Motion and interlacing",
+            &locale.text(Message::FilterMotion),
             [
                 settings_video_stabilization_control(
+                    locale,
                     filters.stabilization_enabled,
                     available_filters.deshake,
                     settings_disabled,
@@ -300,6 +321,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_detelecine_control(
+                    locale,
                     filters.detelecine_enabled,
                     available_filters,
                     settings_disabled,
@@ -309,6 +331,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_deinterlace_control(
+                    locale,
                     filters.deinterlace,
                     settings_disabled || !available_filters.bwdif,
                     palette,
@@ -332,6 +355,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 .flex_col()
                 .gap_1()
                 .child(settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::Speed,
                         config.speed.enabled,
@@ -344,11 +368,11 @@ pub(in crate::app) fn settings_video_filters_tab(
                     cx,
                 ));
         if has_selectable_subtitles {
-            let message = "Keep Speed at 100% for selectable subtitles. To change speed, remove the tracks or use burn-in subtitles.";
+            let message = locale.text(Message::FilterSpeedSubtitleWarning);
             let notice = if speed_active {
-                settings_warning_text(message, palette)
+                settings_warning_text(&message, palette)
             } else {
-                settings_hint_text(message, palette)
+                settings_hint_text(&message, palette)
             };
             speed_block = speed_block.child(
                 settings_filter_subcontrols().child(
@@ -359,21 +383,22 @@ pub(in crate::app) fn settings_video_filters_tab(
             );
         } else if has_audio {
             let speed_note = if config.processing_mode.copies_audio() {
-                "Copied audio tracks are not speed-scaled; re-encode audio to keep sync."
+                locale.text(Message::FilterSpeedCopiedAudio)
             } else if !available_filters.atempo {
-                "Audio tempo scaling requires the FFmpeg atempo filter."
+                locale.text(Message::FilterSpeedAtempoMissing)
             } else {
-                "Audio tempo scales automatically with video speed."
+                locale.text(Message::FilterSpeedAudioTempo)
             };
             speed_block = speed_block.child(
-                settings_filter_subcontrols().child(settings_hint_text(speed_note, palette)),
+                settings_filter_subcontrols().child(settings_hint_text(&speed_note, palette)),
             );
         }
         content = content.child(settings_filter_group(
-            "Timing",
+            &locale.text(Message::FilterTiming),
             [
                 speed_block.into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::FadeIn,
                         filters.fade_in_tenths.enabled,
@@ -387,6 +412,7 @@ pub(in crate::app) fn settings_video_filters_tab(
                 )
                 .into_any_element(),
                 settings_video_filter_range_field(
+                    locale,
                     video_filter_spec(
                         VideoFilterRangeTarget::FadeOut,
                         filters.fade_out_tenths.enabled,

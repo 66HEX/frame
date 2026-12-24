@@ -14,14 +14,14 @@ pub(in crate::app) fn settings_field_label(
 }
 
 pub(in crate::app::inspector) fn settings_sub_label(
-    label: &'static str,
+    label: &str,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
     settings_field_label(label, palette).text_color(color(palette.text_muted))
 }
 
 pub(in crate::app::inspector) fn settings_filter_group(
-    title: &'static str,
+    title: &str,
     items: impl IntoIterator<Item = gpui::AnyElement>,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {

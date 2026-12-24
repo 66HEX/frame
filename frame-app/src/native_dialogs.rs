@@ -192,8 +192,12 @@ pub fn overlay_image_dialog(parent: &Window) -> AsyncFileDialog {
 }
 
 #[must_use]
-pub fn lut_file_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(LUT_FILE_DIALOG_SPEC).set_parent(parent)
+pub fn lut_file_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::FilterLutDialog));
+    for filter in LUT_FILE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(filter.label, filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 fn file_dialog_from_spec(spec: NativeDialogSpec) -> AsyncFileDialog {

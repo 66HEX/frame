@@ -18,6 +18,7 @@ use crate::app::inspector::video_filters::spec::{
 use crate::app::layout::SETTINGS_CONTROL_HEIGHT;
 use crate::app::primitives::{ButtonVariant, button_colors, color};
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::settings::{
     ConversionConfig, DeinterlaceMode, DelogoConfig, DenoiseMode, FilterStrength,
     LensCorrectionConfig, Lut3dInterpolation, SharpenMode, apply_lut3d_enabled,
@@ -32,6 +33,7 @@ use gpui::prelude::*;
 use gpui::{ClickEvent, Context, KeyDownEvent, Window, div};
 
 pub(super) fn settings_video_stabilization_control(
+    locale: Locale,
     checked: bool,
     available: bool,
     settings_disabled: bool,
@@ -49,7 +51,7 @@ pub(super) fn settings_video_stabilization_control(
         .tab_stop(!disabled);
     crate::app::components::frame_checkbox_row_with_focus(
         "settings-video-stabilization-toggle",
-        "Stabilize video",
+        locale.text(Message::FilterStabilize),
         "",
         checked,
         disabled,
@@ -84,7 +86,12 @@ fn toggle_stabilization(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The control receives explicit localization, state, constraints and rendering context."
+)]
 pub(super) fn settings_video_filter_reset(
+    locale: Locale,
     target: VideoFilterRangeTarget,
     default_value: i32,
     enabled_after_reset: bool,
@@ -96,7 +103,7 @@ pub(super) fn settings_video_filter_reset(
     frame_icon_button(
         format!("settings-video-filter-{}-reset", video_target_id(target)),
         assets::ICON_REFRESH,
-        "Reset filter",
+        locale.text(Message::FilterReset),
         FrameIconButtonVariant::Ghost,
         !disabled,
         FrameIconButtonSize {
@@ -120,6 +127,7 @@ pub(super) fn settings_video_filter_reset(
 }
 
 pub(super) fn settings_video_lut3d_control(
+    locale: Locale,
     config: &ConversionConfig,
     available_filters: &AvailableFilters,
     settings_disabled: bool,
@@ -149,11 +157,11 @@ pub(super) fn settings_video_lut3d_control(
         .gap_2()
         .child(frame_checkbox_row(
             "settings-video-lut3d-toggle",
-            "Enable 3D LUT",
+            locale.text(Message::FilterLutEnable),
             if lut_available {
-                ""
+                String::new()
             } else {
-                "This FFmpeg runtime does not provide the lut3d filter."
+                locale.text(Message::FilterLutUnavailable)
             },
             lut_enabled,
             toggle_disabled,
@@ -172,6 +180,7 @@ pub(super) fn settings_video_lut3d_control(
         .child(
             settings_filter_subcontrols()
                 .child(settings_video_lut3d_file_row(
+                    locale,
                     config,
                     !settings_disabled && has_path,
                     has_path,
@@ -182,7 +191,7 @@ pub(super) fn settings_video_lut3d_control(
                 .child(
                     frame_text_button_with_focus(
                         "settings-video-lut3d-choose",
-                        "Choose .cube file",
+                        locale.text(Message::FilterLutChoose),
                         if palette.is_light() {
                             ButtonVariant::Accent
                         } else {
@@ -206,6 +215,7 @@ pub(super) fn settings_video_lut3d_control(
                     )),
                 )
                 .child(settings_video_lut3d_interpolation_field(
+                    locale,
                     config,
                     !settings_disabled && lut_available,
                     palette,
@@ -216,6 +226,7 @@ pub(super) fn settings_video_lut3d_control(
 }
 
 fn settings_video_lut3d_file_row(
+    locale: Locale,
     config: &ConversionConfig,
     clear_enabled: bool,
     has_path: bool,
@@ -230,7 +241,11 @@ fn settings_video_lut3d_file_row(
         .read(cx)
         .clone()
         .tab_stop(clear_enabled);
-    let file_label = lut3d_file_label(config);
+    let file_label = if has_path {
+        lut3d_file_label(config)
+    } else {
+        locale.text(Message::FilterLutSelect)
+    };
     let pill_colors = button_colors(ButtonVariant::Secondary, false, has_path, palette);
 
     div()
@@ -260,7 +275,7 @@ fn settings_video_lut3d_file_row(
                 "settings-video-lut3d-clear",
                 "settings-video-lut3d-clear",
                 assets::ICON_TRASH,
-                "Clear LUT file",
+                locale.text(Message::FilterLutClear),
                 FrameIconButtonVariant::DestructiveGhost,
                 clear_enabled,
                 FrameIconButtonSize {
@@ -285,6 +300,7 @@ fn settings_video_lut3d_file_row(
 }
 
 fn settings_video_lut3d_interpolation_field(
+    locale: Locale,
     config: &ConversionConfig,
     interp_enabled: bool,
     palette: &'static theme::ThemePalette,
@@ -308,7 +324,7 @@ fn settings_video_lut3d_interpolation_field(
                 "settings-video-lut3d-interp-{}",
                 lut3d_interpolation_id(candidate)
             ),
-            label,
+            localize_filter_text(locale, label),
             interpolation == candidate,
             interp_enabled,
             move |root, _window, cx| {
@@ -327,10 +343,13 @@ fn settings_video_lut3d_interpolation_field(
         .flex()
         .flex_col()
         .gap_1()
-        .child(settings_sub_label("Interpolation", palette))
+        .child(settings_sub_label(
+            &locale.text(Message::FilterInterpolation),
+            palette,
+        ))
         .child(frame_option_field(
             "video-lut3d-interpolation-select",
-            "LUT interpolation",
+            locale.text(Message::FilterLutInterpolation),
             interp_choices,
             palette,
             window,
@@ -339,6 +358,7 @@ fn settings_video_lut3d_interpolation_field(
 }
 
 pub(super) fn settings_video_sharpen_mode_control(
+    locale: Locale,
     mode: SharpenMode,
     available_filters: &AvailableFilters,
     settings_disabled: bool,
@@ -354,7 +374,7 @@ pub(super) fn settings_video_sharpen_mode_control(
         let enabled = !settings_disabled && available;
         choices.push(FrameOption::new(
             format!("settings-video-sharpen-mode-{}", sharpen_mode_id(candidate)),
-            label,
+            localize_filter_text(locale, label),
             mode == candidate,
             enabled,
             move |root, _window, cx| {
@@ -373,10 +393,13 @@ pub(super) fn settings_video_sharpen_mode_control(
             .flex()
             .flex_col()
             .gap_1()
-            .child(settings_sub_label("Mode", palette))
+            .child(settings_sub_label(
+                &locale.text(Message::FilterMode),
+                palette,
+            ))
             .child(frame_option_field(
                 "video-sharpen-mode-select",
-                "Sharpen mode",
+                locale.text(Message::FilterSharpenMode),
                 choices,
                 palette,
                 window,
@@ -390,6 +413,7 @@ pub(super) fn settings_video_sharpen_mode_control(
     reason = "Denoise controls render toggle, mode, and strength with capability gating."
 )]
 pub(super) fn settings_video_denoise_control(
+    locale: Locale,
     enabled: bool,
     mode: DenoiseMode,
     strength: FilterStrength,
@@ -403,9 +427,14 @@ pub(super) fn settings_video_denoise_control(
     let mode_available = denoise_mode_available(mode, is_image_source, available_filters);
     let toggle_disabled = settings_disabled || (!mode_available && !enabled);
     let strength_disabled = settings_disabled || !mode_available;
-    let mode_choices =
-        denoise_mode_options(mode, is_image_source, available_filters, settings_disabled);
-    let strength_choices = denoise_strength_options(strength, strength_disabled);
+    let mode_choices = denoise_mode_options(
+        locale,
+        mode,
+        is_image_source,
+        available_filters,
+        settings_disabled,
+    );
+    let strength_choices = denoise_strength_options(locale, strength, strength_disabled);
 
     div()
         .flex()
@@ -413,11 +442,11 @@ pub(super) fn settings_video_denoise_control(
         .gap_2()
         .child(frame_checkbox_row(
             "settings-video-denoise-toggle",
-            "Denoise",
+            locale.text(Message::FilterDenoise),
             if mode_available {
-                ""
+                String::new()
             } else {
-                "This FFmpeg runtime does not provide the selected denoise filter."
+                locale.text(Message::FilterDenoiseUnavailable)
             },
             enabled,
             toggle_disabled,
@@ -442,10 +471,13 @@ pub(super) fn settings_video_denoise_control(
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(settings_sub_label("Mode", palette))
+                        .child(settings_sub_label(
+                            &locale.text(Message::FilterMode),
+                            palette,
+                        ))
                         .child(frame_option_field(
                             "video-denoise-mode-select",
-                            "Denoise mode",
+                            locale.text(Message::FilterDenoiseMode),
                             mode_choices,
                             palette,
                             window,
@@ -457,10 +489,13 @@ pub(super) fn settings_video_denoise_control(
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(settings_sub_label("Strength", palette))
+                        .child(settings_sub_label(
+                            &locale.text(Message::FilterStrength),
+                            palette,
+                        ))
                         .child(frame_option_field(
                             "video-denoise-control-select",
-                            "Video denoise control",
+                            locale.text(Message::FilterDenoiseControl),
                             strength_choices,
                             palette,
                             window,
@@ -471,6 +506,7 @@ pub(super) fn settings_video_denoise_control(
 }
 
 fn denoise_mode_options(
+    locale: Locale,
     mode: DenoiseMode,
     is_image_source: bool,
     available_filters: &AvailableFilters,
@@ -496,7 +532,7 @@ fn denoise_mode_options(
         let option_enabled = !settings_disabled && option_available;
         choices.push(FrameOption::new(
             format!("settings-video-denoise-mode-{}", denoise_mode_id(candidate)),
-            label,
+            localize_filter_text(locale, label),
             mode == candidate,
             option_enabled,
             move |root, _window, cx| {
@@ -513,7 +549,11 @@ fn denoise_mode_options(
     choices
 }
 
-fn denoise_strength_options(strength: FilterStrength, disabled: bool) -> Vec<FrameOption> {
+fn denoise_strength_options(
+    locale: Locale,
+    strength: FilterStrength,
+    disabled: bool,
+) -> Vec<FrameOption> {
     [
         (FilterStrength::Low, "Low"),
         (FilterStrength::Medium, "Medium"),
@@ -523,7 +563,7 @@ fn denoise_strength_options(strength: FilterStrength, disabled: bool) -> Vec<Fra
     .map(|(candidate, label)| {
         FrameOption::new(
             format!("settings-video-denoise-{}", filter_strength_id(candidate)),
-            label,
+            localize_filter_text(locale, label),
             strength == candidate,
             !disabled,
             move |root, _window, cx| {
@@ -542,6 +582,7 @@ fn denoise_strength_options(strength: FilterStrength, disabled: bool) -> Vec<Fra
 }
 
 pub(super) fn settings_video_detelecine_control(
+    locale: Locale,
     checked: bool,
     available_filters: &AvailableFilters,
     settings_disabled: bool,
@@ -552,13 +593,13 @@ pub(super) fn settings_video_detelecine_control(
     let available = available_filters.fieldmatch && available_filters.decimate;
     let disabled = settings_disabled || (!available && !checked);
     let hint = if available {
-        ""
+        String::new()
     } else {
-        "Requires FFmpeg fieldmatch and decimate filters."
+        locale.text(Message::FilterDetelecineRequired)
     };
     frame_checkbox_row(
         "settings-video-detelecine-toggle",
-        "Detelecine (3:2 Pulldown)",
+        locale.text(Message::FilterDetelecine),
         hint,
         checked,
         disabled,
@@ -577,6 +618,7 @@ pub(super) fn settings_video_detelecine_control(
 }
 
 pub(super) fn settings_video_lens_correction_control(
+    locale: Locale,
     lens_correction: LensCorrectionConfig,
     available_filters: &AvailableFilters,
     settings_disabled: bool,
@@ -594,11 +636,11 @@ pub(super) fn settings_video_lens_correction_control(
         .gap_2()
         .child(frame_checkbox_row(
             "settings-video-lens-correction-toggle",
-            "Lens Correction",
+            locale.text(Message::FilterLensCorrection),
             if available {
-                ""
+                String::new()
             } else {
-                "This FFmpeg runtime does not provide the lenscorrection filter."
+                locale.text(Message::FilterLensUnavailable)
             },
             lens_correction.enabled,
             toggle_disabled,
@@ -624,6 +666,7 @@ pub(super) fn settings_video_lens_correction_control(
         .child(
             settings_filter_subcontrols()
                 .child(settings_video_lens_axis_row(
+                    locale,
                     VideoFilterRangeTarget::LensK1,
                     "k1",
                     lens_correction.k1,
@@ -635,6 +678,7 @@ pub(super) fn settings_video_lens_correction_control(
                     cx,
                 ))
                 .child(settings_video_lens_axis_row(
+                    locale,
                     VideoFilterRangeTarget::LensK2,
                     "k2",
                     lens_correction.k2,
@@ -653,6 +697,7 @@ pub(super) fn settings_video_lens_correction_control(
     reason = "Lens distortion slider row shares slider rendering and reset logic across k1 and k2."
 )]
 fn settings_video_lens_axis_row(
+    locale: Locale,
     target: VideoFilterRangeTarget,
     axis_label: &'static str,
     value: i32,
@@ -664,6 +709,7 @@ fn settings_video_lens_axis_row(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     let slider = settings_video_filter_range_slider(
+        locale,
         value,
         -100,
         100,
@@ -673,8 +719,16 @@ fn settings_video_lens_axis_row(
         window,
         cx,
     );
-    let reset =
-        settings_video_filter_reset(target, 0, enabled, reset_disabled, palette, window, cx);
+    let reset = settings_video_filter_reset(
+        locale,
+        target,
+        0,
+        enabled,
+        reset_disabled,
+        palette,
+        window,
+        cx,
+    );
     div()
         .flex()
         .flex_col()
@@ -688,7 +742,12 @@ fn settings_video_lens_axis_row(
         ))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The control receives explicit localization, state, constraints and rendering context."
+)]
 pub(super) fn settings_video_delogo_control(
+    locale: Locale,
     delogo: DelogoConfig,
     preview: SettingsDelogoPreviewState<'_>,
     available_filters: &AvailableFilters,
@@ -703,9 +762,9 @@ pub(super) fn settings_video_delogo_control(
     let edit_button = frame_text_button_inner(
         "settings-video-delogo-edit",
         if preview.editing_in_preview {
-            "Editing in Preview"
+            locale.text(Message::FilterEditingPreview)
         } else {
-            "Edit in Preview"
+            locale.text(Message::FilterEditPreview)
         },
         if preview.editing_in_preview {
             ButtonVariant::Primary
@@ -739,7 +798,7 @@ pub(super) fn settings_video_delogo_control(
             .debug_selector(|| "settings-video-delogo-region".into())
             .font_features(assets::frame_tabular_number_font_features())
             .child(settings_value_row(
-                "Region",
+                &locale.text(Message::FilterRegion),
                 format!(
                     "{}×{} ({}, {})",
                     active.width, active.height, active.x, active.y
@@ -753,11 +812,11 @@ pub(super) fn settings_video_delogo_control(
         .gap_2()
         .child(frame_checkbox_row(
             "settings-video-delogo-toggle",
-            "Remove Logo",
+            locale.text(Message::FilterRemoveLogo),
             if available {
-                ""
+                String::new()
             } else {
-                "This FFmpeg runtime does not provide the delogo filter."
+                locale.text(Message::FilterDelogoUnavailable)
             },
             delogo.enabled,
             toggle_disabled,
@@ -786,6 +845,7 @@ pub(super) fn settings_video_delogo_control(
 }
 
 pub(super) fn settings_video_grayscale_control(
+    locale: Locale,
     checked: bool,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -794,7 +854,7 @@ pub(super) fn settings_video_grayscale_control(
 ) -> gpui::Stateful<gpui::Div> {
     frame_checkbox_row(
         "settings-video-grayscale-toggle",
-        "Grayscale",
+        locale.text(Message::FilterGrayscale),
         "",
         checked,
         disabled,
@@ -813,6 +873,7 @@ pub(super) fn settings_video_grayscale_control(
 }
 
 pub(super) fn settings_video_deinterlace_control(
+    locale: Locale,
     mode: DeinterlaceMode,
     disabled: bool,
     palette: &'static theme::ThemePalette,
@@ -827,7 +888,7 @@ pub(super) fn settings_video_deinterlace_control(
     ] {
         grid.push(FrameOption::new(
             format!("settings-video-deinterlace-{}", deinterlace_id(candidate)),
-            label,
+            localize_filter_text(locale, label),
             mode == candidate,
             !disabled,
             move |root, _window, cx| {
@@ -843,21 +904,22 @@ pub(super) fn settings_video_deinterlace_control(
     }
     let selector = frame_option_field(
         "video-deinterlace-control-select",
-        "Video deinterlace control",
+        locale.text(Message::FilterDeinterlaceControl),
         grid,
         palette,
         window,
         cx,
     );
-    crate::app::inspector::panel::settings_field("Deinterlace", palette)
+    crate::app::inspector::panel::settings_field(&locale.text(Message::FilterDeinterlace), palette)
         .child(selector)
         .child(settings_hint_text(
-            "Forced deinterlacing and detelecine turn each other off.",
+            &locale.text(Message::FilterMutuallyExclusive),
             palette,
         ))
 }
 
 pub(super) fn settings_video_filters_reset_all(
+    locale: Locale,
     disabled: bool,
     palette: &'static theme::ThemePalette,
     window: &mut Window,
@@ -865,7 +927,7 @@ pub(super) fn settings_video_filters_reset_all(
 ) -> gpui::Stateful<gpui::Div> {
     frame_text_button(
         "settings-video-filters-reset-all",
-        "Reset video filters",
+        locale.text(Message::FilterResetAll),
         if palette.is_light() {
             ButtonVariant::Accent
         } else {
@@ -885,4 +947,43 @@ pub(super) fn settings_video_filters_reset_all(
             cx.notify();
         }
     }))
+}
+
+// Domain option labels remain stable; localize only their displayed/accessibility copy.
+pub(super) fn localize_filter_text(locale: Locale, text: &str) -> String {
+    locale.text(match text {
+        "Brightness" => Message::FilterBrightness,
+        "Contrast" => Message::FilterContrast,
+        "Saturation" => Message::FilterSaturation,
+        "Gamma" => Message::FilterGamma,
+        "Hue" => Message::FilterHue,
+        "Temperature" => Message::FilterTemperature,
+        "Sharpen" => Message::FilterSharpen,
+        "Gaussian Blur" => Message::FilterGaussianBlur,
+        "Gaussian blur" => Message::FilterGaussianBlurA11y,
+        "Deband" => Message::FilterDeband,
+        "Deblock" => Message::FilterDeblock,
+        "Vignette" => Message::FilterVignette,
+        "Speed" => Message::FilterSpeed,
+        "Fade in" => Message::FilterFadeIn,
+        "Fade out" => Message::FilterFadeOut,
+        "Lens distortion k1" => Message::FilterLensK1,
+        "Lens distortion k2" => Message::FilterLensK2,
+        "Nearest" => Message::FilterLutNearest,
+        "Trilinear" => Message::FilterLutTrilinear,
+        "Tetrahedral" => Message::FilterLutTetrahedral,
+        "Pyramid" => Message::FilterLutPyramid,
+        "Prism" => Message::FilterLutPrism,
+        "Standard" => Message::FilterStandard,
+        "Adaptive" => Message::FilterAdaptive,
+        "Temporal" => Message::FilterTemporal,
+        "High Quality" => Message::FilterHighQuality,
+        "Low" => Message::FilterLow,
+        "Medium" => Message::FilterMedium,
+        "High" => Message::FilterHigh,
+        "Off" => Message::FilterOff,
+        "On" => Message::FilterOn,
+        "Auto" => Message::VideoAuto,
+        other => return other.to_owned(),
+    })
 }

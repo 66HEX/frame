@@ -314,6 +314,7 @@ fn settings_output_section(
             cx,
         )),
         OutputSection::VideoFilters => content.child(settings_video_filters_tab(
+            settings.locale,
             settings.config,
             settings.metadata,
             settings.settings_disabled,

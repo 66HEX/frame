@@ -10,7 +10,7 @@ impl FrameRoot {
             return;
         }
 
-        let dialog = lut_file_dialog(window);
+        let dialog = lut_file_dialog(window, self.appearance.language.locale());
         cx.spawn(async move |this, cx| {
             let Some(path) = pick_lut_file(dialog).await else {
                 return;
