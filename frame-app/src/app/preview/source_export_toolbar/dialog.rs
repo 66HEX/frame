@@ -11,6 +11,7 @@ use crate::app::preview::actions::source_export::{
 };
 use crate::app::primitives::ButtonVariant;
 use crate::app::root::FrameRoot;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, FocusHandle, KeyDownEvent, Window};
@@ -30,11 +31,11 @@ impl Action {
             Self::Open => "source-frame-open",
         }
     }
-    const fn label(self) -> &'static str {
+    const fn message(self) -> Message {
         match self {
-            Self::Cancel => "Cancel",
-            Self::Reveal => "Show in folder",
-            Self::Open => "Open image",
+            Self::Cancel => Message::Cancel,
+            Self::Reveal => Message::ExportReveal,
+            Self::Open => Message::ExportOpen,
         }
     }
     fn apply(self, root: &mut FrameRoot, window: &mut Window, cx: &mut Context<FrameRoot>) {
@@ -109,7 +110,8 @@ impl FrameRoot {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (gpui::Stateful<gpui::Div>, FocusHandle) {
-        let (title, description) = source_frame_message(state);
+        let locale = self.appearance.language.locale();
+        let (title, description) = source_frame_message(locale, state);
         let scope = self.ensure_focus(
             FrameFocusKey::Control("source-frame-dialog".into()),
             false,
@@ -129,7 +131,9 @@ impl FrameRoot {
             if enabled && (initial_focus.is_none() || matches!(action, Action::Open)) {
                 initial_focus = Some(focus.clone());
             }
-            footer = footer.child(action_button(*action, &focus, enabled, palette, window, cx));
+            footer = footer.child(action_button(
+                locale, *action, &focus, enabled, palette, window, cx,
+            ));
         }
         if open
             && (!scope.contains_focused(window, cx)
@@ -139,13 +143,13 @@ impl FrameRoot {
         }
         let mut panel = frame_dialog_panel(
             "source-frame-dialog",
-            title,
+            &title,
             Some(&description),
             &scope,
             palette,
             window,
         )
-        .child(frame_dialog_header(title, Some(&description), palette))
+        .child(frame_dialog_header(&title, Some(&description), palette))
         .child(footer);
         if !state.running {
             let close_focus = self.ensure_focus(
@@ -156,7 +160,7 @@ impl FrameRoot {
             panel = panel.child(
                 frame_dialog_close_button(
                     "source-frame-close",
-                    "Close source frame dialog",
+                    &locale.text(Message::ExportCloseDialog),
                     open,
                     &close_focus,
                     palette,
@@ -172,32 +176,57 @@ impl FrameRoot {
     }
 }
 
-fn source_frame_message(state: &SourceFrameExportRenderState) -> (&'static str, String) {
-    match &state.status {
-        SourceFrameExportStatus::Idle => ("Source frame", String::new()),
-        SourceFrameExportStatus::Exporting => (
-            "Exporting source frame…",
-            "Saving a PNG from the source, without conversion settings.".into(),
-        ),
+fn source_frame_message(locale: Locale, state: &SourceFrameExportRenderState) -> (String, String) {
+    let (title, description) = match &state.status {
+        SourceFrameExportStatus::Idle => (Message::ExportSource, String::new()),
+        SourceFrameExportStatus::Exporting => {
+            (Message::ExportExporting, locale.text(Message::ExportSaving))
+        }
         SourceFrameExportStatus::Cancelling => (
-            "Cancelling export…",
-            "Waiting for the export to stop. A file already saved will remain available.".into(),
+            Message::ExportCancelling,
+            locale.text(Message::ExportWaitCancel),
         ),
         SourceFrameExportStatus::Saved => (
-            "Source frame saved",
+            Message::ExportSaved,
             state
                 .result_name
                 .clone()
-                .unwrap_or_else(|| "Your PNG is ready.".into()),
+                .unwrap_or_else(|| locale.text(Message::ExportReady)),
         ),
-        SourceFrameExportStatus::Cancelled => {
-            ("Export cancelled", "No new source frame was saved.".into())
+        SourceFrameExportStatus::Cancelled => (
+            Message::ExportCancelled,
+            locale.text(Message::ExportNothingSaved),
+        ),
+        SourceFrameExportStatus::Error(error) => {
+            (Message::ExportFailed, localized_export_error(locale, error))
         }
-        SourceFrameExportStatus::Error(error) => ("Unable to export source frame", error.clone()),
-    }
+    };
+    (locale.text(title), description)
+}
+
+fn localized_export_error(locale: Locale, error: &str) -> String {
+    locale.text(match error {
+        "Wait for the current source frame export to finish." => Message::ExportWaitRunning,
+        "Source frame export is unavailable in Flatpak." => Message::ExportFlatpak,
+        "Wait for the update to finish." => Message::ExportWaitUpdate,
+        "Choose a video or image." => Message::ExportChooseMedia,
+        "Wait for the source details to load." => Message::ExportWaitMetadata,
+        "No video stream is available." => Message::ExportNoVideo,
+        "Choose an output folder." => Message::ExportChooseOutput,
+        "Finish editing the active preview tool before exporting a source frame." => {
+            Message::ExportFinishEditing
+        }
+        "Wait for the preview to reach the selected position." => Message::ExportWaitPosition,
+        "Wait for the selected source preview." => Message::ExportWaitPreview,
+        "Wait for the playback clock." => Message::ExportWaitClock,
+        "The source position cannot be exported." => Message::ExportPositionInvalid,
+        "Invalid input: A source frame export is already running." => Message::ExportAlreadyRunning,
+        _ => return error.to_owned(),
+    })
 }
 
 fn action_button(
+    locale: Locale,
     action: Action,
     focus: &FocusHandle,
     enabled: bool,
@@ -207,7 +236,7 @@ fn action_button(
 ) -> gpui::Stateful<gpui::Div> {
     frame_text_button_with_focus(
         action.id(),
-        action.label(),
+        locale.text(action.message()),
         if matches!(action, Action::Open) {
             ButtonVariant::Primary
         } else if matches!(action, Action::Cancel) {

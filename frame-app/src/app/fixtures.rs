@@ -55,6 +55,10 @@ impl FrameRoot {
         self.open_app_settings_appearance_popover(popover);
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The visual fixture dispatcher explicitly maps each synthetic scenario to its own state setup."
+    )]
     pub(super) fn apply_visual_fixture(&mut self, fixture: Option<VisualFixture>) {
         match fixture {
             Some(VisualFixture::AppSettings) => self.open_app_settings(),
@@ -103,6 +107,10 @@ impl FrameRoot {
             Some(VisualFixture::PreviewAnamorphicOverlay) => self.apply_anamorphic_fixture(true),
             Some(VisualFixture::PreviewCrop) => self.apply_preview_crop_fixture(),
             Some(VisualFixture::PreviewReady) => self.apply_preview_ready_fixture(),
+            Some(VisualFixture::PreviewSourceFrameSaved) => {
+                self.apply_preview_source_frame_saved_fixture();
+            }
+
             Some(VisualFixture::PreviewTransport | VisualFixture::PreviewTrim) => {
                 self.apply_preview_ready_fixture();
                 self.preview_ui.playback_file_id = Some("fixture-preview".into());
@@ -260,6 +268,19 @@ impl FrameRoot {
             );
         }
     }
+    fn apply_preview_source_frame_saved_fixture(&mut self) {
+        use crate::app::preview::actions::source_export::{
+            SourceFrameExportResult, SourceFrameExportStatus,
+        };
+        self.apply_preview_ready_fixture();
+        self.preview_ui.source_export.status = SourceFrameExportStatus::Saved;
+        self.preview_ui.source_export.result = Some(SourceFrameExportResult {
+            source_id: "fixture-preview".into(),
+            path: "/tmp/source_render_00-00-05.png".into(),
+        });
+        self.preview_ui.source_export.dialog.open();
+    }
+
     pub(super) fn apply_preview_ready_fixture(&mut self) {
         self.active_view = ActiveView::Workspace;
         self.file_queue.add_file(FileItem::from_path(

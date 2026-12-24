@@ -700,3 +700,46 @@ preview-trim-end-label = End
 preview-start-time = Preview start time
 preview-end-time = Preview end time
 preview-trim-duration = Trim and playback · Duration { $duration }
+
+export-source-frame = Export source frame
+export-source-description = Save a full-resolution PNG from the source, without conversion settings.
+export-cancel = Cancel export
+export-cancelling = Cancelling export…
+export-cancel-hint = Cancel the current source frame export.
+export-reveal = Show in folder
+export-open = Open image
+export-close-dialog = Close source frame dialog
+export-source = Source frame
+export-exporting = Exporting source frame…
+export-saving = Saving a PNG from the source, without conversion settings.
+export-wait-cancel = Waiting for the export to stop. A file already saved will remain available.
+export-saved = Source frame saved
+export-ready = Your PNG is ready.
+export-cancelled = Export cancelled
+export-nothing-saved = No new source frame was saved.
+export-failed = Unable to export source frame
+export-wait-running = Wait for the current source frame export to finish.
+export-flatpak = Source frame export is unavailable in Flatpak.
+export-wait-update = Wait for the update to finish.
+export-choose-media = Choose a video or image.
+export-wait-metadata = Wait for the source details to load.
+export-no-video = No video stream is available.
+export-choose-output = Choose an output folder.
+export-finish-editing = Finish editing the active preview tool before exporting a source frame.
+export-wait-position = Wait for the preview to reach the selected position.
+export-wait-preview = Wait for the selected source preview.
+export-wait-clock = Wait for the playback clock.
+export-position-invalid = The source position cannot be exported.
+export-already-running = Invalid input: A source frame export is already running.
+export-not-file = Source frame is not a file
+export-not-found = Source frame not found
+export-access-failed = Unable to access source frame
+overlay-choose-image = Select overlay image
+export-not-file-detail =
+    The saved source frame path is no longer a file:
+    { $path }
+    Export the source frame again to create a new result.
+export-not-found-detail =
+    The source frame may have been moved or deleted:
+    { $path }
+    Export the source frame again to create a new result.

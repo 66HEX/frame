@@ -16,6 +16,47 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    ExportSourceFrame,
+    ExportSourceDescription,
+    ExportCancel,
+    ExportCancelling,
+    ExportCancelHint,
+    ExportReveal,
+    ExportOpen,
+    ExportCloseDialog,
+    ExportSource,
+    ExportExporting,
+    ExportSaving,
+    ExportWaitCancel,
+    ExportSaved,
+    ExportReady,
+    ExportCancelled,
+    ExportNothingSaved,
+    ExportFailed,
+    ExportWaitRunning,
+    ExportFlatpak,
+    ExportWaitUpdate,
+    ExportChooseMedia,
+    ExportWaitMetadata,
+    ExportNoVideo,
+    ExportChooseOutput,
+    ExportFinishEditing,
+    ExportWaitPosition,
+    ExportWaitPreview,
+    ExportWaitClock,
+    ExportPositionInvalid,
+    ExportAlreadyRunning,
+    ExportNotFile,
+    ExportNotFound,
+    ExportAccessFailed,
+    OverlayChooseImage,
+    ExportNotFileDetail {
+        path: String,
+    },
+    ExportNotFoundDetail {
+        path: String,
+    },
+
     PreviewPosition,
     PreviewTrimStart,
     PreviewTrimEnd,
@@ -823,6 +864,42 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::ExportSourceFrame => "export-source-frame",
+            Self::ExportSourceDescription => "export-source-description",
+            Self::ExportCancel => "export-cancel",
+            Self::ExportCancelling => "export-cancelling",
+            Self::ExportCancelHint => "export-cancel-hint",
+            Self::ExportReveal => "export-reveal",
+            Self::ExportOpen => "export-open",
+            Self::ExportCloseDialog => "export-close-dialog",
+            Self::ExportSource => "export-source",
+            Self::ExportExporting => "export-exporting",
+            Self::ExportSaving => "export-saving",
+            Self::ExportWaitCancel => "export-wait-cancel",
+            Self::ExportSaved => "export-saved",
+            Self::ExportReady => "export-ready",
+            Self::ExportCancelled => "export-cancelled",
+            Self::ExportNothingSaved => "export-nothing-saved",
+            Self::ExportFailed => "export-failed",
+            Self::ExportWaitRunning => "export-wait-running",
+            Self::ExportFlatpak => "export-flatpak",
+            Self::ExportWaitUpdate => "export-wait-update",
+            Self::ExportChooseMedia => "export-choose-media",
+            Self::ExportWaitMetadata => "export-wait-metadata",
+            Self::ExportNoVideo => "export-no-video",
+            Self::ExportChooseOutput => "export-choose-output",
+            Self::ExportFinishEditing => "export-finish-editing",
+            Self::ExportWaitPosition => "export-wait-position",
+            Self::ExportWaitPreview => "export-wait-preview",
+            Self::ExportWaitClock => "export-wait-clock",
+            Self::ExportPositionInvalid => "export-position-invalid",
+            Self::ExportAlreadyRunning => "export-already-running",
+            Self::ExportNotFile => "export-not-file",
+            Self::ExportNotFound => "export-not-found",
+            Self::ExportAccessFailed => "export-access-failed",
+            Self::OverlayChooseImage => "overlay-choose-image",
+            Self::ExportNotFileDetail { .. } => "export-not-file-detail",
+            Self::ExportNotFoundDetail { .. } => "export-not-found-detail",
             Self::PreviewPosition => "preview-position",
             Self::PreviewTrimStart => "preview-trim-start",
             Self::PreviewTrimEnd => "preview-trim-end",
@@ -1508,6 +1585,9 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::ExportNotFileDetail { path } | Self::ExportNotFoundDetail { path } => {
+                args.set("path", path.as_str());
+            }
             Self::PreviewTrimDuration { duration } => args.set("duration", duration.as_str()),
             Self::BatchSummary { count, skipped } => {
                 args.set("count", *count);

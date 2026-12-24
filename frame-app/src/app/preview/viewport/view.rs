@@ -137,7 +137,13 @@ pub(in crate::app) fn preview_viewport(
     if (!visual_controls_visible || compact_trim)
         && let Some(focus) = source_frame_export
     {
-        viewport = viewport.child(source_frame_only_toolbar(focus, palette, window, cx));
+        viewport = viewport.child(source_frame_only_toolbar(
+            state.locale,
+            focus,
+            palette,
+            window,
+            cx,
+        ));
     }
 
     if let Some(transport) = crate::app::preview::preview_transport(

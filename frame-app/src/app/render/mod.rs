@@ -487,6 +487,7 @@ impl Render for FrameRoot {
             && source_export.running)
             .then(|| {
                 preview::source_frame_cancel_button(
+                    self.appearance.language.locale(),
                     &source_frame_export_focus,
                     source_export.status
                         != preview::actions::source_export::SourceFrameExportStatus::Cancelling,

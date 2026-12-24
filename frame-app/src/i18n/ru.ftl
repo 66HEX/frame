@@ -709,3 +709,46 @@ preview-trim-end-label = Конец
 preview-start-time = Время начала
 preview-end-time = Время окончания
 preview-trim-duration = Обрезка и воспроизведение · Длительность { $duration }
+
+export-source-frame = Экспортировать исходный кадр
+export-source-description = Сохранить PNG исходного кадра в полном разрешении, без параметров преобразования.
+export-cancel = Отменить экспорт
+export-cancelling = Отмена экспорта…
+export-cancel-hint = Отменить текущий экспорт исходного кадра.
+export-reveal = Показать в папке
+export-open = Открыть изображение
+export-close-dialog = Закрыть диалог экспорта кадра
+export-source = Исходный кадр
+export-exporting = Экспорт исходного кадра…
+export-saving = Сохранение PNG исходного кадра без параметров преобразования.
+export-wait-cancel = Ожидание остановки экспорта. Уже сохранённый файл останется доступен.
+export-saved = Исходный кадр сохранён
+export-ready = PNG готов.
+export-cancelled = Экспорт отменён
+export-nothing-saved = Новый исходный кадр не сохранён.
+export-failed = Не удалось экспортировать исходный кадр
+export-wait-running = Дождитесь завершения экспорта текущего исходного кадра.
+export-flatpak = Экспорт исходного кадра недоступен в Flatpak.
+export-wait-update = Дождитесь завершения обновления.
+export-choose-media = Выберите видео или изображение.
+export-wait-metadata = Дождитесь загрузки сведений об источнике.
+export-no-video = Видеопоток недоступен.
+export-choose-output = Выберите папку для сохранения.
+export-finish-editing = Завершите редактирование в предпросмотре перед экспортом исходного кадра.
+export-wait-position = Дождитесь перехода предпросмотра к выбранной позиции.
+export-wait-preview = Дождитесь предпросмотра выбранного источника.
+export-wait-clock = Дождитесь данных о времени воспроизведения.
+export-position-invalid = Не удалось экспортировать кадр в выбранной позиции.
+export-already-running = Экспорт исходного кадра уже выполняется.
+export-not-file = Исходный кадр не является файлом
+export-not-found = Исходный кадр не найден
+export-access-failed = Нет доступа к исходному кадру
+overlay-choose-image = Выберите изображение для наложения
+export-not-file-detail =
+    По пути сохранённого кадра больше нет файла:
+    { $path }
+    Экспортируйте кадр заново.
+export-not-found-detail =
+    Возможно, исходный кадр перемещён или удалён:
+    { $path }
+    Экспортируйте кадр заново.

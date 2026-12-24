@@ -195,8 +195,12 @@ pub fn external_subtitle_file_dialog(
 }
 
 #[must_use]
-pub fn overlay_image_dialog(parent: &Window) -> AsyncFileDialog {
-    file_dialog_from_spec(OVERLAY_IMAGE_DIALOG_SPEC).set_parent(parent)
+pub fn overlay_image_dialog(parent: &Window, locale: Locale) -> AsyncFileDialog {
+    let mut dialog = AsyncFileDialog::new().set_title(locale.text(Message::OverlayChooseImage));
+    for filter in OVERLAY_IMAGE_DIALOG_SPEC.filters {
+        dialog = dialog.add_filter(locale.text(Message::ImportImages), filter.extensions);
+    }
+    dialog.set_parent(parent)
 }
 
 #[must_use]
