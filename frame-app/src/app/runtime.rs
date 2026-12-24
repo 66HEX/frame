@@ -8,6 +8,7 @@ use crate::app::{
     TextInputSelectRight,
 };
 use crate::app_info::FRAME_APP_ID;
+use crate::i18n::{Locale, Message};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, KeyBinding, Menu, MenuItem, Pixels, SharedString, TextRenderingMode,
@@ -87,11 +88,12 @@ fn init_app_inner(cx: &mut App, name: impl Into<SharedString>, activate: bool) {
         KeyBinding::new("ctrl-v", TextInputPaste, Some(FRAME_TEXT_INPUT_CONTEXT)),
     ]);
     if activate {
-        cx.set_menus(vec![Menu {
-            name: name.into(),
-            items: vec![MenuItem::action("Quit", Quit)],
-            disabled: false,
-        }]);
+        let name = name.into();
+        set_native_menus(cx, name.clone(), Locale::English);
+        cx.set_global(NativeMenuState {
+            name,
+            locale: Locale::English,
+        });
     }
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
@@ -99,6 +101,33 @@ fn init_app_inner(cx: &mut App, name: impl Into<SharedString>, activate: bool) {
         }
     })
     .detach();
+}
+
+// A hidden snapshot has no native menu state and cannot mutate application menus.
+struct NativeMenuState {
+    name: SharedString,
+    locale: Locale,
+}
+impl gpui::Global for NativeMenuState {}
+
+fn set_native_menus(cx: &App, name: SharedString, locale: Locale) {
+    cx.set_menus(vec![Menu {
+        name,
+        items: vec![MenuItem::action(locale.text(Message::NativeQuit), Quit)],
+        disabled: false,
+    }]);
+}
+
+pub(super) fn sync_native_menu_language(cx: &mut App, locale: Locale) {
+    let Some(state) = cx.try_global::<NativeMenuState>() else {
+        return;
+    };
+    if state.locale == locale {
+        return;
+    }
+    let name = state.name.clone();
+    set_native_menus(cx, name.clone(), locale);
+    cx.set_global(NativeMenuState { name, locale });
 }
 
 /// Opens Frame's main application window.

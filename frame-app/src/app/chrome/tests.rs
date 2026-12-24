@@ -84,7 +84,7 @@ fn ready_update_explains_why_install_is_blocked() {
         UPDATE_INSTALL_WAIT_MESSAGE
     );
     assert_eq!(
-        update_dialog_summary(&status, false, false).as_deref(),
+        update_dialog_summary(crate::i18n::Locale::English, &status, false, false).as_deref(),
         Some(UPDATE_INSTALL_WAIT_MESSAGE)
     );
 }

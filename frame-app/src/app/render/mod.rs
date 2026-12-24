@@ -47,6 +47,7 @@ impl Render for FrameRoot {
         reason = "The root GPUI render function assembles the full application shell from a single state snapshot."
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::app::runtime::sync_native_menu_language(cx, self.appearance.language.locale());
         window.set_rem_size(px(
             crate::appearance::BASE_REM_PX * self.appearance.ui_scale.factor()
         ));

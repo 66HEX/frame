@@ -300,7 +300,8 @@ impl FrameRoot {
         self.active_conversion_task_ids.clear();
 
         if let Some(summary) = summary {
-            self.notifier.notify_conversion_finished(summary);
+            self.notifier
+                .notify_conversion_finished(summary, self.appearance.language.locale());
         }
     }
 

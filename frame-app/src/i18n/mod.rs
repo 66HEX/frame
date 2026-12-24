@@ -16,6 +16,62 @@ pub enum Locale {
 #[derive(Clone, Debug)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Message {
+    NotificationTitle,
+    NotificationBody {
+        count: usize,
+        errors: usize,
+    },
+    PromptClose,
+    PreflightQuestion,
+    PreflightContinue,
+    PreflightCancel,
+    PreflightDecode {
+        decoder: String,
+        filters: String,
+        encoder: String,
+        format: String,
+        device: String,
+    },
+    RecoveryProfile,
+    RecoveryNewVersion,
+    RecoveryIo,
+    RecoveryLarge,
+    RecoveryFailure,
+    UpdateDialogClose,
+    UpdateDialogDismiss,
+    UpdateDialogWorking,
+    UpdateDialogButtonClose,
+    UpdateDialogDownloading,
+    UpdateDialogReady,
+    UpdateDialogInstalling,
+    UpdateDialogError,
+    UpdateDialogChecking,
+    UpdateDialogNoUpdate,
+    UpdateDialogDisabled,
+    UpdateDialogAvailable {
+        version: String,
+    },
+    UpdateDialogFetching {
+        version: String,
+    },
+    UpdateDialogInstallReady {
+        version: String,
+    },
+    UpdateDialogRestart,
+    UpdateDialogFailed,
+    UpdateDialogCurrent,
+    UpdateDialogTitle,
+    UpdateDialogNoNotes,
+    UpdateDialogKeepOpen,
+    UpdateDialogVerified,
+    UpdateDialogHelper,
+    UpdateDialogStopped,
+    UpdateDialogCheckingManifest,
+    UpdateDialogNoNewer,
+    ReleaseNotes,
+    ReleaseNoNotes,
+    NativeQuit,
+
     StatsTitle,
     StatsClose,
     StatsEncoding,
@@ -916,6 +972,46 @@ impl Message {
     )]
     const fn id(&self) -> &'static str {
         match self {
+            Self::NotificationTitle => "notification-title",
+            Self::NotificationBody { .. } => "notification-body",
+            Self::PromptClose => "prompt-close",
+            Self::PreflightQuestion => "preflight-question",
+            Self::PreflightContinue => "preflight-continue",
+            Self::PreflightCancel => "preflight-cancel",
+            Self::PreflightDecode { .. } => "preflight-decode",
+            Self::RecoveryProfile => "recovery-profile",
+            Self::RecoveryNewVersion => "recovery-new-version",
+            Self::RecoveryIo => "recovery-io",
+            Self::RecoveryLarge => "recovery-large",
+            Self::RecoveryFailure => "recovery-failure",
+            Self::UpdateDialogClose => "update-dialog-close",
+            Self::UpdateDialogDismiss => "update-dialog-dismiss",
+            Self::UpdateDialogWorking => "update-dialog-working",
+            Self::UpdateDialogButtonClose => "update-dialog-button-close",
+            Self::UpdateDialogDownloading => "update-dialog-downloading",
+            Self::UpdateDialogReady => "update-dialog-ready",
+            Self::UpdateDialogInstalling => "update-dialog-installing",
+            Self::UpdateDialogError => "update-dialog-error",
+            Self::UpdateDialogChecking => "update-dialog-checking",
+            Self::UpdateDialogNoUpdate => "update-dialog-no-update",
+            Self::UpdateDialogDisabled => "update-dialog-disabled",
+            Self::UpdateDialogAvailable { .. } => "update-dialog-available",
+            Self::UpdateDialogFetching { .. } => "update-dialog-fetching",
+            Self::UpdateDialogInstallReady { .. } => "update-dialog-install-ready",
+            Self::UpdateDialogRestart => "update-dialog-restart",
+            Self::UpdateDialogFailed => "update-dialog-failed",
+            Self::UpdateDialogCurrent => "update-dialog-current",
+            Self::UpdateDialogTitle => "update-dialog-title",
+            Self::UpdateDialogNoNotes => "update-dialog-no-notes",
+            Self::UpdateDialogKeepOpen => "update-dialog-keep-open",
+            Self::UpdateDialogVerified => "update-dialog-verified",
+            Self::UpdateDialogHelper => "update-dialog-helper",
+            Self::UpdateDialogStopped => "update-dialog-stopped",
+            Self::UpdateDialogCheckingManifest => "update-dialog-checking-manifest",
+            Self::UpdateDialogNoNewer => "update-dialog-no-newer",
+            Self::ReleaseNotes => "release-notes",
+            Self::ReleaseNoNotes => "release-no-notes",
+            Self::NativeQuit => "native-quit",
             Self::StatsTitle => "stats-title",
             Self::StatsClose => "stats-close",
             Self::StatsEncoding => "stats-encoding",
@@ -1682,6 +1778,23 @@ impl Message {
     fn arguments(&self) -> FluentArgs<'_> {
         let mut args = FluentArgs::new();
         match self {
+            Self::NotificationBody { count, errors } => {
+                args.set("count", *count);
+                args.set("errors", *errors);
+            }
+            Self::PreflightDecode {
+                decoder,
+                filters,
+                encoder,
+                format,
+                device,
+            } => {
+                args.set("decoder", decoder.as_str());
+                args.set("filters", filters.as_str());
+                args.set("encoder", encoder.as_str());
+                args.set("format", format.as_str());
+                args.set("device", device.as_str());
+            }
             Self::StatsPass { status, pass } => {
                 args.set("status", status.as_str());
                 args.set("pass", pass.as_str());
@@ -1795,7 +1908,10 @@ impl Message {
             | Self::ConcurrencyFailure { detail }
             | Self::UpdatesDisabled { detail }
             | Self::UpdateFailure { detail } => args.set("detail", detail.as_str()),
-            Self::UpdateAvailable { version }
+            Self::UpdateDialogAvailable { version }
+            | Self::UpdateDialogFetching { version }
+            | Self::UpdateDialogInstallReady { version }
+            | Self::UpdateAvailable { version }
             | Self::Downloading { version }
             | Self::InstallReady { version } => args.set("version", version.as_str()),
             Self::DownloadingPercent { version, percent } => {

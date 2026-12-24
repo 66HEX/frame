@@ -6,6 +6,7 @@ use crate::app::components::{
 };
 use crate::app::motion::{motion_is_hidden, surface_motion};
 use crate::app::primitives::ButtonVariant;
+use crate::i18n::{Locale, Message};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::{
@@ -84,6 +85,12 @@ impl Render for FramePrompt {
         reason = "One render keeps the prompt response lifecycle, accessible actions and shared Mira shell together."
     )]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let locale = window
+            .root::<FrameRoot>()
+            .flatten()
+            .map_or(Locale::English, |root| {
+                root.read(cx).appearance.language.locale()
+            });
         let palette = theme::palette(
             window
                 .root::<FrameRoot>()
@@ -170,7 +177,7 @@ impl Render for FramePrompt {
             panel = panel.child(
                 frame_dialog_close_button(
                     "frame-prompt-close",
-                    "Close dialog",
+                    &locale.text(Message::PromptClose),
                     open,
                     &self.close_focus,
                     palette,

@@ -96,7 +96,7 @@ impl FrameRoot {
         } else {
             self.recovery_notice().map(|notice| RecoveryView {
                 title: language.text(Message::RecoveryUnavailable),
-                description: notice.into(),
+                description: language.text(notice),
                 actions: &[RecoveryAction::Cancel, RecoveryAction::Continue],
                 close_action: Some(RecoveryAction::Continue),
                 escape_action: Some(RecoveryAction::Continue),

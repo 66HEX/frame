@@ -7,7 +7,8 @@ use crate::app::primitives::{ButtonVariant, action_button, color};
 use crate::app::root::FrameRoot;
 use crate::app::updates::preferences::{update_download_detail, update_progress_bar};
 use crate::app::updates::release_notes::{update_release_notes_block, update_release_notes_text};
-use crate::app::updates::state::{UPDATE_INSTALL_WAIT_MESSAGE, UpdateStatus};
+use crate::app::updates::state::UpdateStatus;
+use crate::i18n::{Locale, Message};
 use crate::{assets, theme};
 use frame_updater::UpdateInfo;
 use gpui::prelude::{ParentElement, Styled};
@@ -18,6 +19,7 @@ use gpui::{
 
 #[derive(Clone, Copy)]
 pub(in crate::app) struct UpdateDialogView<'a> {
+    pub(in crate::app) locale: Locale,
     pub(in crate::app) status: &'a UpdateStatus,
     pub(in crate::app) info: Option<&'a UpdateInfo>,
     pub(in crate::app) install_ready: bool,
@@ -88,9 +90,10 @@ pub(in crate::app) fn update_dialog_panel(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Stateful<gpui::Div> {
     let palette = view.palette;
+    let locale = view.locale;
     let mut panel = frame_dialog_panel(
         "update-dialog-panel",
-        &update_dialog_title(view.status),
+        &update_dialog_title(locale, view.status),
         None,
         view.panel_focus,
         palette,
@@ -101,6 +104,7 @@ pub(in crate::app) fn update_dialog_panel(
     .max_h(relative(0.86))
     .overflow_y_scroll()
     .child(update_dialog_header(
+        locale,
         view.status,
         view.close_focus,
         palette,
@@ -108,6 +112,7 @@ pub(in crate::app) fn update_dialog_panel(
         cx,
     ))
     .child(update_dialog_body(
+        locale,
         view.status,
         view.info,
         view.install_ready,
@@ -116,10 +121,11 @@ pub(in crate::app) fn update_dialog_panel(
     ));
 
     if matches!(view.status, UpdateStatus::Downloading { .. }) {
-        panel = panel.child(update_dialog_download_state(view.status, palette));
+        panel = panel.child(update_dialog_download_state(locale, view.status, palette));
     }
 
     panel.child(update_dialog_footer(
+        locale,
         view.status,
         view.install_ready,
         palette,
@@ -129,6 +135,7 @@ pub(in crate::app) fn update_dialog_panel(
 }
 
 pub(in crate::app) fn update_dialog_header(
+    locale: Locale,
     status: &UpdateStatus,
     close_focus: &FocusHandle,
     palette: &'static theme::ThemePalette,
@@ -136,14 +143,14 @@ pub(in crate::app) fn update_dialog_header(
     cx: &mut Context<FrameRoot>,
 ) -> gpui::Div {
     frame_dialog_header(
-        &update_dialog_title(status),
-        update_dialog_kicker(status),
+        &update_dialog_title(locale, status),
+        update_dialog_kicker(locale, status).as_deref(),
         palette,
     )
     .child(
         frame_dialog_close_button(
             "update-dialog-close",
-            "Close update dialog",
+            &locale.text(Message::UpdateDialogClose),
             !status.is_busy(),
             close_focus,
             palette,
@@ -162,6 +169,7 @@ pub(in crate::app) fn update_dialog_header(
 }
 
 pub(in crate::app) fn update_dialog_body(
+    locale: Locale,
     status: &UpdateStatus,
     info: Option<&UpdateInfo>,
     install_ready: bool,
@@ -171,7 +179,7 @@ pub(in crate::app) fn update_dialog_body(
     let notes = update_release_notes_text(info);
     let mut body = div().flex().flex_col().gap_3();
 
-    if let Some(summary) = update_dialog_summary(status, notes.is_some(), install_ready) {
+    if let Some(summary) = update_dialog_summary(locale, status, notes.is_some(), install_ready) {
         body = body.child(
             div()
                 .text_size(theme::ui_rem(theme::TEXT_UI_BASE_SIZE))
@@ -183,6 +191,7 @@ pub(in crate::app) fn update_dialog_body(
 
     if let Some(notes) = notes.as_deref() {
         body = body.child(update_release_notes_block(
+            locale,
             notes,
             release_notes_scroll_handle,
             palette,
@@ -209,6 +218,7 @@ pub(in crate::app) fn update_dialog_body(
 }
 
 pub(in crate::app) fn update_dialog_download_state(
+    locale: Locale,
     status: &UpdateStatus,
     palette: &'static theme::ThemePalette,
 ) -> gpui::Div {
@@ -226,13 +236,9 @@ pub(in crate::app) fn update_dialog_download_state(
         .flex()
         .flex_col()
         .gap_2()
-        .child(update_progress_bar(
-            crate::i18n::Locale::English,
-            *progress_percent,
-            palette,
-        ))
+        .child(update_progress_bar(locale, *progress_percent, palette))
         .child(update_download_detail(
-            crate::i18n::Locale::English,
+            locale,
             *received_bytes,
             *total_bytes,
             *progress_percent,
@@ -241,6 +247,7 @@ pub(in crate::app) fn update_dialog_download_state(
 }
 
 pub(in crate::app) fn update_dialog_footer(
+    locale: Locale,
     status: &UpdateStatus,
     install_ready: bool,
     palette: &'static theme::ThemePalette,
@@ -250,14 +257,22 @@ pub(in crate::app) fn update_dialog_footer(
     frame_dialog_footer(palette, window)
         .children(
             [
-                ("update-dialog-cancel", "Cancel", ButtonVariant::Ghost),
-                ("update-dialog-later", "Later", ButtonVariant::Outline),
+                (
+                    "update-dialog-cancel",
+                    Message::Cancel,
+                    ButtonVariant::Ghost,
+                ),
+                (
+                    "update-dialog-later",
+                    Message::Later,
+                    ButtonVariant::Outline,
+                ),
             ]
             .into_iter()
             .map(|(id, label, variant)| {
                 frame_text_button(
                     id,
-                    label,
+                    locale.text(label),
                     variant,
                     false,
                     !status.is_busy(),
@@ -276,6 +291,7 @@ pub(in crate::app) fn update_dialog_footer(
             }),
         )
         .child(update_dialog_primary_action(
+            locale,
             status,
             install_ready,
             palette,
@@ -285,6 +301,7 @@ pub(in crate::app) fn update_dialog_footer(
 }
 
 pub(in crate::app) fn update_dialog_primary_action(
+    locale: Locale,
     status: &UpdateStatus,
     install_ready: bool,
     palette: &'static theme::ThemePalette,
@@ -295,8 +312,8 @@ pub(in crate::app) fn update_dialog_primary_action(
         UpdateStatus::Available(_) => action_button(
             "update-dialog-download",
             assets::ICON_DOWNLOAD_02,
-            Some("Download"),
-            "Download",
+            Some(&locale.text(Message::Download)),
+            locale.text(Message::Download),
             ButtonVariant::Primary,
             true,
             palette,
@@ -310,7 +327,7 @@ pub(in crate::app) fn update_dialog_primary_action(
         })),
         UpdateStatus::ReadyToInstall(_) => frame_text_button(
             "update-dialog-install",
-            "Install and restart",
+            locale.text(Message::Install),
             ButtonVariant::Primary,
             false,
             install_ready,
@@ -325,7 +342,7 @@ pub(in crate::app) fn update_dialog_primary_action(
         })),
         UpdateStatus::Error(_) => frame_text_button(
             "update-dialog-dismiss",
-            "Dismiss",
+            locale.text(Message::UpdateDialogDismiss),
             ButtonVariant::Primary,
             false,
             true,
@@ -341,7 +358,7 @@ pub(in crate::app) fn update_dialog_primary_action(
         })),
         UpdateStatus::Downloading { .. } | UpdateStatus::Installing => frame_text_button(
             "update-dialog-busy",
-            "Working",
+            locale.text(Message::UpdateDialogWorking),
             ButtonVariant::Primary,
             false,
             false,
@@ -354,7 +371,7 @@ pub(in crate::app) fn update_dialog_primary_action(
         | UpdateStatus::UpToDate
         | UpdateStatus::Disabled(_) => frame_text_button(
             "update-dialog-close",
-            "Close",
+            locale.text(Message::UpdateDialogButtonClose),
             ButtonVariant::Primary,
             false,
             true,
@@ -371,68 +388,62 @@ pub(in crate::app) fn update_dialog_primary_action(
     }
 }
 
-pub(in crate::app) const fn update_dialog_kicker(status: &UpdateStatus) -> Option<&'static str> {
+pub(in crate::app) fn update_dialog_kicker(
+    locale: Locale,
+    status: &UpdateStatus,
+) -> Option<String> {
     match status {
         UpdateStatus::Available(_) => None,
-        UpdateStatus::Downloading { .. } => Some("Downloading update"),
-        UpdateStatus::ReadyToInstall(_) => Some("Ready to install"),
-        UpdateStatus::Installing => Some("Installing update"),
-        UpdateStatus::Error(_) => Some("Update error"),
-        UpdateStatus::Checking => Some("Checking for updates"),
-        UpdateStatus::UpToDate => Some("No update available"),
-        UpdateStatus::Disabled(_) => Some("Updates disabled"),
-        UpdateStatus::Idle => Some("Updates"),
+        UpdateStatus::Downloading { .. } => Some(locale.text(Message::UpdateDialogDownloading)),
+        UpdateStatus::ReadyToInstall(_) => Some(locale.text(Message::UpdateDialogReady)),
+        UpdateStatus::Installing => Some(locale.text(Message::UpdateDialogInstalling)),
+        UpdateStatus::Error(_) => Some(locale.text(Message::UpdateDialogError)),
+        UpdateStatus::Checking => Some(locale.text(Message::UpdateDialogChecking)),
+        UpdateStatus::UpToDate => Some(locale.text(Message::UpdateDialogNoUpdate)),
+        UpdateStatus::Disabled(_) => Some(locale.text(Message::UpdateDialogDisabled)),
+        UpdateStatus::Idle => Some(locale.text(Message::Updates)),
     }
 }
 
-pub(in crate::app) fn update_dialog_title(status: &UpdateStatus) -> String {
+pub(in crate::app) fn update_dialog_title(locale: Locale, status: &UpdateStatus) -> String {
     match status {
-        UpdateStatus::Available(info) => format!("Frame {} is available", info.version),
-        UpdateStatus::Downloading { version, .. } => format!("Downloading Frame {version}"),
-        UpdateStatus::ReadyToInstall(package) => {
-            format!("Frame {} is ready to install", package.version)
-        }
-        UpdateStatus::Installing => "Installing update and restarting".to_string(),
-        UpdateStatus::Error(_) => "Frame could not complete the update".to_string(),
-        UpdateStatus::Checking => "Checking for updates".to_string(),
-        UpdateStatus::UpToDate => "Frame is up to date".to_string(),
-        UpdateStatus::Disabled(explanation) => crate::i18n::Locale::English.text(explanation),
-        UpdateStatus::Idle => "Frame updates".to_string(),
+        UpdateStatus::Available(info) => locale.text(Message::UpdateDialogAvailable {
+            version: info.version.to_string(),
+        }),
+        UpdateStatus::Downloading { version, .. } => locale.text(Message::UpdateDialogFetching {
+            version: version.clone(),
+        }),
+        UpdateStatus::ReadyToInstall(package) => locale.text(Message::UpdateDialogInstallReady {
+            version: package.version.to_string(),
+        }),
+        UpdateStatus::Installing => locale.text(Message::UpdateDialogRestart),
+        UpdateStatus::Error(_) => locale.text(Message::UpdateDialogFailed),
+        UpdateStatus::Checking => locale.text(Message::UpdateDialogChecking),
+        UpdateStatus::UpToDate => locale.text(Message::UpdateDialogCurrent),
+        UpdateStatus::Disabled(explanation) => locale.text(explanation),
+        UpdateStatus::Idle => locale.text(Message::UpdateDialogTitle),
     }
 }
 
 pub(in crate::app) fn update_dialog_summary(
+    locale: Locale,
     status: &UpdateStatus,
     has_notes: bool,
     install_ready: bool,
 ) -> Option<String> {
     match status {
         UpdateStatus::Available(_) if has_notes => None,
-        UpdateStatus::Available(_) => Some(
-            "A signed update is available, but this release did not include notes.".to_string()
-        ),
-        UpdateStatus::Downloading { .. } => Some(
-            "Keep Frame open while the update package is downloaded and verified.".to_string()
-        ),
+        UpdateStatus::Available(_) => Some(locale.text(Message::UpdateDialogNoNotes)),
+        UpdateStatus::Downloading { .. } => Some(locale.text(Message::UpdateDialogKeepOpen)),
         UpdateStatus::ReadyToInstall(_) if !install_ready => {
-            Some(UPDATE_INSTALL_WAIT_MESSAGE.to_string())
+            Some(locale.text(Message::InstallWait))
         }
-        UpdateStatus::ReadyToInstall(_) => Some(
-            "The update was downloaded and verified. Frame will restart to finish installation."
-                .to_string()
-        ),
-        UpdateStatus::Installing => Some(
-            "Frame is handing installation to the bundled update helper.".to_string()
-        ),
-        UpdateStatus::Error(_) => Some(
-            "The updater stopped before installation completed. You can dismiss this and try again."
-                .to_string()
-        ),
-        UpdateStatus::Checking => Some(
-            "Frame is checking the latest signed release manifest.".to_string()
-        ),
-        UpdateStatus::UpToDate => Some("No newer signed release is available.".to_string()),
-        UpdateStatus::Disabled(explanation) => Some(crate::i18n::Locale::English.text(explanation)),
-        UpdateStatus::Idle => Some("No update check is running.".to_string()),
+        UpdateStatus::ReadyToInstall(_) => Some(locale.text(Message::UpdateDialogVerified)),
+        UpdateStatus::Installing => Some(locale.text(Message::UpdateDialogHelper)),
+        UpdateStatus::Error(_) => Some(locale.text(Message::UpdateDialogStopped)),
+        UpdateStatus::Checking => Some(locale.text(Message::UpdateDialogCheckingManifest)),
+        UpdateStatus::UpToDate => Some(locale.text(Message::UpdateDialogNoNewer)),
+        UpdateStatus::Disabled(explanation) => Some(locale.text(explanation)),
+        UpdateStatus::Idle => Some(locale.text(Message::UpdateIdle)),
     }
 }

@@ -792,3 +792,54 @@ stats-unknown = Progress unknown
 stats-progress = Encoding progress
 stats-pass = { $status } · Pass { $pass } of 2
 stats-for-file = Encoding statistics for { $name }
+
+# Application notices and update dialogs
+prompt-close = Close dialog
+preflight-question = Use the available video settings?
+preflight-continue = Continue export
+preflight-cancel = Cancel batch
+preflight-decode = Decode: { $decoder }. Filters: { $filters }. Encoder: { $encoder } ({ $format } on { $device }).
+recovery-profile = Another Frame window is using this workspace. Close that window and restart Frame to save or restore the queue.
+recovery-new-version = This queue was saved by a newer version of Frame. Open it with that version. The saved queue will be kept unchanged.
+recovery-io = Frame could not read or save the queue. Check access to Frame’s settings folder, then restart Frame. New changes will not be saved for recovery in this session.
+recovery-large = This queue is too large to save for recovery. A previously saved queue will be kept. New changes will not be saved for recovery in this session.
+recovery-failure = Frame could not restore or save the queue. Any existing saved queue will be kept. New changes will not be saved for recovery in this session.
+update-dialog-close = Close update dialog
+update-dialog-dismiss = Dismiss
+update-dialog-working = Working
+update-dialog-button-close = Close
+update-dialog-downloading = Downloading update
+update-dialog-ready = Ready to install
+update-dialog-installing = Installing update
+update-dialog-error = Update error
+update-dialog-checking = Checking for updates
+update-dialog-no-update = No update available
+update-dialog-disabled = Updates disabled
+update-dialog-available = Frame { $version } is available
+update-dialog-fetching = Downloading Frame { $version }
+update-dialog-install-ready = Frame { $version } is ready to install
+update-dialog-restart = Installing update and restarting
+update-dialog-failed = Frame could not complete the update
+update-dialog-current = Frame is up to date
+update-dialog-title = Frame updates
+update-dialog-no-notes = A signed update is available, but this release did not include notes.
+update-dialog-keep-open = Keep Frame open while the update package is downloaded and verified.
+update-dialog-verified = The update was downloaded and verified. Frame will restart to finish installation.
+update-dialog-helper = Frame is handing installation to the bundled update helper.
+update-dialog-stopped = The updater stopped before installation completed. You can dismiss this and try again.
+update-dialog-checking-manifest = Frame is checking the latest signed release manifest.
+update-dialog-no-newer = No newer signed release is available.
+release-notes = Release notes
+release-no-notes = No release notes were published for this version.
+native-quit = Quit
+
+# Desktop notification
+notification-title = Queue Finished
+notification-body =
+    Processed { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    } with { $errors ->
+        [one] { $errors } error.
+       *[other] { $errors } errors.
+    }

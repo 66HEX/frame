@@ -177,8 +177,7 @@ fn invalid_recovery_notice_offers_cancel_and_continue_and_keeps_writer_disabled(
     let (root, cx) = window(&mut app, ScalePreset::Percent100);
     root.update(cx, |root, cx| {
         root.workspace_recovery.pending = None;
-        root.workspace_recovery.notice =
-            Some("The saved queue could not be read. Its file has been kept.".into());
+        root.workspace_recovery.notice = Some(crate::i18n::Message::RecoveryFailure);
         cx.notify();
     });
     draw(cx);
@@ -418,4 +417,45 @@ fn recovery_cancel_cannot_disable_saving_after_the_queue_has_been_resolved() {
     cx.set_transition_time(now + std::time::Duration::from_millis(100));
     draw(cx);
     assert!(cx.debug_bounds("recovery-dialog").is_none());
+}
+
+#[test]
+fn recovery_failure_notice_uses_the_current_language() {
+    for locale in [crate::i18n::Locale::English, crate::i18n::Locale::Russian] {
+        let russian =
+            locale == crate::i18n::Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = window(&mut app, ScalePreset::Percent100);
+        root.update(cx, |root, cx| {
+            root.appearance.language = crate::i18n::Language::Fixed(locale);
+            root.fail_workspace_recovery(&RecoveryError::ProfileInUse);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let title = if russian {
+            "Восстановление очереди недоступно"
+        } else {
+            "Queue recovery unavailable"
+        };
+        let dialog = nodes
+            .values()
+            .find(|node| node["aria"]["label"] == title)
+            .expect("recovery notice");
+        let description = dialog["aria"]["description"].as_str().unwrap();
+        if russian {
+            assert!(
+                description.contains("Эта рабочая область уже используется в другом окне Frame"),
+                "{description}"
+            );
+        } else {
+            assert!(
+                description.contains("Another Frame window is using this workspace"),
+                "{description}"
+            );
+        }
+    }
 }

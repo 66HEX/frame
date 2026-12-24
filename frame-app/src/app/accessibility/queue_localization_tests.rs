@@ -157,3 +157,49 @@ fn encoding_stats_dialog_follows_language_and_preserves_numbers() {
         assert!(description.contains("1389"), "{description}");
     }
 }
+
+#[test]
+fn update_dialog_follows_the_language_without_translating_release_version() {
+    for locale in [Locale::English, Locale::Russian] {
+        let russian = locale == Locale::Russian && cfg!(feature = "localization-preview");
+        let mut app = TestAppContext::single();
+        let (root, cx) = test_window(
+            &mut app,
+            VisualFixture::UpdateAvailable,
+            ScalePreset::Percent100,
+        );
+        cx.update(|window, _| window.set_a11y_forced(true));
+        root.update(cx, |root, cx| {
+            root.appearance.language = Language::Fixed(locale);
+            cx.notify();
+        });
+        draw(cx);
+        let tree: serde_json::Value = cx.update(|window, _| {
+            serde_json::from_str(&window.debug_a11y_tree_json().unwrap()).unwrap()
+        });
+        let nodes = tree["nodes"].as_object().unwrap();
+        let expected = if russian {
+            [
+                "Доступна версия Frame 0.30.0",
+                "Закрыть окно обновления",
+                "Что нового",
+                "Скачать",
+                "Позже",
+            ]
+        } else {
+            [
+                "Frame 0.30.0 is available",
+                "Close update dialog",
+                "Release notes",
+                "Download",
+                "Later",
+            ]
+        };
+        for label in expected {
+            assert!(
+                nodes.values().any(|node| node["aria"]["label"] == label),
+                "missing {label}"
+            );
+        }
+    }
+}

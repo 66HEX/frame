@@ -214,6 +214,7 @@ impl FrameRoot {
             root = root.child(update_dialog(
                 self.update_ui.dialog_open,
                 UpdateDialogView {
+                    locale: self.appearance.language.locale(),
                     status: &self.update_ui.status,
                     info: self.update_ui.dialog_info.as_deref(),
                     install_ready: update_install_ready,

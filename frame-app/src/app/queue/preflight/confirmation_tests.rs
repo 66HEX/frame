@@ -34,9 +34,22 @@ fn confirmation_ignores_stale_cancelled_and_removed_files() {
                 ..PlannedBatch::default()
             };
             for id in ["removed", "cancelled", "active"] {
-                batch
-                    .fallbacks
-                    .insert(id.into(), format!("Fallback for {id}"));
+                batch.fallbacks.insert(
+                    id.into(),
+                    FallbackNotice {
+                        name: id.into(),
+                        reason: format!("Fallback for {id}"),
+                        route: VideoRoute {
+                            encoder: "libx264".into(),
+                            decoder: "software".into(),
+                            filters: "software".into(),
+                            format: "yuv420p".into(),
+                            device: "cpu".into(),
+                            upload: false,
+                            fallback: None,
+                        },
+                    },
+                );
             }
             root.is_processing = true;
             assert!(root.remove_file_from_queue("removed"));
@@ -45,7 +58,10 @@ fn confirmation_ignores_stale_cancelled_and_removed_files() {
         });
     });
     let (_, description) = pending_prompt(cx).expect("remaining queued file requires consent");
-    assert_eq!(description, "Fallback for active");
+    assert_eq!(
+        description,
+        "active: Fallback for active\nDecode: software. Filters: software. Encoder: libx264 (yuv420p on cpu)."
+    );
     root.update(cx, |root, _| {
         assert_eq!(
             root.file_queue.file_by_id("cancelled").unwrap().status,

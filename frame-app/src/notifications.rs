@@ -2,6 +2,7 @@
 
 use crate::app_info::FRAME_APP_NAME;
 use crate::file_queue::{FileQueue, FileStatus};
+use crate::i18n::{Locale, Message};
 #[cfg(target_os = "linux")]
 use crate::runtime_environment;
 #[cfg(target_os = "linux")]
@@ -20,7 +21,6 @@ use std::thread;
 #[cfg(target_os = "macos")]
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const CONVERSION_FINISHED_TITLE: &str = "Queue Finished";
 const FRAME_NOTIFICATION_ICON: &str = "frame";
 #[cfg(target_os = "linux")]
 const CONVERSION_FINISHED_NOTIFICATION_ID: &str = "conversion-finished";
@@ -45,26 +45,23 @@ impl ConversionNotificationSummary {
     }
 
     #[must_use]
-    pub const fn title(self) -> &'static str {
-        CONVERSION_FINISHED_TITLE
+    pub fn title(self, locale: Locale) -> String {
+        locale.text(Message::NotificationTitle)
     }
 
     #[must_use]
-    pub fn body(self) -> String {
-        let processed_count = self.completed_count + self.error_count;
-        let file_suffix = if processed_count == 1 { "" } else { "s" };
-        let error_suffix = if self.error_count == 1 { "" } else { "s" };
-
-        format!(
-            "Processed {} file{file_suffix} with {} error{error_suffix}.",
-            processed_count, self.error_count,
-        )
+    pub fn body(self, locale: Locale) -> String {
+        locale.text(Message::NotificationBody {
+            count: self.completed_count + self.error_count,
+            errors: self.error_count,
+        })
     }
 }
 
 #[derive(Clone)]
 pub struct AppNotifier {
-    conversion_finished_handler: Arc<dyn Fn(ConversionNotificationSummary) + Send + Sync + 'static>,
+    conversion_finished_handler:
+        Arc<dyn Fn(ConversionNotificationSummary, Locale) + Send + Sync + 'static>,
 }
 
 impl AppNotifier {
@@ -75,7 +72,9 @@ impl AppNotifier {
 
     #[must_use]
     pub fn system() -> Self {
-        Self::from_conversion_finished_handler(send_system_conversion_finished_notification)
+        Self {
+            conversion_finished_handler: Arc::new(send_system_conversion_finished_notification),
+        }
     }
 
     #[must_use]
@@ -83,12 +82,16 @@ impl AppNotifier {
         handler: impl Fn(ConversionNotificationSummary) + Send + Sync + 'static,
     ) -> Self {
         Self {
-            conversion_finished_handler: Arc::new(handler),
+            conversion_finished_handler: Arc::new(move |summary, _locale| handler(summary)),
         }
     }
 
-    pub fn notify_conversion_finished(&self, summary: ConversionNotificationSummary) {
-        (self.conversion_finished_handler)(summary);
+    pub fn notify_conversion_finished(
+        &self,
+        summary: ConversionNotificationSummary,
+        locale: Locale,
+    ) {
+        (self.conversion_finished_handler)(summary, locale);
     }
 }
 
@@ -125,17 +128,23 @@ pub fn conversion_finished_notification_for_task_ids(
     ConversionNotificationSummary::from_counts(completed_count, error_count)
 }
 
-fn send_system_conversion_finished_notification(summary: ConversionNotificationSummary) {
+fn send_system_conversion_finished_notification(
+    summary: ConversionNotificationSummary,
+    locale: Locale,
+) {
     if let Err(error) = thread::Builder::new()
         .name("frame-notification".to_string())
-        .spawn(move || deliver_system_conversion_finished_notification(summary))
+        .spawn(move || deliver_system_conversion_finished_notification(summary, locale))
     {
         eprintln!("Failed to spawn conversion notification: {error}");
     }
 }
 
 #[cfg(target_os = "linux")]
-fn deliver_system_conversion_finished_notification(summary: ConversionNotificationSummary) {
+fn deliver_system_conversion_finished_notification(
+    summary: ConversionNotificationSummary,
+    locale: Locale,
+) {
     let runtime = if runtime_environment::is_flatpak() {
         LinuxRuntime::Flatpak
     } else {
@@ -144,8 +153,8 @@ fn deliver_system_conversion_finished_notification(summary: ConversionNotificati
 
     match deliver_linux_notification(
         runtime,
-        || show_portal_conversion_finished_notification(summary),
-        || show_direct_conversion_finished_notification(summary),
+        || show_portal_conversion_finished_notification(summary, locale),
+        || show_direct_conversion_finished_notification(summary, locale),
     ) {
         LinuxDeliveryOutcome::Portal => {}
         LinuxDeliveryOutcome::FreedesktopFallback { portal_error } => {
@@ -172,14 +181,15 @@ fn deliver_system_conversion_finished_notification(summary: ConversionNotificati
 #[cfg(target_os = "linux")]
 fn show_portal_conversion_finished_notification(
     summary: ConversionNotificationSummary,
+    locale: Locale,
 ) -> Result<(), PortalError> {
-    let body = summary.body();
+    let body = summary.body(locale);
     let flatpak_id = std::env::var("FLATPAK_ID").ok();
     let icon_names = portal_icon_names(flatpak_id.as_deref());
 
     smol::block_on(async move {
         let proxy = NotificationProxy::new().await?;
-        let notification = PortalNotification::new(summary.title())
+        let notification = PortalNotification::new(summary.title(locale).as_str())
             .body(body.as_str())
             .priority(PortalPriority::Normal)
             .icon(Icon::with_names(icon_names));
@@ -255,11 +265,12 @@ fn portal_icon_names(flatpak_id: Option<&str>) -> Vec<String> {
 #[cfg(not(target_os = "macos"))]
 fn show_direct_conversion_finished_notification(
     summary: ConversionNotificationSummary,
+    locale: Locale,
 ) -> notify_rust::error::Result<()> {
     Notification::new()
         .appname(FRAME_APP_NAME)
-        .summary(summary.title())
-        .body(&summary.body())
+        .summary(&summary.title(locale))
+        .body(&summary.body(locale))
         .icon(FRAME_NOTIFICATION_ICON)
         .timeout(Timeout::Default)
         .show()?;
@@ -268,20 +279,26 @@ fn show_direct_conversion_finished_notification(
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn deliver_system_conversion_finished_notification(summary: ConversionNotificationSummary) {
-    if let Err(error) = show_direct_conversion_finished_notification(summary) {
+fn deliver_system_conversion_finished_notification(
+    summary: ConversionNotificationSummary,
+    locale: Locale,
+) {
+    if let Err(error) = show_direct_conversion_finished_notification(summary, locale) {
         eprintln!("Failed to show conversion notification: {error}");
     }
 }
 
 #[cfg(target_os = "macos")]
-fn deliver_system_conversion_finished_notification(summary: ConversionNotificationSummary) {
+fn deliver_system_conversion_finished_notification(
+    summary: ConversionNotificationSummary,
+    locale: Locale,
+) {
     initialize_macos_notification_application();
 
     if let Err(error) = Notification::new()
         .appname(FRAME_APP_NAME)
-        .summary(summary.title())
-        .body(&summary.body())
+        .summary(&summary.title(locale))
+        .body(&summary.body(locale))
         .icon(FRAME_NOTIFICATION_ICON)
         .timeout(Timeout::Default)
         .schedule_raw(macos_delivery_timestamp())
@@ -378,8 +395,33 @@ mod tests {
                 error_count,
             };
 
-            assert_eq!(summary.title(), "Queue Finished");
-            assert_eq!(summary.body(), expected);
+            assert_eq!(summary.title(Locale::English), "Queue Finished");
+            assert_eq!(summary.body(Locale::English), expected);
+        }
+    }
+
+    #[test]
+    fn russian_notification_pluralizes_and_preserves_error_count() {
+        for (count, errors, expected) in [
+            (1, 0, "Обработан 1 файл. Ошибок: 0."),
+            (2, 1, "Обработано 2 файла. Ошибок: 1."),
+            (5, 2, "Обработано 5 файлов. Ошибок: 2."),
+            (21, 3, "Обработан 21 файл. Ошибок: 3."),
+        ] {
+            let summary = ConversionNotificationSummary {
+                completed_count: count - errors,
+                error_count: errors,
+            };
+            if cfg!(feature = "localization-preview") {
+                assert_eq!(summary.title(Locale::Russian), "Очередь завершена");
+                assert_eq!(summary.body(Locale::Russian), expected);
+            } else {
+                assert_eq!(
+                    summary.title(Locale::Russian),
+                    summary.title(Locale::English)
+                );
+                assert_eq!(summary.body(Locale::Russian), summary.body(Locale::English));
+            }
         }
     }
 

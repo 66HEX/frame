@@ -801,3 +801,52 @@ stats-unknown = Прогресс неизвестен
 stats-progress = Прогресс кодирования
 stats-pass = { $status } · Проход { $pass } из 2
 stats-for-file = Статистика кодирования файла «{ $name }»
+
+# Application notices and update dialogs
+prompt-close = Закрыть диалог
+preflight-question = Использовать доступные параметры видео?
+preflight-continue = Продолжить экспорт
+preflight-cancel = Отменить задачи
+preflight-decode = Декодирование: { $decoder }. Фильтры: { $filters }. Кодер: { $encoder } ({ $format } на { $device }).
+recovery-profile = Эта рабочая область уже используется в другом окне Frame. Закройте его и перезапустите Frame, чтобы сохранять и восстанавливать очередь.
+recovery-new-version = Эта очередь сохранена в более новой версии Frame. Откройте её в той версии. Сохранённая очередь останется без изменений.
+recovery-io = Frame не удалось прочитать или сохранить очередь. Проверьте доступ к папке настроек Frame и перезапустите приложение. Новые изменения в этом сеансе не будут сохранены для восстановления.
+recovery-large = Очередь слишком большая для сохранения. Ранее сохранённая очередь останется без изменений. Новые изменения в этом сеансе не будут сохранены для восстановления.
+recovery-failure = Frame не удалось восстановить или сохранить очередь. Ранее сохранённая очередь останется без изменений. Новые изменения в этом сеансе не будут сохранены для восстановления.
+update-dialog-close = Закрыть окно обновления
+update-dialog-dismiss = Закрыть
+update-dialog-working = Выполняется
+update-dialog-button-close = Закрыть
+update-dialog-downloading = Загрузка обновления
+update-dialog-ready = Готово к установке
+update-dialog-installing = Установка обновления
+update-dialog-error = Ошибка обновления
+update-dialog-checking = Проверка обновлений
+update-dialog-no-update = Нет доступных обновлений
+update-dialog-disabled = Обновления отключены
+update-dialog-available = Доступна версия Frame { $version }
+update-dialog-fetching = Загрузка Frame { $version }
+update-dialog-install-ready = Frame { $version } готов к установке
+update-dialog-restart = Установка обновления и перезапуск
+update-dialog-failed = Frame не удалось завершить обновление
+update-dialog-current = Установлена последняя версия Frame
+update-dialog-title = Обновления Frame
+update-dialog-no-notes = Доступно подписанное обновление, но описание этой версии не опубликовано.
+update-dialog-keep-open = Не закрывайте Frame, пока пакет обновления загружается и проверяется.
+update-dialog-verified = Обновление скачано и проверено. Frame перезапустится для завершения установки.
+update-dialog-helper = Frame передаёт установку встроенной программе обновления.
+update-dialog-stopped = Программа обновления остановилась до завершения установки. Закройте сообщение и попробуйте ещё раз.
+update-dialog-checking-manifest = Frame проверяет подписанный манифест последней версии.
+update-dialog-no-newer = Более новая подписанная версия недоступна.
+release-notes = Что нового
+release-no-notes = Описание этой версии не опубликовано.
+native-quit = Завершить работу
+
+# Desktop notification
+notification-title = Очередь завершена
+notification-body =
+    { $count ->
+        [one] Обработан { $count } файл.
+        [few] Обработано { $count } файла.
+       *[many] Обработано { $count } файлов.
+    } Ошибок: { $errors }.

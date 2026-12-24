@@ -4,6 +4,7 @@ mod runtime;
 mod ui_tests;
 
 use crate::app::root::FrameRoot;
+use crate::i18n::Message;
 use crate::workspace_recovery::{RecoveryError, RecoverySnapshot, RecoveryStore};
 use gpui::Context;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,7 +15,7 @@ pub(in crate::app) struct WorkspaceRecovery {
     store: Option<Arc<Mutex<RecoveryStore>>>,
     pending: Option<RecoverySnapshot>,
     last_snapshot: Option<RecoverySnapshot>,
-    notice: Option<String>,
+    notice: Option<Message>,
     ready: bool,
     loading: bool,
     scheduled: bool,
@@ -70,8 +71,8 @@ impl FrameRoot {
             .map(RecoverySnapshot::file_count)
     }
 
-    pub(in crate::app) fn recovery_notice(&self) -> Option<&str> {
-        self.workspace_recovery.notice.as_deref()
+    pub(in crate::app) const fn recovery_notice(&self) -> Option<&Message> {
+        self.workspace_recovery.notice.as_ref()
     }
 
     pub(in crate::app) const fn recovery_loading(&self) -> bool {
@@ -225,23 +226,13 @@ impl FrameRoot {
         self.workspace_recovery.loading = false;
         self.workspace_recovery.pending = None;
         let message = match error {
-            RecoveryError::ProfileInUse => {
-                "Another Frame window is using this workspace. Close that window and restart Frame to save or restore the queue."
-            }
-            RecoveryError::UnsupportedVersion(_) => {
-                "This queue was saved by a newer version of Frame. Open it with that version. The saved queue will be kept unchanged."
-            }
-            RecoveryError::Io(_) => {
-                "Frame could not read or save the queue. Check access to Frame’s settings folder, then restart Frame. New changes will not be saved for recovery in this session."
-            }
-            RecoveryError::TooLarge => {
-                "This queue is too large to save for recovery. A previously saved queue will be kept. New changes will not be saved for recovery in this session."
-            }
-            _ => {
-                "Frame could not restore or save the queue. Any existing saved queue will be kept. New changes will not be saved for recovery in this session."
-            }
+            RecoveryError::ProfileInUse => Message::RecoveryProfile,
+            RecoveryError::UnsupportedVersion(_) => Message::RecoveryNewVersion,
+            RecoveryError::Io(_) => Message::RecoveryIo,
+            RecoveryError::TooLarge => Message::RecoveryLarge,
+            _ => Message::RecoveryFailure,
         };
-        self.workspace_recovery.notice = Some(message.into());
+        self.workspace_recovery.notice = Some(message);
     }
 }
 
