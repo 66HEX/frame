@@ -339,7 +339,7 @@ pub(in crate::app) fn file_list_row(
         "{}, {}, {}, {}",
         file.name,
         format_file_size(file.size_bytes),
-        file.original_format,
+        file.config.container,
         file.row_state_label()
     );
 
@@ -428,7 +428,7 @@ fn file_list_row_columns(
         )
         .child(
             row_label(
-                file.original_format.clone(),
+                file.config.container.clone(),
                 2,
                 true,
                 color(palette.text_muted),
